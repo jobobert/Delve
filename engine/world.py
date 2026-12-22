@@ -169,6 +169,7 @@ class World:
 
         # Corpse dict: room_id → list of corpse dicts
         # Each corpse: {owner, items, equipped, expires_at}
+        # expires_at None = never decays, and is saved with zone state.
         self._corpses: dict[str, list[dict]] = {}
         self._build_index()
 
@@ -181,6 +182,7 @@ class World:
         self._zone_state_dir = player.zone_state_dir
         self._zone_state_dir.mkdir(parents=True, exist_ok=True)
         player._resolve_items(self.items)
+        self._load_kept_corpses()
 
     # ── Zone discovery ────────────────────────────────────────────────────────
 
@@ -398,6 +400,7 @@ class World:
         """Call on game exit — persist state for all currently-loaded zones."""
         for zone_id in list(self._loaded_zones.keys()):
             self._save_zone_state(zone_id)
+        self._save_kept_corpses()
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -475,12 +478,15 @@ class World:
     CORPSE_TTL = 600   # seconds before an unclaimed corpse decays
 
     def drop_corpse(self, room_id: str, owner: str,
-                    items: list[dict], equipped: dict) -> None:
+                    items: list[dict], equipped: dict,
+                    keep: bool = False, label: str = "") -> None:
         """Spawn a player corpse in room_id containing their dropped items.
 
         items    — copies of inventory items that were not no_drop
         equipped — copies of equipped items that were not no_drop
         Both lists may be empty (e.g. if everything was banked or no_drop).
+        keep     — never decays, and survives saving and quitting
+        label    — room text to show instead of the default corpse line
         """
         corpse_items = list(items)
         for item in equipped.values():
@@ -491,8 +497,10 @@ class World:
         corpse = {
             "owner":      owner,
             "items":      corpse_items,
-            "expires_at": time.time() + self.CORPSE_TTL,
+            "expires_at": None if keep else time.time() + self.CORPSE_TTL,
         }
+        if label:
+            corpse["label"] = label
         self._corpses.setdefault(room_id, []).append(corpse)
 
     def get_corpses(self, room_id: str, prune: bool = True) -> list[dict]:
@@ -500,7 +508,8 @@ class World:
         corpses = self._corpses.get(room_id, [])
         if prune:
             now = time.time()
-            live = [c for c in corpses if c["expires_at"] > now]
+            live = [c for c in corpses
+                    if c["expires_at"] is None or c["expires_at"] > now]
             if len(live) != len(corpses):
                 self._corpses[room_id] = live
             return live
@@ -511,6 +520,25 @@ class World:
         corpses = self._corpses.get(room_id, [])
         if corpse in corpses:
             corpses.remove(corpse)
+
+    def _kept_corpses_path(self) -> Path:
+        return self._zone_state_dir / "_kept_gear.json"
+
+    def _save_kept_corpses(self) -> None:
+        """Persist corpses that never decay. Timed ones stay in memory only."""
+        kept = {rid: [c for c in corpses if c["expires_at"] is None]
+                for rid, corpses in self._corpses.items()}
+        kept = {rid: corpses for rid, corpses in kept.items() if corpses}
+        path = self._kept_corpses_path()
+        if kept:
+            path.write_text(json.dumps(kept, indent=2), encoding="utf-8")
+        elif path.exists():
+            path.unlink()
+
+    def _load_kept_corpses(self) -> None:
+        path = self._kept_corpses_path()
+        if path.exists():
+            self._corpses = json.loads(path.read_text(encoding="utf-8"))
 
     @property
     def start_room(self) -> str:

@@ -341,7 +341,8 @@ data: <JSON>\n\n
   Display the prompt text; the player's next POST to `/command` provides
   the response.
 - `player_died` — the player's HP reached 0. Show a death notice. The engine
-  automatically follows with a `look` of the respawn room.
+  automatically follows with a `look` of the respawn room. Worlds with a
+  `[defeat]` table also send `title`: show that instead of "you have been slain".
 - `error` — the engine thread threw an unhandled exception.
 - `quit` — the session has ended (player typed `quit` or the engine exited).
   Close the SSE connection.
@@ -464,6 +465,17 @@ Responses are typically a number (`"1"`, `"2"`) or `"0"` / `"quit"` to exit.
 | `quit` | Close SSE connection; show "session ended" message |
 | `error` | Show full error text; allow page refresh to start fresh |
 | First `room_name` after `player_died` | Clear death state; player has respawned |
+
+---
+
+### Defeat in worlds with a `[defeat]` table
+
+`wc.DEFEAT` is `None` for most worlds. When it is set, `Event.PLAYER_DIED` arrives *after* the
+player has been moved and healed, `processor.quit_requested` stays false, and the session goes on.
+Show `wc.DEFEAT["title"]`, call `processor.process("look")`, and stop any auto-attack loop.
+
+Also respect `wc.USE_CURRENCY`, and `wc.attr_visible(attr_def, player.flags)` before showing an
+entry from `wc.PLAYER_ATTRS`.
 
 ---
 

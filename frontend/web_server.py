@@ -81,6 +81,8 @@ def _char_snapshot_data(player) -> dict:
 
     world_attrs = []
     for attr_def in (wc.PLAYER_ATTRS or []):
+        if not wc.attr_visible(attr_def, player.flags):
+            continue
         aid   = attr_def.get("id", "")
         value = (player.world_attrs or {}).get(aid, attr_def.get("default", 0))
         world_attrs.append({
@@ -262,7 +264,10 @@ class GameSession:
         self.output_queue.put({"type": "msg", "tag": msg.tag, "text": msg.text})
 
     def _on_player_died(self) -> None:
-        self.output_queue.put({"type": "player_died"})
+        event = {"type": "player_died"}
+        if wc.DEFEAT is not None:
+            event["title"] = wc.DEFEAT["title"]
+        self.output_queue.put(event)
         if self._processor:
             self._processor.process("look")
 

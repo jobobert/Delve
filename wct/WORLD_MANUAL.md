@@ -122,6 +122,7 @@ mining     = "Mining"
 |-------|------|-------------|
 | `world_name` | str | Display name shown in menus and the map header |
 | `currency_name` | str | Display name for gold (e.g. `"credits"`, `"marks"`) |
+| `use_currency` | bool | Default `true`. `false` hides currency from the stats screen and help, and makes resting free. Don't use shops, `gold_reward` or `give_gold` in such a world |
 | `new_char_hp` | int | Starting HP for every new character |
 | `default_style` | str | Fighting style ID every new character starts with |
 | `vision_threshold` | int | Effective light level below which a new character is blind |
@@ -129,12 +130,43 @@ mining     = "Mining"
 | `[skills]` | table | `skill_id = "Display Name"` pairs for skills in this world |
 | `[[player_attrs]]` | array | World-defined custom numeric player attributes (optional) |
 | `[[status_effect]]` | array | World-defined status effects — see [Section 11](#11-status-effects) |
+| `[defeat]` | table | What happens at 0 HP (optional) — see below |
 
 The engine falls back to built-in defaults for any field that is absent.
 
 > **Legacy:** The engine also accepts a `config.py` file with Python constants (`WORLD_NAME`,
 > `SKILLS`, etc.) for backward compatibility, but `config.toml` is the standard format.
 > The validator will emit a migration warning for worlds still using `config.py`.
+
+### Defeat (`[defeat]` in config.toml)
+
+**Without a `[defeat]` table** a world keeps the original rules: losing a fight, or being cut
+down by a first strike, ends the session, and poison or hazards leave the player at 0 HP.
+
+**With one**, every way of reaching 0 HP works the same. The player wakes at full health in the
+last `town` room they entered (or the start room) and play continues.
+
+```toml
+[defeat]
+title           = "IT GOES DARK, AND WARM"     # banner shown by the frontend
+message         = "Something catches you."     # narration at the moment of defeat
+gear            = "kept"                        # see below
+gear_label      = "Your pack lies here."       # room text for gear left behind
+xp_debt_percent = 25                            # % of current XP to earn back first
+script = [                                      # runs after waking
+  { op = "message", text = "You tear free of the silk." },
+]
+```
+
+| `gear` | What happens to items without `no_drop` |
+|--------|------------------------------------------|
+| `"timed"` | Left where the player fell; gone after 10 minutes or on quitting (default) |
+| `"kept"` | Left where the player fell; never decays and survives saving and quitting |
+| `"carried"` | The player keeps everything |
+
+Every key is optional. Gear left behind is recovered with `loot`. Timed status effects and
+anything that drains HP are cleared on waking; permanent harmless effects stay. Give a world with
+`[defeat]` plenty of `town` rooms, and never flag a dangerous room `town`.
 
 ### zone.toml (optional)
 
@@ -4017,6 +4049,8 @@ display = "number"
 Attributes appear at the bottom of the `stats` command output.
 - `display = "bar"` renders as `[######..........] 60/100`
 - `display = "number"` renders as a plain integer
+- `hidden_until = "some_flag"` keeps the attribute off the stats screen (and the web character
+  panel) until the player has that flag. Scripts can still read and change it while hidden.
 
 ### 18.3 Attribute Script Ops
 

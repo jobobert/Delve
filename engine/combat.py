@@ -719,6 +719,13 @@ class CombatSession:
           6. Restore HP and move player to their bind_room (or start_room).
           7. Emit PLAYER_DIED so the frontend can display the respawn notice.
         """
+        # Worlds with a [defeat] table: only end the fight here. The command
+        # processor sees HP <= 0 and runs the shared defeat routine.
+        if wc.DEFEAT is not None:
+            self.done       = True
+            self.player_won = False
+            return
+
         from copy import deepcopy
 
         p = self.player

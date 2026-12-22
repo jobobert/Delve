@@ -141,7 +141,8 @@ ScriptRunner(ctx).run(ops)
 | `quests.py` | `QuestTracker` — load quest TOML files, track step progress, emit journal updates. |
 | `room_flags.py` | Room flag constants: `safe_combat`, `no_combat`, `healing`, `town`, `reduced_stats`. |
 | `script.py` | `ScriptRunner(ctx).run(ops)`. 75 ops. `fail` aborts cleanly. `require_tag` gates on item tag. Combat-only ops require `GameContext.combat_ctx`. |
-| `world_config.py` | `init(world_path)` loads world `config.toml` (or legacy `config.py`) and exposes `WORLD_NAME`, `SKILLS`, `NEW_CHAR_HP`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`. `get_status_effect(id)` returns the named effect dict. Must be called before `World()`. |
+| `defeat.py` | `handle_defeat(ctx)` applies a world's `[defeat]` settings: gear, XP debt, waking in the bind room. Never called in worlds without that table. |
+| `world_config.py` | `init(world_path)` loads world `config.toml` (or legacy `config.py`) and exposes `WORLD_NAME`, `SKILLS`, `NEW_CHAR_HP`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`, `USE_CURRENCY`, `DEFEAT`. `attr_visible(attr, flags)` honours `hidden_until`. `get_status_effect(id)` returns the named effect dict. Must be called before `World()`. |
 | `skills.py` | Seven adventuring skills (0–100). `grow(skill, amount)`, `check(skill, dc)` → d20 + bonus vs DC. |
 | `styles.py` | 7 fighting styles with matchup tables, gear affinity, and passive abilities unlocking at proficiency thresholds. |
 | `toml_io.py` | **Custom TOML parser** — superset of spec. Supports multi-line inline tables and triple-quoted strings. Standard `tomllib` will fail on these files. **Always use `from engine.toml_io import load`.** |
@@ -506,6 +507,12 @@ On death: a timed corpse spawns in the death room containing all non-`no_drop`
 items; 25% XP debt is applied; player respawns at their bind room at full HP
 with zero gold. XP debt blocks new XP accrual until repaid through kills. Bind
 point auto-sets on first entry to any `town`-flagged room.
+
+**Opt-in defeat.** The rules above, and the session ending on death, apply to worlds without a
+`[defeat]` table in `config.toml`. With one, `CommandProcessor._resolve_defeat()` checks for 0 HP
+after the command handler, room effects and ticks, and calls `engine/defeat.py`. Combat, first
+strikes, hazards, poison and script damage then all wake the player in their bind room without
+ending the session. Gear set to `"kept"` is saved in the player's `zone_state/_kept_gear.json`.
 
 ### Bank system
 

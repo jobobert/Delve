@@ -216,6 +216,7 @@ class CLIFrontend:
 
         # Auto-attack state
         self._auto_attacking:     bool = False
+        self._was_defeated:       bool = False   # [defeat] worlds: stops auto-attack
         self._auto_attack_target: str  = ""
         self._last_ambiguous:     bool = False   # set True when AMBIGUOUS output received
         # Runtime auto-attack toggle (starts from config, can be changed in-session)
@@ -250,6 +251,11 @@ class CLIFrontend:
 
     def _on_player_died(self) -> None:
         self._auto_attacking = False
+        if _wc.DEFEAT is not None:
+            self._was_defeated = True
+            self._show_defeat_notice(_wc.DEFEAT)
+            self.processor.process("look")
+            return
         debt_msg = (f"  XP debt: {self.player.xp_debt} XP must be earned before "
                     f"progress resumes.") if self.player.xp_debt else ""
         print(
@@ -269,6 +275,21 @@ class CLIFrontend:
             RESET
         )
         self.processor.process("look")
+
+    def _show_defeat_notice(self, cfg: dict) -> None:
+        """Banner for worlds with a [defeat] table: their title, no 'corpse' text."""
+        title = cfg["title"]
+        width = max(42, len(title) + 4)
+        lines = [BOLD + _fg(180, 0, 0) + "\n╔" + "═" * width + "╗",
+                 "║" + title.center(width) + "║",
+                 "╚" + "═" * width + "╝" + RESET + _fg(160, 160, 160)]
+        if cfg["gear"] == "timed":
+            lines.append("  Anything loose you carried lies where you fell. It will be gone in 10 minutes.")
+        elif cfg["gear"] == "kept":
+            lines.append("  Anything loose you carried lies where you fell.")
+        if self.player.xp_debt:
+            lines.append(f"  The next {self.player.xp_debt} XP you earn goes to recovering.")
+        print("\n".join(lines) + RESET)
 
     # ── World selection ───────────────────────────────────────────────────────
 
@@ -467,7 +488,7 @@ class CLIFrontend:
                         player_hp=p.hp, target_hp=current_npc.get("hp","?"),
                         last_ambiguous=self._last_ambiguous)
 
-            if self._last_ambiguous or p.hp <= 0:
+            if self._last_ambiguous or p.hp <= 0 or self._was_defeated:
                 _elog.info("autoattack", "loop exit: ambiguous or player dead",
                            swing=swing, last_ambiguous=self._last_ambiguous,
                            player_hp=p.hp)
@@ -768,9 +789,11 @@ class CLIFrontend:
                         # First swing — user-initiated, use the full resolved name
                         _elog.section(f"AUTO-ATTACK initiated: target={full_name!r}")
                         self._last_ambiguous = False
+                        self._was_defeated   = False
                         self.processor.process(f"attack {full_name}")
                         if (not self.processor.quit_requested
                                 and self.player.hp > 0
+                                and not self._was_defeated
                                 and not self._last_ambiguous):
                             self._run_auto_attack(full_name, AUTO_ATTACK_STOP_HP_PCT)
                         _elog.section("AUTO-ATTACK loop ended")

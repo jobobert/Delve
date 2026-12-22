@@ -10372,6 +10372,10 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
         textInput(d.currency_name, v => d.currency_name = v), null,
         'Display name for currency (e.g. "gold", "coin", "credits").'));
 
+      body.appendChild(fieldRow('Currency',
+        checkboxInput(d.use_currency !== false, v => d.use_currency = v, 'This world uses currency'), null,
+        'Off hides the currency from the stats screen and help. Resting is free.'));
+
       body.appendChild(fieldRow('Default Style',
         refInput(d.default_style, 'dl-styles', v => d.default_style = v, 'style'), null,
         'Fighting style ID every new character starts with.'));
@@ -10409,6 +10413,52 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
       body.appendChild(sectionTitle('Status Effects',
         'Named conditions applied/cleared by scripts and combat passives.\nEach effect modifies combat stats or deals per-move damage.\nSee WORLD_MANUAL §11.'));
       body.appendChild(_statusEffectsEditor(d.status_effects || [], v => d.status_effects = v));
+
+      // ── Defeat ────────────────────────────────────────────────────────
+      body.appendChild(sectionTitle('Defeat',
+        'What happens at 0 HP.\nOff: the original rules, where dying ends the session.\nOn: the player always wakes in the last town room and play continues.\nSee WORLD_MANUAL §2.'));
+      body.appendChild(_defeatEditor(d));
+    }
+
+    function _defeatEditor(d) {
+      const container = document.createElement('div');
+      const rebuild = () => {
+        container.innerHTML = '';
+        container.appendChild(checkboxInput(!!d.defeat, on => {
+          d.defeat = on
+            ? { title: 'YOU HAVE BEEN SLAIN', message: 'You have been slain. The world goes dark.', gear: 'timed', gear_label: '', xp_debt_percent: 25, script: [] }
+            : null;
+          rebuild();
+        }, 'Player wakes up after defeat'));
+        const f = d.defeat;
+        if (!f) return;
+        container.appendChild(fieldRow('Title', textInput(f.title, v => f.title = v), null,
+          'Banner shown by the game screen.'));
+        container.appendChild(fieldRow('Message', textareaInput(f.message, v => f.message = v), null,
+          'Narration at the moment of defeat.'));
+        container.appendChild(fieldRow('Gear', selectInput(f.gear, [
+          ['timed', 'Left behind, decays in 10 minutes'],
+          ['kept', 'Left behind, never decays'],
+          ['carried', 'Player keeps everything'],
+        ], v => f.gear = v), null, 'no_drop items always stay with the player.'));
+        container.appendChild(fieldRow('Gear Label', textInput(f.gear_label, v => f.gear_label = v), null,
+          'Room text for the gear left behind (e.g. "Your pack lies here.").'));
+        container.appendChild(fieldRow('XP Debt %', numInput(f.xp_debt_percent, v => f.xp_debt_percent = v, 0, 100), null,
+          'Percent of current XP that must be earned back before progress resumes.'));
+        // The script editor lives in the main panel, so step out of this modal and back
+        const modal = document.getElementById('config-modal');
+        const scriptBtn = document.createElement('button'); scriptBtn.className = 'hbtn';
+        scriptBtn.textContent = `Edit script (${f.script.length} ops)`;
+        scriptBtn.addEventListener('click', () => {
+          modal.classList.add('hidden');
+          openScriptModal('defeat', f.script, ops => {
+            f.script = ops; rebuild(); modal.classList.remove('hidden');
+          });
+        });
+        container.appendChild(fieldRow('Script', scriptBtn, null, 'Runs after the player wakes up.'));
+      };
+      rebuild();
+      return container;
     }
 
     function _slotsEditor(arr, onChange) {
@@ -10516,6 +10566,7 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
           r2.appendChild(mkPair('Min', 'min', 'Clamp floor.', true));
           r2.appendChild(mkPair('Max', 'max', 'Clamp ceiling.', true));
           r2.appendChild(mkPair('Default', 'default', 'Starting value for new characters.', true));
+          r2.appendChild(mkPair('Hidden until flag', 'hidden_until', 'Player flag that reveals this attribute on the stats screen. Blank = always shown.', false));
           card.appendChild(r2);
           container.appendChild(card);
         });
@@ -10606,8 +10657,14 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
         equipment_slots: _configDraft.equipment_slots || [],
         skills: _configDraft.skills || {},
       };
+      // Written only when they differ from the defaults, so other configs stay unchanged
+      if (_configDraft.use_currency === false) cfg.use_currency = false;
+      if (_configDraft.defeat) cfg.defeat = _configDraft.defeat;
       if (_configDraft.player_attrs && _configDraft.player_attrs.length > 0) {
-        cfg.player_attrs = _configDraft.player_attrs;
+        cfg.player_attrs = _configDraft.player_attrs.map(a => {
+          const { hidden_until, ...rest } = a;
+          return hidden_until ? { ...rest, hidden_until } : rest;
+        });
       }
       if (_configDraft.status_effects && _configDraft.status_effects.length > 0) {
         cfg.status_effect = _configDraft.status_effects;

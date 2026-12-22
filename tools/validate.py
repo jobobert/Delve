@@ -704,6 +704,12 @@ def validate_script_ops() -> None:
             for branch in ("then", "else", "on_pass", "on_fail", "ops"):
                 scan(op.get(branch), where)
 
+    cfg_path = (_CURRENT_WORLD or DATA_DIR) / "config.toml"
+    cfg      = load_safe(cfg_path) if cfg_path.exists() else None
+    if cfg and isinstance(cfg.get("defeat"), dict):
+        scan(cfg["defeat"].get("script"),
+             f"{cfg_path.relative_to(DATA_DIR.parent)} [defeat] script")
+
     for zone_folder in zone_dirs():
         paths = list(zone_folder.glob("*.toml"))
         for sub in ("dialogues", "quests", "crafting", "styles", "companions"):
@@ -1411,6 +1417,41 @@ def _validate_world_config_toml(config_path: Path) -> None:
             if disp not in ("number", "bar"):
                 warn(f"{cfg_label}: player_attrs[{i}] display={disp!r} unknown; "
                      "use 'number' or 'bar'")
+            if not isinstance(a.get("hidden_until", ""), str):
+                err(f"{cfg_label}: player_attrs[{i}] hidden_until must be a flag name (string)")
+
+    if not isinstance(cfg.get("use_currency", True), bool):
+        err(f"{cfg_label}: use_currency must be true or false")
+
+    _validate_defeat(cfg, cfg_label)
+
+
+def _validate_defeat(cfg: dict, cfg_label: str) -> None:
+    """Validate the optional [defeat] table. Its script ops are checked by
+    validate_script_ops()."""
+    if "defeat" not in cfg:
+        return
+    from engine.world_config import DEFEAT_GEAR_MODES, _DEFEAT_DEFAULTS
+    defeat = cfg["defeat"]
+    if not isinstance(defeat, dict):
+        err(f"{cfg_label}: defeat must be a table ([defeat])")
+        return
+    for key, value in defeat.items():
+        if key not in _DEFEAT_DEFAULTS:
+            err(f"{cfg_label}: [defeat] has unknown key '{key}' — "
+                f"valid: {', '.join(_DEFEAT_DEFAULTS)}")
+        elif key == "gear":
+            if value not in DEFEAT_GEAR_MODES:
+                err(f"{cfg_label}: [defeat] gear={value!r} — "
+                    f"use one of: {', '.join(DEFEAT_GEAR_MODES)}")
+        elif key == "xp_debt_percent":
+            if not isinstance(value, int) or value < 0:
+                err(f"{cfg_label}: [defeat] xp_debt_percent must be a whole number, 0 or more")
+        elif key == "script":
+            if not isinstance(value, list):
+                err(f"{cfg_label}: [defeat] script must be a list of ops")
+        elif not isinstance(value, str):
+            err(f"{cfg_label}: [defeat] {key} must be a string")
 
 
 def _validate_world_config_py(config_path: Path) -> None:

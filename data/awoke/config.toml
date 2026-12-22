@@ -10,7 +10,7 @@
 
 world_name = "Awoke"
 new_char_hp = 100
-currency_name = "Credits"
+use_currency = false
 default_style = "brawl"
 vision_threshold = 1
 equipment_slots = ["weapon", "shield", "chest", "legs", "arms", "head", "pack", "belt"]
@@ -28,6 +28,22 @@ min = 0
 max = 100
 default = 1
 display = "bar"
+
+[[player_attrs]]
+id = "growth"
+min = 0
+max = 100
+default = 30
+display = "bar"
+
+# Hidden until the Medical scan on Deck 5 sets the flag.
+[[player_attrs]]
+id = "exposure"
+min = 0
+max = 100
+default = 5
+display = "bar"
+hidden_until = "exposure_revealed"
 
 [[status_effect]]
 id = "poisoned"
@@ -55,3 +71,21 @@ expiry_msg = "You shake the last of the drones loose."
 combat_atk = 0
 combat_def = -3
 damage_per_move = 2
+
+# The Doctor never dies: see STORY_BIBLE.md, "Cocooned".
+[defeat]
+title = "IT GOES DARK, AND WARM"
+message = "Your legs give out. Something catches you before you hit the deck."
+gear = "kept"
+gear_label = "Your belongings lie here, snagged in threads of silk."
+xp_debt_percent = 25
+script = [
+  { op = "message", text = "You are wrapped in silk from neck to ankles. You tear at it until it gives, and crawl out." },
+  # The first three cocoonings each raise Exposure.
+  { op = "if_not_flag", flag = "cocooned_3", then = [
+    { op = "adjust_attr", name = "exposure", amount = 3 },
+    { op = "if_flag", flag = "cocooned_2", then = [ { op = "set_flag", flag = "cocooned_3" } ] },
+    { op = "if_flag", flag = "cocooned_1", then = [ { op = "set_flag", flag = "cocooned_2" } ] },
+    { op = "set_flag", flag = "cocooned_1" },
+  ] },
+]

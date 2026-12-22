@@ -34,6 +34,8 @@ Default values (used when no config file is found or a field is missing)
   EQUIPMENT_SLOTS   ("weapon","head","chest","legs","arms","pack","ring","shield","cape")
   PLAYER_ATTRS      []                             — world-defined numeric player attributes
   STATUS_EFFECTS    [...]                          — world-defined status effects (see below)
+  USE_CURRENCY      True                           — False hides currency from stats and help
+  DEFEAT            None                           — [defeat] settings; None = original death rules
 
 Status effect fields (per [[status_effect]] block in config.toml):
   id              — string key used in apply_status / clear_status / if_status ops
@@ -90,6 +92,17 @@ _DEFAULTS: dict = {
     ],
 }
 
+# Defaults for keys missing from a world's [defeat] table.
+_DEFEAT_DEFAULTS: dict = {
+    "title":           "YOU HAVE BEEN SLAIN",
+    "message":         "You have been slain. The world goes dark.",
+    "gear":            "timed",    # "timed" | "kept" | "carried"
+    "gear_label":      "",
+    "xp_debt_percent": 25,
+    "script":          [],
+}
+DEFEAT_GEAR_MODES = ("timed", "kept", "carried")
+
 # ── Module-level constants — defaults until init() is called ──────────────────
 
 WORLD_NAME:       str            = _DEFAULTS["WORLD_NAME"]
@@ -102,6 +115,8 @@ VISION_THRESHOLD: int            = _DEFAULTS["VISION_THRESHOLD"]
 EQUIPMENT_SLOTS:  tuple[str,...] = _DEFAULTS["EQUIPMENT_SLOTS"]
 PLAYER_ATTRS:     list[dict]     = list(_DEFAULTS["PLAYER_ATTRS"])
 STATUS_EFFECTS:   list[dict]     = list(_DEFAULTS["STATUS_EFFECTS"])
+USE_CURRENCY:     bool           = True
+DEFEAT:           dict | None    = None
 
 _world_path: Path | None = None
 
@@ -172,6 +187,27 @@ def _load_status_effects(raw: list) -> list[dict]:
     return out
 
 
+def _load_defeat(raw) -> "dict | None":
+    """Return [defeat] settings with defaults filled in, or None if not opted in."""
+    if not isinstance(raw, dict):
+        return None
+    out = {**_DEFEAT_DEFAULTS, **raw}
+    if out["gear"] not in DEFEAT_GEAR_MODES:
+        out["gear"] = _DEFEAT_DEFAULTS["gear"]
+    out["title"]           = str(out["title"])
+    out["message"]         = str(out["message"])
+    out["gear_label"]      = str(out["gear_label"])
+    out["xp_debt_percent"] = max(0, int(out["xp_debt_percent"]))
+    out["script"]          = list(out["script"])
+    return out
+
+
+def attr_visible(attr_def: dict, flags) -> bool:
+    """False while a player attribute's `hidden_until` flag has not been set."""
+    flag = attr_def.get("hidden_until", "")
+    return not flag or flag in flags
+
+
 def get_status_effect(effect_id: str) -> "dict | None":
     """Return the status effect definition for the given id, or None if unknown."""
     for se in STATUS_EFFECTS:
@@ -184,6 +220,7 @@ def _init_from_toml(cfg: dict) -> None:
     """Populate module constants from a parsed config.toml dict."""
     global WORLD_NAME, SKILLS, NEW_CHAR_HP, CURRENCY_NAME, CURRENCY_ABBREV
     global DEFAULT_STYLE, VISION_THRESHOLD, EQUIPMENT_SLOTS, PLAYER_ATTRS, STATUS_EFFECTS
+    global USE_CURRENCY, DEFEAT
 
     WORLD_NAME       = str(_get_t(cfg, "world_name",       _DEFAULTS["WORLD_NAME"]))
     NEW_CHAR_HP      = int(_get_t(cfg, "new_char_hp",      _DEFAULTS["NEW_CHAR_HP"]))
@@ -216,11 +253,15 @@ def _init_from_toml(cfg: dict) -> None:
     else:
         STATUS_EFFECTS = list(_DEFAULTS["STATUS_EFFECTS"])
 
+    USE_CURRENCY = bool(_get_t(cfg, "use_currency", True))
+    DEFEAT       = _load_defeat(cfg.get("defeat"))
+
 
 def _init_from_py(cfg) -> None:
     """Populate module constants from a legacy config.py module (backward compat)."""
     global WORLD_NAME, SKILLS, NEW_CHAR_HP, CURRENCY_NAME, CURRENCY_ABBREV
     global DEFAULT_STYLE, VISION_THRESHOLD, EQUIPMENT_SLOTS, PLAYER_ATTRS, STATUS_EFFECTS
+    global USE_CURRENCY, DEFEAT
 
     WORLD_NAME       = str(_get_p(cfg, "WORLD_NAME",       _DEFAULTS["WORLD_NAME"]))
     NEW_CHAR_HP      = int(_get_p(cfg, "NEW_CHAR_HP",      _DEFAULTS["NEW_CHAR_HP"]))
@@ -248,6 +289,8 @@ def _init_from_py(cfg) -> None:
         PLAYER_ATTRS = []
 
     STATUS_EFFECTS = list(_DEFAULTS["STATUS_EFFECTS"])
+    USE_CURRENCY   = True
+    DEFEAT         = None
 
 
 # ── Public API ────────────────────────────────────────────────────────────────

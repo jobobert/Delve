@@ -128,6 +128,7 @@ class CommandProcessor:
         self._input_fn = input_fn
         self._combat: CombatSession | None = None
         self._quit_requested = False
+        self._defeats        = 0   # [defeat] worlds only; see _resolve_defeat
 
         # Build GameContext for scripts/dialogues/quests
         self._quests    = QuestTracker(player)
@@ -224,10 +225,13 @@ class CommandProcessor:
             return
         # Semicolon chaining — split before alias expansion so macros work
         if ';' in raw:
+            defeats = self._defeats
             for part in raw.split(';'):
                 part = part.strip()
                 if part:
                     self.process(part)
+                if self._defeats != defeats:
+                    break   # woke up elsewhere — the rest no longer applies
             return
         parts = raw.lower().split(None, 1)
         verb  = parts[0]
@@ -245,6 +249,9 @@ class CommandProcessor:
             handler(verb, args)
         elif not self._try_item_command(verb, args):
             self._out(Tag.ERROR, f"Unknown command '{raw}'. Type 'help' for a list.")
+        # Before room effects: a healing room must not undo a defeat.
+        if self._resolve_defeat():
+            return
         self._apply_room_effects()
         # Passive/read-only commands don't advance status effect timers or
         # deal damage_per_move — only movement and active commands count.
@@ -254,6 +261,27 @@ class CommandProcessor:
             self._apply_status_damage()
             self._tick_npc_combat()
             self._processes.tick(self._ctx)
+        self._resolve_defeat()
+
+    def _resolve_defeat(self) -> bool:
+        """In worlds with a [defeat] table, wake a player who is at 0 HP.
+
+        Returns True if a defeat was handled. Always False in other worlds.
+        """
+        if _wc.DEFEAT is None or self.player.is_alive:
+            return False
+        from engine.defeat import handle_defeat
+        self._defeats += 1
+        self._combat = None
+        handle_defeat(self._ctx)
+        room = self._current_room()
+        if room:
+            self._update_companion_location(room)
+        self.bus.emit(Event.PLAYER_DIED)   # frontends show the notice and look
+        if _wc.DEFEAT["script"]:
+            from engine.script import ScriptRunner
+            ScriptRunner(self._ctx).run(_wc.DEFEAT["script"])
+        return True
 
     def do_look(self) -> None:
         # Mark current room as visited whenever we look at it
@@ -268,6 +296,7 @@ class CommandProcessor:
             room = self.world.prepare_room(self.player.room_id, self.player)
             if room:
                 self._run_room_on_enter(room)
+        self._resolve_defeat()
 
     # ── Item commands ─────────────────────────────────────────────────────────
 
@@ -330,7 +359,7 @@ class CommandProcessor:
             self.player.hp -= dmg
             msg = room.get("hazard_message", "The environment bites at you.")
             self._out(Tag.COMBAT_RECV, f"{msg} (-{dmg} HP)")
-            if not self.player.is_alive:
+            if not self.player.is_alive and _wc.DEFEAT is None:
                 self._out(Tag.COMBAT_DEATH, "The hazard claims you.")
 
     def _check_hostile_npcs(self) -> None:
@@ -352,6 +381,8 @@ class CommandProcessor:
             self._out(Tag.COMBAT_RECV,
                       f"  ...for {dmg} damage. ({self.player.hp}/{self.player.max_hp} HP)")
             if not self.player.is_alive:
+                if _wc.DEFEAT is not None:
+                    return   # _resolve_defeat takes over
                 from engine.msg import Msg
                 self._out(Tag.COMBAT_DEATH, "You have been slain.")
                 self._out(Tag.COMBAT_DEATH, "GAME OVER")
@@ -528,6 +559,12 @@ class CommandProcessor:
         # Corpses in the room
         corpses = self.world.get_corpses(self.player.room_id)
         for c in corpses:
+            if c.get("label"):
+                self._out(Tag.ITEM, f"{c['label']} (type 'loot')")
+                continue
+            if c["expires_at"] is None:
+                self._out(Tag.ITEM, "Your belongings lie here. (type 'loot')")
+                continue
             import time as _time
             mins_left = max(0, int((c["expires_at"] - _time.time()) / 60))
             owner_tag = "your" if c["owner"] == self.player.name else f"{c['owner']}'s"
@@ -741,6 +778,8 @@ class CommandProcessor:
             if on_exit:
                 from engine.script import ScriptRunner
                 ScriptRunner(self._ctx).run(on_exit)
+        if _wc.DEFEAT is not None and not self.player.is_alive:
+            return   # an on_exit script felled the player; _resolve_defeat takes over
         # prepare_room triggers zone loading if the destination is in an unloaded zone
         dest = self.world.prepare_room(dest_id, self.player)
         if not dest:
@@ -764,6 +803,8 @@ class CommandProcessor:
             self.world.evict_distant_zones(current_zone)
         self.do_look()
         self._check_hostile_npcs()
+        if _wc.DEFEAT is not None and not self.player.is_alive:
+            return   # felled on arrival: don't run this room's story
         # Run room on_enter scripts (skill checks, status effects, story beats)
         self._run_room_on_enter(dest)
         # on_enter — fires in the destination room after the player has arrived
@@ -885,7 +926,7 @@ class CommandProcessor:
             self._out(Tag.COMBAT_RECV,
                       f"{se_def['label']} damages you. "
                       f"(-{dmg} HP — {self.player.hp}/{self.player.max_hp})")
-            if not self.player.is_alive:
+            if not self.player.is_alive and _wc.DEFEAT is None:
                 self._out(Tag.COMBAT_DEATH, f"The {se_def['id']} claims you.")
 
     def _tick_npc_combat(self) -> None:
@@ -943,7 +984,8 @@ class CommandProcessor:
         filled = int(hp_bar_len * p.hp / max(p.max_hp, 1))
         bar    = "█" * filled + "░" * (hp_bar_len - filled)
         self._out(Tag.STATS, f"  HP  [{bar}] {p.hp}/{p.max_hp}")
-        self._out(Tag.STATS, f"  XP  {p.xp}/{p.xp_next}   {_wc.CURRENCY_NAME.title()}: {p.gold}")
+        currency = f"   {_wc.CURRENCY_NAME.title()}: {p.gold}" if _wc.USE_CURRENCY else ""
+        self._out(Tag.STATS, f"  XP  {p.xp}/{p.xp_next}{currency}")
 
         # ── Combat stats ─────────────────────────────────────────────
         self._out(Tag.STATS, ruler)
@@ -980,10 +1022,11 @@ class CommandProcessor:
         self._out(Tag.STATS, prestige_mod.prestige_line(p))
 
         # ── World-defined attributes ──────────────────────────────────
-        if _wc.PLAYER_ATTRS and p.world_attrs:
+        shown_attrs = [a for a in _wc.PLAYER_ATTRS if _wc.attr_visible(a, p.flags)]
+        if shown_attrs and p.world_attrs:
             self._out(Tag.STATS, ruler)
             BAR_W = 16
-            for attr_def in _wc.PLAYER_ATTRS:
+            for attr_def in shown_attrs:
                 aid     = attr_def.get("id", "")
                 label   = aid.replace("_", " ").title()
                 val     = p.world_attrs.get(aid, int(attr_def.get("default", 0)))
@@ -1170,6 +1213,8 @@ class CommandProcessor:
                               f"{npc['name']} takes advantage while you're {action}! "
                               f"(-{dmg} HP)")
                     if not self.player.is_alive:
+                        if _wc.DEFEAT is not None:
+                            return   # _resolve_defeat takes over
                         self._out(Tag.COMBAT_DEATH,
                                   f"{npc['name']} cuts you down while you fumble.")
                         self.bus.emit(Event.PLAYER_DIED, None)
@@ -1243,7 +1288,8 @@ class CommandProcessor:
                 or self._combat.npc is not npc):
             self._combat = CombatSession(self.player, npc, self.bus, room, ctx=self._ctx)
         self._combat.player_attack()
-        if self._combat.done and not self._combat.player_won:
+        if (self._combat.done and not self._combat.player_won
+                and _wc.DEFEAT is None):
             self._quit_requested = True
 
     def _cmd_talk(self, verb: str, args: str) -> None:
@@ -1527,6 +1573,19 @@ class CommandProcessor:
                 "  cape                    — Cape / cloak",
             ],
         }
+        if not _wc.USE_CURRENCY:
+            # Drop lines that only make sense with money; keep the rest as-is.
+            money = _wc.CURRENCY_NAME
+            sections["commerce"] = [
+                "── Rest ──────────────────────────────────────────────",
+                "  sleep / rest            — Rest and recover",
+            ]
+            sections["system"] = [
+                line.replace(f"stored items, {money}, and capacity",
+                             "stored items and capacity")
+                for line in sections["system"]
+                if f" {money} " not in line and f"for {money}" not in line
+            ]
         if topic in sections:
             self._blank()
             for line in sections[topic]:
@@ -1985,7 +2044,7 @@ class CommandProcessor:
             return
 
         # Handle innkeeper payment
-        if innkeeper:
+        if innkeeper and _wc.USE_CURRENCY:
             cost = int(innkeeper.get("rest_cost", 5))
             cur  = _wc.CURRENCY_NAME
             if self.player.gold < cost:

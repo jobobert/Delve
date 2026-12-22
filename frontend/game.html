@@ -586,7 +586,7 @@
             break;
           case 'player_died':
             flushSidebarMap();
-            addLine('combat_death', '*** YOU HAVE BEEN SLAIN ***');
+            addLine('combat_death', `*** ${ev.title || 'YOU HAVE BEEN SLAIN'} ***`);
             updateStatus();
             break;
           case 'quit':

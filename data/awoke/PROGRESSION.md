@@ -283,33 +283,21 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 
 - **Works now:** Power, Growth and Exposure fit `[[player_attrs]]`, with `adjust_attr` and
   `if_attr`. Repeating conversations, status effects, moving NPCs and scripted spawns exist.
-- **Hidden Exposure needs a small engine change.** The stats screen shows every world attribute;
-  there is no hidden option.
+- **Hidden Exposure (built).** `hidden_until = "exposure_revealed"` in the config. The Medical scan
+  on Deck 5 must set that flag.
 - **Exits cannot check attributes.** `show_if` supports flags, items, level and skills, so each
   power milestone should also set a flag such as `power_10`.
 - **One deck = one zone**, named so decks sort in order.
-- **No currency in the story, but the engine shows one.** The stats screen always prints the
-  currency line, resting can charge for it, and shops use it. Awoke needs an option to hide it, or
-  zero rewards and a neutral name. Also a small engine change.
-- **Being cocooned needs the largest engine change.** Losing a normal fight already does most of it
-  (`CombatSession` death handling): health is restored, the player moves to the last room flagged
-  `town` or the start room, `no_drop` items are kept, the rest stays where they fell, and any XP
-  pays off an XP debt. But defeat is not handled in one place:
-  - A hostile's **first strike on entering a room** prints GAME OVER and quits, as does being cut
-    down while using an item in front of enemies.
-  - **Hazards and status effects** such as poison print a death message and leave the player at zero
-    health without waking them anywhere.
-  - The `damage` script op does not check for defeat at all.
-
-  All of these should share one defeat routine, with a per-world message, a script hook (for the
-  Exposure gain) and no timer on left-behind gear. The CLI's "YOU HAVE BEEN SLAIN" banner needs the
-  same per-world text.
+- **No currency (built).** `use_currency = false` in the config. Do not add shops or gold rewards.
+- **Being cocooned (built).** The `[defeat]` table in the config. Every way of reaching 0 HP wakes the
+  player in the last room flagged `town`, so **each deck's safe room needs that flag**. Left-behind gear
+  never decays, and the first three times raise Exposure by 3. Quest items need `no_drop = true`.
 - **Non-combat XP** works now through `give_xp`; **style teachers** through `teach_style`.
-- **Config is not updated yet:** it defines only `ship_power`, and still has Credits.
+- **Config is up to date** with Power, Growth, Exposure, defeat and no currency.
 
 ## 12. Build order
 
-1. Make the three engine changes above (one defeat routine, hidden attributes, hidden currency) and update the config.
+1. ~~Make the three engine changes and update the config.~~ Done.
 2. Build Deck 6 complete, then playtest it.
 3. Build Deck 3 and Deck 5, with the parts of Deck 4 the main path needs.
 4. Add the home base and survivors.
