@@ -1,6 +1,7 @@
 # Awoke - Progression Chart
 
-What unlocks what, in order. Story and reasons are in [STORY_BIBLE.md](STORY_BIBLE.md).
+What unlocks what, in order. Story and reasons are in [STORY_BIBLE.md](STORY_BIBLE.md),
+and a full successful run is told in [WALKTHROUGH.md](WALKTHROUGH.md).
 Numbers are first drafts to be tuned in play.
 
 ## 1. The spine
@@ -8,11 +9,11 @@ Numbers are first drafts to be tuned in play.
 ```mermaid
 flowchart TD
   A[Deck 6: lamp, pry bar, crank] -->|stairs open| B[Deck 3: Ives, power cell]
-  B -->|10% power, PERI| C[Deck 5: scanner, scent gland]
+  B -->|10% power, PERI| C[Deck 5: scanner, scalpel, scent gland]
   C -->|needs solvent| D[Deck 4: spirits, home base]
-  D -->|repellent| E[Deck 7: fungus, suppressant]
+  D -->|repellent, made on Deck 5| E[Deck 7: fungus, suppressant]
   E -->|pumps cleared| F[Deck 8: heat torch, cracked regulator, badge]
-  F --> G[Deck 9: repaired regulator, heat suit]
+  F -->|Overflow Tunnel| G[Deck 9: repaired regulator, heat suit]
   G --> H[Deck 10: reactor]
   H -->|50% power, attack 1| I[Hunter gland, scent mask]
   I --> J[Deck 11: sleepers, recorder, codes]
@@ -43,11 +44,11 @@ completing it provides. "Completed by" is the trigger that advances the quest, s
 | 2.3 | Talk to the person hiding there | Hearing Ives out | crawlway | cell_location |
 | 2.4 | Get the power cell | Taking it, Chief Engineer's Cabin | cell_location | power_cell |
 | 2.5 | Restart backup power | Installing the cell | power_cell | power_10 |
-| 2.6 | Answer the voice | Talking to PERI, Terminal Room | power_10 | wrist_unit, deck5_open, deck4_open |
+| 2.6 | Answer the voice | Talking to PERI, Terminal Room | power_10 | main_goal, wrist_unit, deck5_open, deck4_open |
 | 3.1 | Get the scanner from your lab | Reaching Your Lab | deck5_open | scanner_trail |
 | 3.2 | Recover the scanner | Taking it, Isolation Cells | scanner_trail | scanner |
 | 3.3 | Scan a drone | Scanning the body, Morgue | scanner | knowledge_1 |
-| 3.4 | Take a scent gland | Cutting it from the body | knowledge_1 | scent_gland |
+| 3.4 | Take a scent gland | Cutting it out with the Morgue scalpel | knowledge_1 | scalpel, scent_gland |
 | 3.5 | Get the spirits | Taking them, The Long Night | scent_gland, deck4_open | spirits |
 | 3.6 | Make the repellent | Using the synthesizer | scent_gland, spirits | repellent |
 | 4.1 | Cross the nursery | Reaching the Control Station | repellent | regulator_location |
@@ -59,7 +60,7 @@ completing it provides. "Completed by" is the trigger that advances the quest, s
 | 4.7 | Find a way to thaw it | Taking the heat torch, Filter Workshop | vault_frozen | heat_torch |
 | 4.8 | Open the vault | Using the torch | heat_torch | vault_open, knowledge_2 |
 | 4.9 | Take the regulator | Picking it up | vault_open | cracked_regulator, brandt_badge |
-| 4.10 | Read the ice report | Reading it, Water Testing Lab | cracked_regulator | report_page_1, deck9_route |
+| 4.10 | Find another way down | Using the tunnel hatch console, Water Testing Lab | cracked_regulator | report_page_1, deck9_route |
 | 5.1 | Get past the robots | Reaching the Control Booth | cracked_regulator, deck9_route | override_found |
 | 5.2 | Cancel Brandt's order | Using his badge | override_found, brandt_badge | fabricator |
 | 5.3 | Find repair alloy | Taking it, Foundry | fabricator | alloy |
@@ -69,37 +70,75 @@ completing it provides. "Completed by" is the trigger that advances the quest, s
 | 5.7 | Restart the reactor | Using the Control Room console | reactor_ready | power_50, rupture_record, attack_1 |
 | 5.8 | Decide where the power goes | Using the Distribution Room | power_50 | power_choice |
 | 5.9 | Study a hunter | Scanning one, or the body in the Heat Shafts | power_choice, scanner | knowledge_3 |
-| 5.10 | Take its scent gland | Cutting it from a dead hunter | knowledge_3 | hunter_gland |
+| 5.10 | Take its scent gland | Cutting it from a dead hunter | knowledge_3, scalpel | hunter_gland |
 | 5.11 | Make a scent mask | Using the Deck 5 lab | hunter_gland | scent_mask |
 | 6.1 | Find the missing sleepers | Reaching the Hall of Hundreds | scent_mask, power_50 | sleepers_found |
 | 6.2 | Learn what the cocoons do | Scanning one | sleepers_found, scanner | knowledge_4 |
 | 6.3 | Find the captain | Reaching the First Cocoon | knowledge_4 | captain_found |
-| 6.4 | Get the bridge codes | Taking and playing the recorder | captain_found | bridge_codes |
+| 6.4 | Get the bridge codes | Taking the recorder from the cocoon's outer silk and playing it | captain_found | bridge_codes |
 | 7.1 | Get past the turrets | Reaching the Security Office | bridge_codes | turret_console |
 | 7.2 | Shut them down | Entering the codes | turret_console, bridge_codes | deck2_safe |
 | 7.3 | Find PERI's missing memory | Reaching PERI's Core | deck2_safe | bridge_open |
 | 7.4 | Reach the Bridge | Arriving there | bridge_open | final_warning |
 | 7.5 | Restore PERI | Using the command console | final_warning | power_75, full_truth, attack_3 |
-| 7.6 | Decide the ship's fate | Committing to a plan | full_truth | ending |
+| 7.6 | Decide the ship's fate | Committing to a plan | full_truth | ending_quest |
 
-**4.10 is new.** The report was in an ordinary side room, which players could walk past, yet
-every player must see it. The way down to Deck 9 now runs past the Water Testing Lab.
+**The main goal (2.6).** PERI states it plainly: the last 2,100 pods are failing, only the reactor
+can save them, and its regulator was last logged in Hydroponics, beyond the nest. Everything from
+step 3 to step 5 serves that goal.
+
+**The ice report (4.10)** must be seen by every player. Brandt welded the main stairs shut below
+Deck 8, so the only way down is the Overflow Tunnel. Its hatch console is in the Water Testing Lab
+and opens on the report. The weld can be cut from the Deck 9 side with the heat torch, making a
+shortcut back.
+
+**Attack 1 (5.7)** resolves when the player goes home or completes 5.8, whichever is first. PERI
+gives the advance warning at 5.6, before anything irreversible.
+
+### Final quests
+
+Step 7.6 starts one of these. Attack 3 is under way, so each opens with holding it off or calling
+it off.
+
+| ID | Ending | Objective | Completed by |
+|---|---|---|---|
+| A1 | Awakening | Ask the Queen to stop | Speaking to her, or having Ives speak, Queen's Chamber |
+| A2 | | Warm her new home | Installing the shuttle heat core, or diverting ship power, Sealed Hold |
+| A3 | | Lead her there | Reaching the Sealed Hold with her |
+| A4 | | Bring the sleepers home | Starting the return to their pods, Heater Controls |
+| R1 | Reclaimed | Hold the line | Posting Ives, Jonah or the robots, Hall of Hundreds |
+| R2 | | Free the sleepers safely | Warming the cocoons, Heater Controls |
+| R3 | | Vent the hive | Using the Vent Controls |
+| P1 | Purge | Seal the bridge | Closing the bridge doors |
+| P2 | | Vent the holds | Using Emergency Control, Deck 1 |
+| J1 | Joined | Go to her | Reaching the Queen's Chamber |
+| J2 | | Stay | Choosing to stay |
+
+**Purge stays available** until another ending is complete, so a failing plan is never a dead end.
+Overrun has no quest: it is what happens if A or R is attempted unprepared and the player still
+refuses to fall back to Purge.
 
 ## 3. What keeps each deck shut
 
 | Deck | Blocked by | Opened by | Lift from |
 |---|---|---|---|
 | 6 | Start | - | 10% |
-| 3 | Crank-operated stair door | 1.8 | 10% |
+| 3 | Deck 6's crank-operated stair door. Deck 3's own door is wedged open by Ives's wrench | 1.8 | 10% |
 | 5, 4 | Power-locked doors | 2.6 | 10% |
-| 7 | Nursery growth (the rest of the deck is open from 10%) | 3.6 | 50% |
+| 7 | Power-locked stair door; then the nursery, by growth | 2.6; 3.6 | 50% |
 | 8 | Flooding | 4.5 | 50% |
-| 9 | Way down past the Testing Lab | 4.10 | 50% |
+| 9 | Main stairs welded shut by Brandt; Overflow Tunnel hatch | 4.10 | 50% |
 | 10 | Stairs from Deck 9; reactor wing by heat | 5.2; 5.5 | 50% |
-| 11 | Hive has sealed the stairs; hunters at the cargo lift | 5.7 and 5.11 | 50% (cargo lift) |
-| 12 | Reached only through Deck 11 | 6.1 | 50% (cargo lift) |
+| 11 | Stairs sealed by silk, so lift only; hunters wait at the lift doors | 5.7 and 5.11 | 50% |
+| 12 | Stairs down from Deck 11 | 6.1 | 50%, after a first visit |
 | 2 | Captain's codes | 6.4 | 75% |
 | 1 | PERI's lock | 7.3 | 75% |
+
+**Also gated:** the four pod bays and the wings of Deck 6 open with the pry bar. Bay D needs 50%
+power. The reactor wing stays behind blast doors that have kept the hive out.
+
+**No forced backtracking through danger:** the Control Station has a one-way door from the nursery
+to Deck 7's Aft Corridor.
 
 ## 4. If the player does things early
 
@@ -115,6 +154,7 @@ A big open ship means players will find things out of order. In these cases the 
 | Fungus (4.3) | Scanning the intake | Scan, then go to 4.4 |
 | Heat torch (4.7) | Seeing the vault | Go to 4.8 on arrival |
 | Ice report (4.10) | Taking the regulator | Go to 5.1 when it is taken |
+| Mimics met without the scanner | 3.2 | Perception, or their missing breath, exposes them |
 | Alloy or heat suit (5.3, 5.5) | Repairs | Skip that step |
 | Recorder (6.4) | Scanning a cocoon | Must still scan first: silk seals the First Cocoon |
 
@@ -123,11 +163,11 @@ A big open ship means players will find things out of order. In these cases the 
 | Item | How it is replaced |
 |---|---|
 | Heat packs | Warming Room, Deck 6 |
-| Repellent | Synthesizer keeps the scent pattern; the bar keeps spirits |
+| Repellent | Synthesizer keeps the scent pattern; the first bottle fills its solvent tank for good |
 | Suppressant | Greenhouse Lab bench; the fungus regrows |
 | Scent mask | Synthesizer keeps the hunter pattern |
 
-Quest items (pry bar, crank, scanner, regulator, badge, torch, suit, codes) cannot be dropped
+Quest items (pry bar, crank, scanner, scalpel, regulator, badge, torch, suit, codes) cannot be dropped
 or sold.
 
 ## 6. Skills: no check is ever the only way
@@ -146,11 +186,11 @@ Each skill should be useful by Deck 5, so no early investment feels wasted.
 
 | Deck | Choice | Later effect |
 |---|---|---|
-| 6 | Battery: the twelve, or a shock weapon | Clinic, or a costlier healing machine |
+| 6 | Battery: the twelve, or the dead shock baton from the Locker Room | Clinic, or a costlier healing machine |
 | 3 | Lean toward Ives or PERI | Crawlways and confession, or scans and maps |
-| 5/6 | Which three to revive | See Story Bible, section 4 |
+| 5/6 | Which three to revive | The fourth dies before more doses can be made at 50% power |
 | 4 | Found a base or not | Supplies and help, or alone |
-| 7 | Eggs: burn, chill, leave | Growth; Queen's attitude; more hunters |
+| 7 | Eggs: burn (spare spirits), chill (Control Station), leave | Growth; Queen's attitude; more hunters |
 | 8 | Fans: clean, suppressant, leave alone | Base health; growth; exposure |
 | 9 | Robots: guard, repair, scrap | Defense; repairs; best weapon |
 | 10 | Power: pods, Commons, defenses | Some sleepers die unless you choose the pods |
@@ -208,9 +248,12 @@ trade.
 | Reclaimed | Strong weapon | Arc cutter (Deck 9 fabricator), or robot scrap weapon |
 | | Someone to hold the line | Ives, Jonah **or** the guard robots |
 | | Sleepers warmed first | Heater Controls (Deck 11); outer vents (Deck 12) save more |
-| Purge | Nothing | Vent Controls, by remote from the Bridge |
+| Purge | Nothing | Emergency Control, on the Bridge deck |
 | Joined | Voice and fewer than 4 insights | Your choice |
 | Overrun | Attempting the first two unprepared | PERI warns you first |
+
+**Why Awakening needs a heated hold:** at 75% power the 1,900 can return to their pods. The hive
+then loses their body heat and must have another source.
 
 After 7.4 the player can still leave to prepare. Only 7.5 brings the final attack, and only 7.6
 is the point of no return.
@@ -226,11 +269,15 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - **Exits cannot check attributes.** `show_if` supports flags, items, level and skills, so each
   power milestone should also set a flag such as `power_10`.
 - **One deck = one zone**, named so decks sort in order.
-- **Config is not updated yet:** it defines only `ship_power`.
+- **No currency in the story, but the engine shows one.** The stats screen always prints the
+  currency line, resting can charge for it, and shops use it. Awoke needs an option to hide it, or
+  zero rewards and a neutral name. Also a small engine change.
+- **Non-combat XP** works now through `give_xp`; **style teachers** through `teach_style`.
+- **Config is not updated yet:** it defines only `ship_power`, and still has Credits.
 
 ## 12. Build order
 
-1. Settle the open questions in Story Bible section 11.
+1. Make the two small engine changes above and update the config.
 2. Build Deck 6 complete, then playtest it.
 3. Build Deck 3 and Deck 5, with the parts of Deck 4 the main path needs.
 4. Add the home base and survivors.

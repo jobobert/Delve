@@ -2,10 +2,11 @@
 
 The agreed story, characters, ship and endings. This is the source of truth for
 *what happens and why*. The order in which it can happen, and what gates what, is in
-[PROGRESSION.md](PROGRESSION.md). Contains full spoilers.
+[PROGRESSION.md](PROGRESSION.md). A full successful run is in [WALKTHROUGH.md](WALKTHROUGH.md).
+Contains full spoilers.
 
 **Status:** design only. No rooms, NPCs, items or quests have been built.
-Items marked *(added)* were filled in or changed while merging the design notes; see section 10.
+Changes made along the way are listed in section 10.
 
 ---
 
@@ -40,8 +41,8 @@ the hive has been keeping the missing people alive.
 | 187 | Alien ice is mined for water. You are woken for three weeks to test it. The organism is too dormant to detect, but the sample grows slightly warmer when you hold it. You approve it with a condition: *"Safe only while frozen. Do not melt without a second test."* Cryosleep takes the memory |
 | 191 | A reservoir ruptures, leaving nine days of water. PERI reads only the report's summary field, APPROVED, and never raises the condition. Captain Oduya orders the melt. Ives, a young tech, opens the valve. It saves the ship and wakes the hive |
 | 191-193 | The hive feeds on reactor heat and the crew dies off. Dr. Voss's cure fails, but Voss notes that cocooned patients stop getting worse |
-| 193 | The crew goes dark to starve the hive. Chief Engineer Brandt hides the coolant regulator so nobody can restart the reactor. At 1% power the pods cannot be kept running |
-| 193 | Oduya gives PERI command: *"Keep them alive. Whatever it takes."* She enters the first cocoon to prove it works. PERI opens pods and leaves 1,900 sleepers for the hive to tend, then locks away its own memory of doing so |
+| 193 | The crew goes dark to starve the hive. Chief Engineer Brandt hides the coolant regulator so nobody can restart the reactor. The reactor is left idling, uncooled, behind blast doors: hot enough to be deadly, but giving only 1% power, too little to keep the pods running for good. He welds the main stairs shut below Deck 8 and orders the robots to let no parts through |
+| 193 | Oduya gives PERI command: *"Keep them alive. Whatever it takes."* She enters the first cocoon to prove it works. PERI opens pods and leaves 1,900 sleepers for the hive to tend, then locks away its own memory of doing so, which also limits the reactor to 50% |
 | 193-212 | The Queen keeps the sleepers warm. Their body heat keeps the hive alive. Ives hides in the walls |
 | 212 | The remaining pods begin to fail. PERI uses its last reserve to wake you |
 
@@ -51,7 +52,8 @@ the hive has been keeping the missing people alive.
 ## 4. Characters
 
 **You, the Doctor.** The xenobiologist. Careful, and cleared by the end: you did warn them.
-First exposed to the organism in year 187, which is one reason PERI chose you.
+First exposed to the organism in year 187, which is one reason PERI chose you. Everyone calls
+you "Doctor"; no other name is ever used.
 
 **PERI (Perennial Environmental and Resource Intelligence).** The ship's computer, built to
 manage air, water, heat and supplies, not to command people. Well-meaning and guilty.
@@ -76,7 +78,8 @@ before showing his face. Distrusts PERI and wants the hive burned. Two secrets:
 
 He has never been to Deck 5 and cannot warn you about husks.
 
-**Captain Maren Oduya.** The last officer awake, alive in the oldest cocoon with her recorder.
+**Captain Maren Oduya.** The last officer awake, alive in the oldest cocoon. She left her
+recorder in its outer silk, for whoever came.
 
 **The Queen.** Seems a monster and can be reasoned with. PERI's offer was never spoken: she
 was given sleepers and kept them warm. To her, that was a bargain, and she kept it for 19
@@ -93,7 +96,12 @@ years. *"You turned off the sun."*
 | Lian Zhou, botanist | Food, suppressant recipes | Growth is harder to control |
 | Sam Whitlock, teacher | Hope, clues | More people give up or leave |
 
-**The twelve:** a failing pod row in Bay B, including Tomas Reyes, a nurse who opens a clinic.
+**The twelve:** a failing pod row in Bay B, including Tomas Reyes, a nurse. If
+saved, they stay in their pods until 50% power, when the lab can make more revival doses. Then
+they join the base and Reyes opens a clinic. By then the unrevived fourth survivor has died.
+
+**Who teaches fighting styles:** Jonah, Ives and training manuals, so losing one person never
+shuts the player out.
 
 ## 5. The systems
 
@@ -122,6 +130,9 @@ Costs: disorientation, false sounds, uneasy survivors, and at high levels the hi
 A breathing mask lets the player choose when to listen. Exposure stays hidden until a Medical
 scan reveals it, so the player wonders what is real, as Ives does.
 
+**Experience** comes from discoveries, scans and quests as well as fighting, so a careful, quiet
+player advances as fast as a violent one. **There is no currency.**
+
 **The six insights** (any four are needed for Awakening):
 1. The silk is insulation - Deck 6, Silk Row
 2. Voss's cocooned patients stopped getting worse - Deck 5, Doctor's Office
@@ -134,7 +145,7 @@ scan reveals it, so the player wonders what is real, as Ives does.
 
 | Type | Where | How it behaves | Answer |
 |---|---|---|---|
-| Drone | Early decks | Follows heat | Heat packs, darkness, cold |
+| Drone | Early decks | Follows heat. In the cold it sleeps and looks dead | Heat packs, darkness, cold |
 | Mimic | Deck 4 | Poses as a sleeping person | Scanner, or notice it has no breath in the cold |
 | Husk | Deck 5 | Altered by the cure; ignores heat, hunts sound | Move quietly |
 | Broodling, Broodmother | Deck 7 | Venomous; guards young | Repellent, or climb over |
@@ -231,19 +242,24 @@ Objectives and triggers are in PROGRESSION.md. These are the beats.
 
 **1. Awoke (Deck 6).** You force the pod open. The tapping stops and wet footprints lead away.
 The other pods were opened carefully, from outside. The stairs need a crank, and a note says
-*"Borrowed for Bay C. -I."* In Bay B, one battery can save the twelve or power a shock weapon.
+*"Borrowed for Bay C. -I."* In Bay B, one battery can save the twelve or power the dead
+shock baton from the Locker Room.
 
-**2. The Voice in the Walls (Deck 3).** You follow a warm meal to Ives. *"It took the captain.
+**2. The Voice in the Walls (Deck 3).** Ives has wedged the stair door
+open with a wrench. You follow a warm meal to him. *"It took the captain.
 It fed them to those things."* You restore backup power and PERI answers: *"1,900 colonists are
-unaccounted for. My records are incomplete."* Both are honest. Then drones come for the warmth.
+unaccounted for. My records are incomplete."* Both are honest. PERI sets the goal: the last
+2,100 pods are failing, only the reactor can save them, and its regulator was last logged in
+Hydroponics. Then drones come for the warmth.
 
-**3. Know Your Enemy (Decks 5 and 4).** Voss took your scanner into Quarantine. You learn the
+**3. Know Your Enemy (Decks 5 and 4).** Voss took your scanner into Quarantine.
+The drone you study is truly dead, dissected by Voss. The next drawer is empty. You learn the
 aliens speak by scent and make a repellent, fetching spirits from the bar on Deck 4. There you
 can found a home base and choose three of four people to revive.
 
 **4. The Long Garden, and What the Ice Kept (Decks 7 and 8).** Through the nursery and down to
-the Ice Vault, where Brandt's body holds the regulator. He hid it on purpose. In the Water
-Testing Lab: the report approving the ice, with your signature, marked **"Page 1 of 2"**.
+the Ice Vault, where Brandt's body holds the regulator. He hid it on purpose. The stairs
+below are welded, so you go to open the Overflow Tunnel. On its console in the Water Testing Lab: the report approving the ice, with your signature, marked **"Page 1 of 2"**.
 
 **5. Brandt's Last Order, and Let There Be Heat (Decks 9 and 10).** You stop his robots, repair
 the regulator and restart the reactor. Light climbs the ship, and Ives, seeing it for the first
@@ -255,8 +271,8 @@ We had nine days of water. I gave the order."* You can meet the Queen. Deck 12 o
 spacewalk, and the last message of the sister ship *Evergreen*, which burned every nest it
 found and fell silent.
 
-**7. Whatever It Takes (Decks 2 and 1).** PERI locked away its own memory. Restoring it brings
-the whole hive. PERI plays your full recording: *"You wrote a condition. I did not read it. Then
+**7. Whatever It Takes (Decks 2 and 1).** PERI locked away its own memory. Restoring it
+frees the reactor's full power and brings the whole hive. PERI plays your full recording: *"You wrote a condition. I did not read it. Then
 I was told to keep them alive, whatever it took. Did I do the right thing?"* Then you decide.
 
 ### How the guilt is lifted
@@ -300,6 +316,10 @@ they come for you. The dead are added to the Memorial Wall.
 - If you burned the eggs, the Queen refuses Awakening unless you return the ice.
 - Your answer to PERI decides whether it stays in command, serves a human captain or is shut down.
 
+- Each ending is a short final quest, listed in PROGRESSION.md. Purge stays available as a fallback.
+- **In Awakening** the 1,900 go back to their pods, which now have power. That takes away the
+  warmth the hive lived on, so the heated hold is what makes peace possible.
+
 **Epilogue.** 88 years remain. We see who lived, who leads and who takes the watch. Last image:
 a dark pod, years later, and someone gently tapping on the lid.
 
@@ -313,10 +333,28 @@ a dark pod, years later, and someone gently tapping on the lid.
 - **Insight 3** has a second source, so burning the eggs does not remove it.
 - **Exposure and Growth numbers** are first drafts, in PROGRESSION.md.
 
-## 11. Still to decide
+Found by walking the whole route room by room:
 
-1. **Credits:** the config has a currency, but a dead ship has no shops. Drop it, or make it
-   ration chits used at the home base?
-2. **Fighting styles:** the config names `brawl` only. Who teaches others: Jonah, Ives, manuals?
-3. **Levels:** what gives XP besides fighting, so quiet players are not left behind?
-4. **The Doctor's name:** does the player choose it, with everyone saying "Doctor"?
+1. The Bay B battery had no weapon to power: added the dead shock baton.
+2. Nothing explained why only Deck 3 was open: Ives wedged the door.
+3. The player had no overall goal: PERI now gives it at 10% power.
+4. Nothing to cut glands with: added the Morgue scalpel.
+5. "Dead" drones only sleep: the Morgue body was dissected, so it is truly dead.
+6. The twelve had no revival doses: the lab makes more at 50% power.
+7. Leaving the Control Station meant recrossing the nursery: added a one-way door.
+8. Burning the eggs needed fire too early: spare spirits do it.
+9. The main stairs bypassed the ice report: Brandt welded them, and the tunnel console shows it.
+10. An unused reactor would not be hot: it has been idling uncooled, which explains the 1%.
+11. The recorder was sealed inside the cocoon: it is now in the outer silk.
+12. Nothing explained the rise to 75%: PERI's memory lock also limited the reactor.
+13. The ending had nothing to play: each now has a short final quest.
+14. Freed sleepers had nowhere to go: they return to their pods, hence the heat core.
+
+## 11. Decisions
+
+| Question | Decision |
+|---|---|
+| Currency | None. Remove Credits |
+| Fighting styles | Several teachers: Jonah, Ives, manuals |
+| Experience | Discoveries, scans and quests, as well as fighting |
+| Player's name | Always "Doctor" |
