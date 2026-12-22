@@ -2,7 +2,7 @@
 
 The agreed story, characters, ship and endings. This is the source of truth for
 *what happens and why*. The order in which it can happen, and what gates what, is in
-[PROGRESSION.md](PROGRESSION.md). A full successful run is in [WALKTHROUGH.md](WALKTHROUGH.md).
+[PROGRESSION.md](PROGRESSION.md). Three complete runs are in [WALKTHROUGH.md](WALKTHROUGH.md).
 Contains full spoilers.
 
 **Status:** design only. No rooms, NPCs, items or quests have been built.
@@ -31,7 +31,11 @@ the hive has been keeping the missing people alive.
 4. **Big, but not a maze.** Every deck shares one floor plan.
 5. **Never the same alien 100 times.** Each deck has its own threat, and many rooms have none.
 6. **Every tool has a next use.** Each step gives what the next step needs.
-7. **Serious tone.** Not a cartoon. Dread, grief and occasional beauty.
+7. **The Doctor cannot die.** Defeat means being cocooned: it's over, but not really over. See
+   section 5.
+8. **Attacks never destroy anything the main story needs**, such as the lab, the fabricator or
+   the lifts.
+9. **Serious tone.** Not a cartoon. Dread, grief and occasional beauty.
 
 ## 3. True timeline
 
@@ -74,7 +78,7 @@ before showing his face. Distrusts PERI and wants the hive burned. Two secrets:
 | "Smear on the black grease and they walk right past." | Right, but he does not know it hides his scent |
 | "When the vents go quiet, move." | Right: hunters are near |
 | "Cold kills them." | Wrong: they only sleep |
-| "They ate the sleepers." | Wrong: they are alive |
+| "They ate the sleepers. I've watched them drag people off." | Wrong: they are alive |
 
 He has never been to Deck 5 and cannot warn you about husks.
 
@@ -87,7 +91,8 @@ years. *"You turned off the sun."*
 
 **The dead:** Chief Engineer Brandt (regulator, robots) and Dr. Voss (the cure, the husks).
 
-**Survivors you may revive** (three doses, four people):
+**Survivors you may revive** (three doses, four people). Anyone not revived dies when the reactor
+restarts, and PERI says so beforehand:
 
 | Survivor | If they live | If they don't |
 |---|---|---|
@@ -98,7 +103,8 @@ years. *"You turned off the sun."*
 
 **The twelve:** a failing pod row in Bay B, including Tomas Reyes, a nurse. If
 saved, they stay in their pods until 50% power, when the lab can make more revival doses. Then
-they join the base and Reyes opens a clinic. By then the unrevived fourth survivor has died.
+they join the base and Reyes opens a clinic. The clinic heals fully; without it, the Deck 5 healing
+machine only heals to 75%.
 
 **Who teaches fighting styles:** Jonah, Ives and training manuals, so losing one person never
 shuts the player out.
@@ -133,6 +139,31 @@ scan reveals it, so the player wonders what is real, as Ives does.
 **Experience** comes from discoveries, scans and quests as well as fighting, so a careful, quiet
 player advances as fast as a violent one. **There is no currency.**
 
+### Cocooned: what happens instead of dying
+
+When you fall, the drones wrap you in silk and carry you somewhere warm. You wake in the last safe
+room you reached, in a fresh cocoon, and tear your way out.
+
+- **At first** it reads as horror: they were storing you for later.
+- **By Deck 5** the clues add up: the silk is insulation, and Voss's cocooned patients stopped
+  getting worse.
+- **On Deck 11** you see 1,900 cocoons just like yours, and understand. **The monsters have been
+  saving you all along.**
+
+**Why you wake and the sleepers don't:** your cocoon is fresh. Theirs are 19 years old and they were
+in cryosleep when they went in, so sudden removal kills them.
+
+**It works everywhere.** Robots and turrets leave you where you fall, and the drones come after. On
+the hull, your suit's winch drags you back to the airlock, where they find you.
+
+**What it costs:** your ordinary gear stays where you fell, your next experience goes to recovering,
+and the first three times raise Exposure, mask or not. Quest items are always kept.
+
+**Other people** are treated the same way. The hive wants warmth, not corpses, so in an attack most
+of those lost are **taken** and can be found in the Cargo Holds. Awakening and Reclaimed can bring
+them home; Purge kills them with the rest. People do still die for good: in the fighting, or from
+cold, bad air and failed pods.
+
 **The six insights** (any four are needed for Awakening):
 1. The silk is insulation - Deck 6, Silk Row
 2. Voss's cocooned patients stopped getting worse - Deck 5, Doctor's Office
@@ -150,7 +181,7 @@ player advances as fast as a violent one. **There is no currency.**
 | Husk | Deck 5 | Altered by the cure; ignores heat, hunts sound | Move quietly |
 | Broodling, Broodmother | Deck 7 | Venomous; guards young | Repellent, or climb over |
 | Swimmer | Deck 8 | Strikes from water | Longer dry routes |
-| Hunter | Deck 10 onward | Solitary; learns, so a trick will not work twice in a row | Vary tactics; silent vents warn you |
+| Hunter | Deck 10 onward | Solitary; learns, so a trick will not work twice in a row | Vary tactics; silent vents warn you. The scent mask always works, because it carries the Queen's scent |
 | The Queen | Deck 11 | Never has to be fought | Listen |
 
 Non-alien threats: Brandt's work robots (Deck 9), vacuum (Deck 12), turrets (Deck 2).
@@ -288,6 +319,7 @@ All four are on the main path, so nobody finishes the game uncleared. Page 2 als
 sample warming in your hand: the hive's first contact, sharing heat instead of taking it.
 
 If Ives trusts you, he confesses before the Bridge. Forgiving him or not is permanent.
+Unforgiven, he still helps in the finale, but does not come back from it.
 
 ### The attacks
 
@@ -300,28 +332,37 @@ If Ives trusts you, he confesses before the Bridge. Forgiving him or not is perm
 PERI warns before the step and again when an attack begins. That call always gets through. The
 pipes (Ives: three knocks), silent vents and dipping lights echo it. The attack resolves when
 you go home or start the next major step, and the game says which step that is. With no base,
-they come for you. The dead are added to the Memorial Wall.
+they come for you, and the reactor's blast doors always offer shelter. The dead are added to the
+Memorial Wall; the taken are listed beside them with a question mark.
+
+**Defenders guard one place each:** the base or, in the finale, the Holds.
+
+**If you free the captain,** she lives if she has two of these three: Reyes's clinic, clean air, a
+powered Commons. Otherwise she dies, but you keep the codes.
 
 ## 9. Endings
 
 | Ending | Needs | Result |
 |---|---|---|
 | **Awakening** | Voice, or Ives's trust; 4 insights; heated Sealed Hold; growth under control | Humans and hive share the ship |
-| **Reclaimed** | A strong weapon; Ives, Jonah or the robots; sleepers warmed first | Most sleepers live; the hive dies |
+| **Reclaimed** | A strong weapon; Ives, Jonah, the robots or powered turrets; sleepers warmed first | Most sleepers live; the hive dies |
 | **Purge** | Nothing: always available | The ship is saved; the 1,900 die |
 | **Joined** | Voice, fewer than 4 insights, and choosing to go to her | You never leave the hive |
-| **Overrun** | Trying Awakening or Reclaimed unprepared | The hive takes the ship |
+| **Overrun** | Trying Awakening or Reclaimed unprepared | The hive takes the ship. You are cocooned with everyone else, alive and dreaming, with nobody left to wake you |
 
 - PERI states the odds before you commit.
 - If you burned the eggs, the Queen refuses Awakening unless you return the ice.
 - Your answer to PERI decides whether it stays in command, serves a human captain or is shut down.
 
 - Each ending is a short final quest, listed in PROGRESSION.md. Purge stays available as a fallback.
+- **In Reclaimed** only the hive's wing is vented. With the outer vents about 200 sleepers are lost;
+  without them, about 600.
 - **In Awakening** the 1,900 go back to their pods, which now have power. That takes away the
   warmth the hive lived on, so the heated hold is what makes peace possible.
 
 **Epilogue.** 88 years remain. We see who lived, who leads and who takes the watch. Last image:
-a dark pod, years later, and someone gently tapping on the lid.
+a dark pod, years later, and someone gently tapping on the lid. After Overrun it is a cocoon instead
+of a pod. It's over, but not really over.
 
 ## 10. Changes made while merging
 
@@ -350,6 +391,22 @@ Found by walking the whole route room by room:
 13. The ending had nothing to play: each now has a short final quest.
 14. Freed sleepers had nowhere to go: they return to their pods, hence the heat core.
 
+Found by walking a worst-case run and a middling one:
+
+15. Death had no story explanation: the Doctor is cocooned instead.
+16. The healing machine's cost was undefined: it only heals to 75%.
+17. Nothing said when unrevived survivors die: at the reactor restart, with a warning.
+18. An attack with no base had no safe option: the blast doors are always shelter.
+19. Hunters learn, which would break the scent mask: they always obey the Queen's scent.
+20. The captain's survival had no rule: she needs two of clinic, clean air, powered Commons.
+21. Not forgiving Ives had no effect: he still helps, but does not survive.
+22. One defender could be in two places: each now guards one.
+23. Venting the Holds would kill the sleepers too: Reclaimed vents only the hive's wing.
+24. Reclaimed never returned the sleepers to their pods: added as its last step.
+25. Growth started so low that suppression was wasted: it now starts at 30, controlled below 80.
+26. Powering the defenses had no payoff in the endings: turrets can hold the line for Reclaimed.
+27. If the hive cocoons the Doctor, it should not simply kill others: most people lost are taken.
+
 ## 11. Decisions
 
 | Question | Decision |
@@ -358,3 +415,4 @@ Found by walking the whole route room by room:
 | Fighting styles | Several teachers: Jonah, Ives, manuals |
 | Experience | Discoveries, scans and quests, as well as fighting |
 | Player's name | Always "Doctor" |
+| Death | The Doctor never dies, only wakes cocooned |

@@ -1,7 +1,7 @@
 # Awoke - Progression Chart
 
 What unlocks what, in order. Story and reasons are in [STORY_BIBLE.md](STORY_BIBLE.md),
-and a full successful run is told in [WALKTHROUGH.md](WALKTHROUGH.md).
+and three complete runs are told in [WALKTHROUGH.md](WALKTHROUGH.md).
 Numbers are first drafts to be tuned in play.
 
 ## 1. The spine
@@ -106,16 +106,18 @@ it off.
 | A2 | | Warm her new home | Installing the shuttle heat core, or diverting ship power, Sealed Hold |
 | A3 | | Lead her there | Reaching the Sealed Hold with her |
 | A4 | | Bring the sleepers home | Starting the return to their pods, Heater Controls |
-| R1 | Reclaimed | Hold the line | Posting Ives, Jonah or the robots, Hall of Hundreds |
+| R1 | Reclaimed | Hold the line | Posting Ives, Jonah or the robots, or arming the turrets, Hall of Hundreds |
 | R2 | | Free the sleepers safely | Warming the cocoons, Heater Controls |
-| R3 | | Vent the hive | Using the Vent Controls |
+| R3 | | Vent the hive's wing | Using the Vent Controls |
+| R4 | | Bring the sleepers home | Starting the return to their pods, Hall of Hundreds |
 | P1 | Purge | Seal the bridge | Closing the bridge doors |
 | P2 | | Vent the holds | Using Emergency Control, Deck 1 |
 | J1 | Joined | Go to her | Reaching the Queen's Chamber |
 | J2 | | Stay | Choosing to stay |
 
 **Purge stays available** until another ending is complete, so a failing plan is never a dead end.
-Overrun has no quest: it is what happens if A or R is attempted unprepared and the player still
+Being cocooned during the finale
+costs people, not the run: you wake and the plan can go on, or fall back. Overrun has no quest: it is what happens if A or R is attempted unprepared and the player still
 refuses to fall back to Purge.
 
 ## 3. What keeps each deck shut
@@ -139,6 +141,22 @@ power. The reactor wing stays behind blast doors that have kept the hive out.
 
 **No forced backtracking through danger:** the Control Station has a one-way door from the nursery
 to Deck 7's Aft Corridor.
+
+### Waking up cocooned
+
+The Doctor never dies. Defeat returns the player to the **last safe room entered**, or to Your Pod
+Row if there is none yet. Every deck has one:
+
+| Deck | Safe room | Deck | Safe room |
+|---|---|---|---|
+| 1 | Ready Room | 7 | Beekeeper's Hut |
+| 2 | Officers' Lounge | 8 | Filter Workshop |
+| 3 | Terminal Room | 9 | Suit Workshop |
+| 4 | Market Hall, once cleared | 10 | Break Room |
+| 5 | Treatment Ward | 11 | Old Loading Bay |
+| 6 | Warming Room | 12 | Suit Room |
+
+No step on the main path requires winning a fight, so repeated defeat can never block the story.
 
 ## 4. If the player does things early
 
@@ -188,18 +206,18 @@ Each skill should be useful by Deck 5, so no early investment feels wasted.
 |---|---|---|
 | 6 | Battery: the twelve, or the dead shock baton from the Locker Room | Clinic, or a costlier healing machine |
 | 3 | Lean toward Ives or PERI | Crawlways and confession, or scans and maps |
-| 5/6 | Which three to revive | The fourth dies before more doses can be made at 50% power |
+| 5/6 | Which three to revive | Anyone not revived dies at the reactor restart (5.7) |
 | 4 | Found a base or not | Supplies and help, or alone |
 | 7 | Eggs: burn (spare spirits), chill (Control Station), leave | Growth; Queen's attitude; more hunters |
 | 8 | Fans: clean, suppressant, leave alone | Base health; growth; exposure |
-| 9 | Robots: guard, repair, scrap | Defense; repairs; best weapon |
-| 10 | Power: pods, Commons, defenses | Some sleepers die unless you choose the pods |
-| 11 | Free or leave the captain | Leader and attack 2, or the Queen's respect |
+| 9 | Robots: guard, repair, scrap | Hold base or Holds; repairs; best weapon |
+| 10 | Power: pods, Commons, defenses | About 400 sleepers die unless you choose the pods. Commons helps the captain live; defenses can hold the line for Reclaimed |
+| 11 | Free or leave the captain | Attack 2, and a leader if she lives (two of clinic, clean air, powered Commons); or the Queen's respect |
 | 12 | Ice: return, keep, jettison | Trust; nothing; the Queen's anger |
-| any | Forgive Ives or not | His place in the ending |
+| any | Forgive Ives or not | Unforgiven, he helps but does not survive |
 | 1 | Your answer to PERI | Who leads afterward |
 
-## 8. Growth budget (0-100, starts at 10)
+## 8. Growth budget (0-100, starts at 30)
 
 | Source | Change |
 |---|---|
@@ -212,12 +230,13 @@ Each skill should be useful by Deck 5, so no early investment feels wasted.
 | Fans: suppressant / clean / leave alone | -15 / 0 / +5 |
 | Extra suppressant, once each on Decks 7, 8, 10, 11 | -5 each |
 
-**Forced total: 50.** Worst case 75, best case 0. **"Under control" means below 60** when you
-commit to an ending.
+**Forced total: 70.** Worst case 95, best case 5. **"Under control" means below 80** when you
+commit to an ending. Even the worst case can recover to 75 with the four extra suppressants.
 
 ## 9. Exposure budget (0-100, starts at 5)
 
-Each source counts once. Wearing the mask gives nothing and leaves the source for later.
+Each source counts once. Wearing the mask gives nothing and leaves the source for later, except for
+the "any" row, which the mask cannot stop. Leftover traces remain if the eggs are burned or hatch.
 Traces 0-24, Whispers 25-49, Echoes 50-74, **Voice 75+**.
 
 | Deck | Sources | Total |
@@ -230,7 +249,7 @@ Traces 0-24, Whispers 25-49, Echoes 50-74, **Voice 75+**.
 | 8 | Ice Vault 4 | 4 |
 | 10 | Heat Shafts 5, observing a live hunter 4 | 9 |
 | 11 | Cocoon halls 4, Breathing Tunnel 6, Memory Chamber 8, Queen 8 | 26 |
-| any | Fans left alone 10; growth 60+ on reaching Deck 11, 10 | 20 |
+| any | Fans left alone 10; growth 75+ on reaching Deck 11, 10; being cocooned, 3 each for the first three times | 29 |
 
 **Without the last row the maximum is 90**, so Voice is possible on a careful, low-growth run,
 but only by seeking out almost everything. High growth makes it easier, which is the intended
@@ -243,11 +262,11 @@ trade.
 | Awakening | Voice (75+), **or** Ives's trust | Section 9; Decks 3 onward |
 | | 4 of 6 insights | Decks 5, 6, 7, 11 and Ives |
 | | Heated Sealed Hold | Shuttle heat core (Deck 12), or ship power at the cost of some pods |
-| | Growth below 60 | Section 8 |
+| | Growth below 80 | Section 8 |
 | | If the eggs were burned: ice returned | Deck 12 |
 | Reclaimed | Strong weapon | Arc cutter (Deck 9 fabricator), or robot scrap weapon |
-| | Someone to hold the line | Ives, Jonah **or** the guard robots |
-| | Sleepers warmed first | Heater Controls (Deck 11); outer vents (Deck 12) save more |
+| | Someone to hold the line | Ives, Jonah, the guard robots **or** powered turrets |
+| | Sleepers warmed first | Heater Controls (Deck 11); outer vents (Deck 12) cut losses from about 600 to 200 |
 | Purge | Nothing | Emergency Control, on the Bridge deck |
 | Joined | Voice and fewer than 4 insights | Your choice |
 | Overrun | Attempting the first two unprepared | PERI warns you first |
@@ -272,12 +291,25 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - **No currency in the story, but the engine shows one.** The stats screen always prints the
   currency line, resting can charge for it, and shops use it. Awoke needs an option to hide it, or
   zero rewards and a neutral name. Also a small engine change.
+- **Being cocooned needs the largest engine change.** Losing a normal fight already does most of it
+  (`CombatSession` death handling): health is restored, the player moves to the last room flagged
+  `town` or the start room, `no_drop` items are kept, the rest stays where they fell, and any XP
+  pays off an XP debt. But defeat is not handled in one place:
+  - A hostile's **first strike on entering a room** prints GAME OVER and quits, as does being cut
+    down while using an item in front of enemies.
+  - **Hazards and status effects** such as poison print a death message and leave the player at zero
+    health without waking them anywhere.
+  - The `damage` script op does not check for defeat at all.
+
+  All of these should share one defeat routine, with a per-world message, a script hook (for the
+  Exposure gain) and no timer on left-behind gear. The CLI's "YOU HAVE BEEN SLAIN" banner needs the
+  same per-world text.
 - **Non-combat XP** works now through `give_xp`; **style teachers** through `teach_style`.
 - **Config is not updated yet:** it defines only `ship_power`, and still has Credits.
 
 ## 12. Build order
 
-1. Make the two small engine changes above and update the config.
+1. Make the three engine changes above (one defeat routine, hidden attributes, hidden currency) and update the config.
 2. Build Deck 6 complete, then playtest it.
 3. Build Deck 3 and Deck 5, with the parts of Deck 4 the main path needs.
 4. Add the home base and survivors.
