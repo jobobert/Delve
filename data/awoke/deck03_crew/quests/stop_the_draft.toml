@@ -1,0 +1,18 @@
+# Side quest. Starts when backup power comes on, unless all three vents are already shut.
+# Leaving the deck first raises growth by 5, once (PROGRESSION.md section 8).
+# It can still be finished afterward.
+
+id               = "stop_the_draft"
+title            = "Stop the Draft"
+giver            = ""
+summary          = "The heat is on, and three vents on this deck lead straight down to the hive."
+complete_message = "The last cover is bolted down. For the first time in nineteen years, this deck belongs to people."
+
+[[step]]
+index     = 1
+objective = "Seal the vents in the Mess Hall, the Laundry and the Crew Bunks before you leave the deck."
+hint      = "Type 'seal vent' in each. If a drone is in the way you can fight it, throw it a heat pack, or wear Ives's black grease."
+
+[[reward]]
+type   = "xp"
+amount = 30

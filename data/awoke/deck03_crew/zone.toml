@@ -1,0 +1,9 @@
+# data/awoke/deck03_crew/zone.toml
+id         = "deck03_crew"
+name       = "Deck 3 - Crew Quarters"
+desc_short = "Where the crew lived. They left in a hurry."
+desc_long  = """
+Bunks, a mess hall, a laundry. For two centuries, shift after shift of crew lived and
+died on this deck so that four thousand people could sleep. The tables are still laid.
+Someone has been keeping it cold on purpose.
+"""

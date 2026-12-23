@@ -1,0 +1,986 @@
+# Deck 3 items.
+#
+# Quest items have no_drop = true and weight = 0, so they can never be lost or left behind.
+# Scenery holds the verbs that only make sense in one room. A verb runs on the first match,
+# carried items first, so nothing carried may use a verb that scenery needs
+# (the wrist unit only has 'call'; the grease, heat packs and cell have none).
+
+# ── Quest items ───────────────────────────────────────────────────────────────
+
+[[item]]
+id         = "breaker_handle"
+name       = "Breaker Handle"
+desc_short = "A short steel handle with a square socket."
+desc_long  = "From the breaker in the Backup Power Room. The paint has been worn off it by one man's hand, holding it, on a great many nights."
+slot       = ""
+weight     = 0
+tags       = ["tool"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "message", text = "It belongs in the Backup Power Room. Go there and type 'install cell'." },
+  { op = "fail" },
+]
+
+[[item]]
+id         = "power_cell"
+name       = "Power Cell"
+desc_short = "The size of a loaf of bread, and much heavier than it looks."
+desc_long  = "Sealed and fully charged. The date on the seal is nineteen years ago. Somebody has written on it in a square, careful hand: LAST ONE. ASK YOURSELF WHY YOU WANT IT. K.B."
+slot       = ""
+weight     = 0
+tags       = ["power"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "message", text = "It belongs in the Backup Power Room. Go there and type 'install cell'." },
+  { op = "fail" },
+]
+
+# 'call' works anywhere, so it doubles as a reminder of what to do next.
+[[item]]
+id         = "wrist_unit"
+name       = "Wrist Unit"
+desc_short = "A scuffed crew communicator. PERI can hear you through it."
+desc_long  = "A strap, a small grey screen and a speaker the size of a coin. Type 'call peri' to talk to the ship from anywhere aboard."
+slot       = ""
+weight     = 0
+tags       = ["tool"]
+respawn    = false
+no_drop    = true
+
+[[item.commands]]
+verb    = "call"
+visible = true
+ops = [
+  { op = "if_flag", flag = "vents_sealed", then = [
+    { op = "message", text = "'I am here, Doctor,' says your wrist. 'The vents on Deck 3 are holding. Your laboratory is on Deck 5. You kept a scanner there, and I think we shall need it.'", tag = "dialogue" },
+  ], else = [
+    { op = "message", text = "'I am here, Doctor,' says your wrist. 'There are still vents open on Deck 3.'", tag = "dialogue" },
+    { op = "if_not_flag", flag = "sealed_mess", then = [ { op = "message", text = "  Open: Mess Hall." } ] },
+    { op = "if_not_flag", flag = "sealed_laundry", then = [ { op = "message", text = "  Open: Laundry." } ] },
+    { op = "if_not_flag", flag = "sealed_bunks", then = [ { op = "message", text = "  Open: Crew Bunks." } ] },
+    { op = "if_flag", flag = "vents_ignored", then = [
+      { op = "message", text = "'They have begun to settle there. I would rather it did not get worse.'", tag = "dialogue" },
+    ], else = [
+      { op = "message", text = "'If you leave the deck before they are sealed, more will come up and stay.'", tag = "dialogue" },
+    ] },
+  ] },
+]
+
+# ── Gear and supplies ─────────────────────────────────────────────────────────
+
+[[item]]
+id             = "galley_cleaver"
+name           = "Galley Cleaver"
+desc_short     = "Broad, old, and sharpened this week."
+desc_long      = "It has been ground down over the years to about two thirds of a cleaver. The edge is perfect. Type 'equip cleaver'."
+slot           = "weapon"
+weight         = 2
+tags           = ["tool"]
+weapon_tags    = ["blade"]
+respawn        = false
+display_prefix = "On a hook"
+effects = [
+  { type = "stat_bonus", stat = "attack", amount = 5 },
+  { type = "on_hit", ability = "bleed", chance = 0.20, magnitude = 1 },
+]
+
+[[item]]
+id          = "work_trousers"
+name        = "Work Trousers"
+desc_short  = "Quilted at the knee, stiff with old soap."
+desc_long   = "Crew issue, meant for crawling about in ducts. Type 'equip trousers'."
+slot        = "legs"
+weight      = 2
+tags        = ["clothing"]
+armor_tags  = ["light"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "defense", amount = 1 }]
+
+[[item]]
+id          = "knitted_gloves"
+name        = "Knitted Gloves"
+desc_short  = "Thick, uneven, and made by someone who was learning."
+desc_long   = "One is longer than the other. There is a name tape inside each: DAD. Type 'equip gloves'."
+slot        = "arms"
+weight      = 1
+tags        = ["clothing"]
+armor_tags  = ["light"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "defense", amount = 1 }]
+
+[[item]]
+id         = "ration_tin"
+name       = "Ration Tin"
+desc_short = "Beans, in theory."
+desc_long  = "The label is two hundred years of the same joke: NOW WITH FLAVOR. Type 'use ration'."
+slot       = ""
+weight     = 1
+tags       = ["food"]
+respawn    = false
+on_use = [
+  { op = "message", text = "You eat it cold, standing up, with your fingers. It helps more than it should." },
+  { op = "heal", amount = 25 },
+]
+
+# Never runs out: the drum in the Hideout refills it (PROGRESSION.md section 5).
+[[item]]
+id         = "black_grease"
+name       = "Tin of Black Grease"
+desc_short = "Pump grease, with something sweet under the smell."
+desc_long  = "Ives swears by it. It has been standing open in this ship for nineteen years, soaking up whatever is in the air. Type 'use grease' and drones will take no notice of you, for a while."
+slot       = ""
+weight     = 1
+tags       = ["scent"]
+respawn    = false
+on_use = [
+  { op = "apply_status", effect = "greased", duration = 40 },
+]
+
+[[item]]
+id             = "childs_drawing"
+name           = "Child's Drawing"
+desc_short     = "Crayon, on the back of a duty roster."
+desc_long      = "A stick man is turning an enormous wheel, and blue is pouring out of it, and all around him people are smiling with their mouths open. Everyone has a cup. Across the top, in letters of several sizes: THANK YOU MR IVES."
+slot           = ""
+weight         = 0
+tags           = ["paper"]
+respawn        = false
+no_drop        = true
+display_prefix = "Pinned over a small bed"
+on_get = [
+  { op = "message", text = "You take it down carefully. The pins have rusted into the wall." },
+  { op = "give_xp", amount = 5 },
+]
+
+# ── Scenery: the frame ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d3_corkboard"
+name           = "Corkboard"
+desc_short     = "Notices, three deep."
+desc_long      = "LOST: ONE SOCK, SENTIMENTAL. CHOIR IS CANCELED. CHOIR IS BACK ON. WATER RATION: 2 CUPS PER DAY UNTIL FURTHER NOTICE, BY ORDER OF CAPT. ODUYA. And pinned across that one, in a different hand, underlined three times: RATION LIFTED! DRINK UP!"
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d3_wrench"
+name           = "Wedged Wrench"
+desc_short     = "It holds the stair door open."
+desc_long      = "It was hammered in from this side, hard, and then somebody came back and tied a bit of white rag around it so that nobody would trip."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d3_upper_door"
+name           = "Upper Stair Door"
+desc_short     = "DECK 2 - COMMAND. Shut, and meant to be."
+desc_long      = "The stairs go up one more flight and stop at a grey door with no crank socket and no handle. There is a keypad, and a small glass eye above it. AUTHORIZED PERSONNEL. It needs a code you do not have."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d3_lift_doors"
+name           = "Lift Doors"
+desc_short     = "Two lifts, side by side."
+desc_long      = "A brass panel has a button for every deck, one to twelve. The ones for Decks 3 and 6 have been polished by thumbs until the numbers are nearly gone."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "ride"
+visible = true
+ops = [
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "Four buttons are lit: 3, 4, 5 and 6. Something is moving in the shaft, very slowly." },
+    # Replace this line with the real lift once Decks 4 and 5 exist.
+    { op = "message", text = "(The lift will run once Decks 4 and 5 have been built. For now, the stairs go down to Deck 6.)" },
+  ], else = [
+    { op = "message", text = "You press a button. Nothing lights. The lift will not run without power." },
+  ] },
+]
+
+[[item]]
+id             = "d3_suns"
+name           = "Pictures of Suns"
+desc_short     = "Crayon, on whatever paper there was."
+desc_long      = "Yellow circles with lines coming out. One child, more careful than the rest, has labeled every line HOT."
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+
+[[item]]
+id             = "d3_port_vent"
+name           = "Big Vent"
+desc_short     = "A square cover, big enough for a person."
+desc_long      = "There are black handprints around the edge of it. The screws have been taken out and the cover is held on from the inside."
+slot           = ""
+scenery        = true
+display_prefix = "Low on the wall"
+
+[[item.commands]]
+verb    = "knock"
+visible = true
+ops = [
+  { op = "if_flag", flag = "vent_open", then = [
+    { op = "message", text = "The cover is off. You could just go in. (West is open.)" },
+  ], else = [
+    { op = "if_flag", flag = "knocked_vent", then = [
+      { op = "message", text = "'Still nobody,' says the vent.", tag = "dialogue" },
+    ], else = [
+      { op = "set_flag", flag = "knocked_vent" },
+      { op = "message", text = "You knock, three times, the way it was done to you." },
+      { op = "message", text = "'Nobody's in here,' says the vent.", tag = "dialogue" },
+      { op = "give_xp", amount = 5 },
+    ] },
+  ] },
+]
+
+[[item.commands]]
+verb    = "pry"
+visible = true
+ops = [
+  { op = "if_flag", flag = "vent_open", then = [
+    { op = "message", text = "The vent is already open. (West is open.)" },
+  ], else = [
+    { op = "if_item", item_id = "pry_bar", then = [
+      { op = "set_flag", flag = "vent_open" },
+      { op = "process_stop", process_id = "d3_tapping" },
+      { op = "unlock_exit", room_id = "d3_port", direction = "west" },
+      { op = "message", text = "The bar goes in and the wire holding the cover snaps. 'No,' says somebody, quite close, and then there is the sound of a man going very fast on his hands and knees. (West is open.)" },
+      { op = "skill_grow", skill = "athletics", amount = 1 },
+      { op = "give_xp", amount = 5 },
+      { op = "advance_quest", quest_id = "voice_in_the_walls", step = 3 },
+    ], else = [
+      { op = "message", text = "You get your fingers around the edge and pull. It gives a little, and then somebody pulls back. You will need a bar." },
+    ] },
+  ] },
+]
+
+# ── The three vents ───────────────────────────────────────────────────────────
+# Same script three times, with the room's own flags and words. See the top of rooms.toml.
+
+[[item]]
+id             = "d3_mess_vent"
+name           = "Mess Hall Vent"
+desc_short     = "Wide and low, under the serving hatch."
+desc_long      = "The cover hangs from its bottom hinge, with four good bolts still sitting in it. They were undone from this side, neatly, by somebody letting something out or looking for a way in."
+slot           = ""
+scenery        = true
+display_prefix = "In the wall"
+
+[[item.commands]]
+verb    = "check"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sealed_mess", then = [
+    { op = "message", text = "The cover is bolted down tight. You lay your palm on it. Something on the other side is doing the same." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "killed_mess", then = [
+    { op = "message", text = "The duct goes straight down into the dark, and warm air comes up it. The cover hangs from one hinge. You could seal it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "settled_mess", then = [
+    { op = "message", text = "The drone has lost interest in the vent, and in you. The cover hangs from one hinge. You could seal it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "You get as far as putting a hand on it. The drone turns around." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "drones_checked", then = [
+    { op = "message", text = "The same as the other. One breath, a long count, and another. You could get it out of the way and seal the vent now, while it sleeps." },
+  ], else = [
+    { op = "set_flag", flag = "drones_checked" },
+    { op = "message", text = "Dead, you would say. You put your ear to the shell anyway, because you are thorough. Nothing. Nothing. You count to eleven, and something inside it moves, once, like a sleeper turning over." },
+    { op = "message", text = "It is only cold. If this deck ever warms up, it will wake. You could get it out of the way and seal the vent now, while it sleeps." },
+    { op = "skill_grow", skill = "alienbiology", amount = 3 },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "Not dead", text = "The drones jammed in the vents on Deck 3 are not dead. The cold has put them to sleep. If the heat comes back, so will they." },
+  ] },
+]
+
+[[item.commands]]
+verb    = "seal"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sealed_mess", then = [
+    { op = "message", text = "It is already bolted shut." },
+    { op = "fail" },
+  ] },
+  # Something alive and not yet settled is in the way.
+  { op = "if_not_flag", flag = "killed_mess", then = [ { op = "if_not_flag", flag = "settled_mess", then = [
+    { op = "if_flag", flag = "power_10", then = [
+      { op = "if_status", effect = "greased", then = [
+        { op = "message", text = "You work a meter away from it, with your back turned and your skin crawling. The drone climbs over your feet on its way to the heater." },
+      ], else = [
+        { op = "message", text = "The moment you turn your back to lift the cover, it comes at you. You will have to fight it, throw it something warm, or find a way to make it ignore you." },
+        { op = "fail" },
+      ] },
+    ], else = [
+      { op = "message", text = "You take hold of two frozen legs and lean back. It comes out of the duct all at once, like a cork, and lies on the deck between you. Under your hands its side swells, once. It is not dead. It does not wake." },
+    ] },
+    { op = "set_flag", flag = "settled_mess" },
+  ] } ] },
+  { op = "set_flag", flag = "sealed_mess" },
+  { op = "message", text = "You swing the cover up and run the four bolts home. The draft stops. The cups on the tables stop ringing, and only then do you notice that they had been." },
+  { op = "give_xp", amount = 10 },
+  # The last of the three.
+  { op = "if_flag", flag = "sealed_mess", then = [ { op = "if_flag", flag = "sealed_laundry", then = [ { op = "if_flag", flag = "sealed_bunks", then = [
+    { op = "set_flag", flag = "vents_sealed" },
+    { op = "process_stop", process_id = "d3_walls" },
+    { op = "message", text = "That is all three. The deck goes quiet, a different kind of quiet, the kind with walls around it." },
+    { op = "if_quest_active", quest_id = "stop_the_draft", then = [
+      { op = "complete_quest", quest_id = "stop_the_draft" },
+    ], else = [
+      { op = "give_xp", amount = 30 },
+      { op = "journal_entry", title = "Three vents", text = "I shut the vents in the Mess Hall, the Laundry and the Crew Bunks before the power came on. Whatever wakes up below will have to find another way in." },
+    ] },
+  ] } ] } ] },
+]
+
+[[item.commands]]
+verb    = "throw"
+visible = false
+ops = [
+  { op = "if_flag", flag = "killed_mess", then = [
+    { op = "message", text = "There is nothing left here to distract." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "settled_mess", then = [
+    { op = "message", text = "It is quite comfortable already." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "power_10", then = [
+    { op = "message", text = "It is frozen stiff. Waking it up is the last thing you want." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "heat_pack", then = [
+    { op = "take_item", item_id = "heat_pack" },
+    { op = "set_flag", flag = "settled_mess" },
+    { op = "message", text = "You bend the disc and toss the pack against the heater. The drone goes past you after it, wraps itself around the whole warm heap, and lets out a long breath through all of its sides. You could turn your back on it now." },
+    { op = "skill_grow", skill = "alienbiology", amount = 2 },
+    { op = "give_xp", amount = 5 },
+  ], else = [
+    { op = "message", text = "You have nothing warm to throw. There were heat packs in the Warming Room, on Deck 6." },
+  ] },
+]
+
+[[item]]
+id             = "d3_laundry_vent"
+name           = "Laundry Vent"
+desc_short     = "Behind the last row of sheets."
+desc_long      = "A lint duct, as wide as your shoulders. The cover is leaning against the wall beside it, with the bolts lined up along the top edge."
+slot           = ""
+scenery        = true
+display_prefix = "In the wall"
+
+[[item.commands]]
+verb    = "check"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sealed_laundry", then = [
+    { op = "message", text = "The cover is bolted down tight. You lay your palm on it. Something on the other side is doing the same." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "killed_laundry", then = [
+    { op = "message", text = "The duct goes straight down into the dark, and warm air comes up it. The cover hangs from one hinge. You could seal it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "settled_laundry", then = [
+    { op = "message", text = "The drone has lost interest in the vent, and in you. The cover hangs from one hinge. You could seal it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "You get as far as putting a hand on it. The drone turns around." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "drones_checked", then = [
+    { op = "message", text = "The same as the other. One breath, a long count, and another. You could get it out of the way and seal the vent now, while it sleeps." },
+  ], else = [
+    { op = "set_flag", flag = "drones_checked" },
+    { op = "message", text = "Dead, you would say. You put your ear to the shell anyway, because you are thorough. Nothing. Nothing. You count to eleven, and something inside it moves, once, like a sleeper turning over." },
+    { op = "message", text = "It is only cold. If this deck ever warms up, it will wake. You could get it out of the way and seal the vent now, while it sleeps." },
+    { op = "skill_grow", skill = "alienbiology", amount = 3 },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "Not dead", text = "The drones jammed in the vents on Deck 3 are not dead. The cold has put them to sleep. If the heat comes back, so will they." },
+  ] },
+]
+
+[[item.commands]]
+verb    = "seal"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sealed_laundry", then = [
+    { op = "message", text = "It is already bolted shut." },
+    { op = "fail" },
+  ] },
+  # Something alive and not yet settled is in the way.
+  { op = "if_not_flag", flag = "killed_laundry", then = [ { op = "if_not_flag", flag = "settled_laundry", then = [
+    { op = "if_flag", flag = "power_10", then = [
+      { op = "if_status", effect = "greased", then = [
+        { op = "message", text = "You work a meter away from it, with your back turned and your skin crawling. The drone climbs over your feet on its way to the heater." },
+      ], else = [
+        { op = "message", text = "The moment you turn your back to lift the cover, it comes at you. You will have to fight it, throw it something warm, or find a way to make it ignore you." },
+        { op = "fail" },
+      ] },
+    ], else = [
+      { op = "message", text = "You break the frost with the heel of your hand and ease the thing out by the shell, an arm's length at a time. There is a great deal of it. Halfway through it breathes. You stop. It does not wake, and you go on." },
+    ] },
+    { op = "set_flag", flag = "settled_laundry" },
+  ] } ] },
+  { op = "set_flag", flag = "sealed_laundry" },
+  { op = "message", text = "You fit the cover and tighten each bolt until it squeals. All down the room, one after another, the sheets hang still." },
+  { op = "give_xp", amount = 10 },
+  # The last of the three.
+  { op = "if_flag", flag = "sealed_mess", then = [ { op = "if_flag", flag = "sealed_laundry", then = [ { op = "if_flag", flag = "sealed_bunks", then = [
+    { op = "set_flag", flag = "vents_sealed" },
+    { op = "process_stop", process_id = "d3_walls" },
+    { op = "message", text = "That is all three. The deck goes quiet, a different kind of quiet, the kind with walls around it." },
+    { op = "if_quest_active", quest_id = "stop_the_draft", then = [
+      { op = "complete_quest", quest_id = "stop_the_draft" },
+    ], else = [
+      { op = "give_xp", amount = 30 },
+      { op = "journal_entry", title = "Three vents", text = "I shut the vents in the Mess Hall, the Laundry and the Crew Bunks before the power came on. Whatever wakes up below will have to find another way in." },
+    ] },
+  ] } ] } ] },
+]
+
+[[item.commands]]
+verb    = "throw"
+visible = false
+ops = [
+  { op = "if_flag", flag = "killed_laundry", then = [
+    { op = "message", text = "There is nothing left here to distract." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "settled_laundry", then = [
+    { op = "message", text = "It is quite comfortable already." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "power_10", then = [
+    { op = "message", text = "It is frozen stiff. Waking it up is the last thing you want." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "heat_pack", then = [
+    { op = "take_item", item_id = "heat_pack" },
+    { op = "set_flag", flag = "settled_laundry" },
+    { op = "message", text = "You bend the disc and toss the pack against the heater. The drone goes past you after it, wraps itself around the whole warm heap, and lets out a long breath through all of its sides. You could turn your back on it now." },
+    { op = "skill_grow", skill = "alienbiology", amount = 2 },
+    { op = "give_xp", amount = 5 },
+  ], else = [
+    { op = "message", text = "You have nothing warm to throw. There were heat packs in the Warming Room, on Deck 6." },
+  ] },
+]
+
+[[item]]
+id             = "d3_bunks_vent"
+name           = "Bunk Room Vent"
+desc_short     = "High in the end wall, over the last bunk."
+desc_long      = "You have to stand on somebody's mattress to reach it. The cover is still on its chain. Below it, on the wall, a child has drawn a door."
+slot           = ""
+scenery        = true
+display_prefix = "In the wall"
+
+[[item.commands]]
+verb    = "check"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sealed_bunks", then = [
+    { op = "message", text = "The cover is bolted down tight. You lay your palm on it. Something on the other side is doing the same." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "killed_bunks", then = [
+    { op = "message", text = "The duct goes straight down into the dark, and warm air comes up it. The cover hangs from one hinge. You could seal it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "settled_bunks", then = [
+    { op = "message", text = "The drone has lost interest in the vent, and in you. The cover hangs from one hinge. You could seal it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "You get as far as putting a hand on it. The drone turns around." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "drones_checked", then = [
+    { op = "message", text = "The same as the other. One breath, a long count, and another. You could get it out of the way and seal the vent now, while it sleeps." },
+  ], else = [
+    { op = "set_flag", flag = "drones_checked" },
+    { op = "message", text = "Dead, you would say. You put your ear to the shell anyway, because you are thorough. Nothing. Nothing. You count to eleven, and something inside it moves, once, like a sleeper turning over." },
+    { op = "message", text = "It is only cold. If this deck ever warms up, it will wake. You could get it out of the way and seal the vent now, while it sleeps." },
+    { op = "skill_grow", skill = "alienbiology", amount = 3 },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "Not dead", text = "The drones jammed in the vents on Deck 3 are not dead. The cold has put them to sleep. If the heat comes back, so will they." },
+  ] },
+]
+
+[[item.commands]]
+verb    = "seal"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sealed_bunks", then = [
+    { op = "message", text = "It is already bolted shut." },
+    { op = "fail" },
+  ] },
+  # Something alive and not yet settled is in the way.
+  { op = "if_not_flag", flag = "killed_bunks", then = [ { op = "if_not_flag", flag = "settled_bunks", then = [
+    { op = "if_flag", flag = "power_10", then = [
+      { op = "if_status", effect = "greased", then = [
+        { op = "message", text = "You work a meter away from it, with your back turned and your skin crawling. The drone climbs over your feet on its way to the heater." },
+      ], else = [
+        { op = "message", text = "The moment you turn your back to lift the cover, it comes at you. You will have to fight it, throw it something warm, or find a way to make it ignore you." },
+        { op = "fail" },
+      ] },
+    ], else = [
+      { op = "message", text = "You get your arms around it and lift it down, the way you would lift someone out of a bath. It weighs almost nothing. You feel it breathe against your collar. You lay it on the deck, and it does not wake." },
+    ] },
+    { op = "set_flag", flag = "settled_bunks" },
+  ] } ] },
+  { op = "set_flag", flag = "sealed_bunks" },
+  { op = "message", text = "You stand on the mattress and drive the bolts in over your head until your arms shake. The curtains stop moving, all along the row." },
+  { op = "give_xp", amount = 10 },
+  # The last of the three.
+  { op = "if_flag", flag = "sealed_mess", then = [ { op = "if_flag", flag = "sealed_laundry", then = [ { op = "if_flag", flag = "sealed_bunks", then = [
+    { op = "set_flag", flag = "vents_sealed" },
+    { op = "process_stop", process_id = "d3_walls" },
+    { op = "message", text = "That is all three. The deck goes quiet, a different kind of quiet, the kind with walls around it." },
+    { op = "if_quest_active", quest_id = "stop_the_draft", then = [
+      { op = "complete_quest", quest_id = "stop_the_draft" },
+    ], else = [
+      { op = "give_xp", amount = 30 },
+      { op = "journal_entry", title = "Three vents", text = "I shut the vents in the Mess Hall, the Laundry and the Crew Bunks before the power came on. Whatever wakes up below will have to find another way in." },
+    ] },
+  ] } ] } ] },
+]
+
+[[item.commands]]
+verb    = "throw"
+visible = false
+ops = [
+  { op = "if_flag", flag = "killed_bunks", then = [
+    { op = "message", text = "There is nothing left here to distract." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "settled_bunks", then = [
+    { op = "message", text = "It is quite comfortable already." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "power_10", then = [
+    { op = "message", text = "It is frozen stiff. Waking it up is the last thing you want." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "heat_pack", then = [
+    { op = "take_item", item_id = "heat_pack" },
+    { op = "set_flag", flag = "settled_bunks" },
+    { op = "message", text = "You bend the disc and toss the pack against the heater. The drone goes past you after it, wraps itself around the whole warm heap, and lets out a long breath through all of its sides. You could turn your back on it now." },
+    { op = "skill_grow", skill = "alienbiology", amount = 2 },
+    { op = "give_xp", amount = 5 },
+  ], else = [
+    { op = "message", text = "You have nothing warm to throw. There were heat packs in the Warming Room, on Deck 6." },
+  ] },
+]
+
+# ── Scenery: fore wing ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d3_tables"
+name           = "Laid Tables"
+desc_short     = "A hundred places, and nobody."
+desc_long      = "The plates are clean. They never got as far as eating. By each place is a folded card: SHIFT DINNER, TO CELEBRATE THE WATER. You do not know what that means."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d3_bowls"
+name           = "Covered Bowl"
+desc_short     = "Set out for a guest."
+desc_long      = "There is a card propped against it, in small, neat grease pencil. You know that hand. It says: YOU ARE MEANT TO HAVE SOMETHING HOT, AFTER."
+slot           = ""
+scenery        = true
+display_prefix = "On the counter"
+
+[[item.commands]]
+verb    = "eat"
+visible = true
+ops = [
+  { op = "if_flag", flag = "ate_soup", then = [
+    { op = "message", text = "The bowl is empty. You have wiped it out with your finger. You are not sorry." },
+  ], else = [
+    { op = "set_flag", flag = "ate_soup" },
+    { op = "message", text = "Soup. Beans, salt, and something green. It is the first thing you have eaten in two centuries. You mean to have a spoonful and leave it, and then you are scraping the bottom, and your eyes are stinging, and it is only the steam." },
+    { op = "heal", amount = 40 },
+    { op = "give_xp", amount = 5 },
+  ] },
+]
+
+[[item]]
+id             = "d3_handprints"
+name           = "Black Handprints"
+desc_short     = "Grease, still wet."
+desc_long      = "A narrow hand with long fingers. The prints go out of the door at waist height, along the wall, and around toward the Port Corridor. Every few steps there is a clean one, with no grease on it. The left hand has been bandaged."
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+
+[[item]]
+id             = "d3_pantry"
+name           = "Pantry"
+desc_short     = "Bare shelves, mostly."
+desc_long      = "Rows and rows of clean rings where tins used to stand. Someone has been working through this for a very long time, one shelf at a time, left to right."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "pantry_searched", then = [
+    { op = "message", text = "What is left is his, and he has counted it. You leave it alone." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "pantry_searched" },
+  { op = "message", text = "One tin, pushed forward to the edge of the shelf, where a visitor would find it." },
+  { op = "give_item", item_id = "ration_tin" },
+  { op = "skill_check", skill = "survival", dc = 10, on_pass = [
+    { op = "message", text = "And two swollen ones thrown in the corner. You press the lids, sniff the seams, and decide that one of them is only dented." },
+    { op = "give_item", item_id = "ration_tin" },
+    { op = "skill_grow", skill = "survival", amount = 3 },
+  ], on_fail = [
+    { op = "message", text = "There are two more in the corner, swollen. You leave those where they are." },
+    { op = "skill_grow", skill = "survival", amount = 1 },
+  ] },
+]
+
+[[item]]
+id             = "d3_names"
+name           = "Names"
+desc_short     = "Brass, and then grease pencil."
+desc_long      = "The brass is polished as high as a man can reach. You could read them. It would only be right."
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "message", text = "Eight generations of crew who were born aboard and died aboard and never saw where they were going. Then, in pencil, a hundred and six names in one year. Two hundred and forty in the next." },
+  { op = "message", text = "Near the bottom: DR. A. VOSS. Below that: K. BRANDT, CHIEF ENGINEER, with no date. Below that: M. ODUYA, CAPTAIN. After her name there is no date either. There is a question mark." },
+  { op = "if_not_flag", flag = "read_names", then = [
+    { op = "set_flag", flag = "read_names" },
+    { op = "message", text = "It is all in the same hand. One person wrote every one of these." },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "The Memorial Wall", text = "The last names are all in one person's writing. Voss is dead. Chief Engineer Brandt has no date. Captain Oduya has a question mark." },
+  ] },
+]
+
+# ── Scenery: starboard wing ───────────────────────────────────────────────────
+
+[[item]]
+id             = "d3_footlockers"
+name           = "Footlockers"
+desc_short     = "Sixty, one to a bunk."
+desc_long      = "Somebody has been through them already, long ago, and put everything back the way they found it."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "footlockers_searched", then = [
+    { op = "message", text = "Letters, mostly. You are not going to read them." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "footlockers_searched" },
+  { op = "message", text = "Letters, playing cards, a jar of somebody's teeth. In one of them, on top, where they would be easy to find in the dark: a pair of knitted gloves and a tube of medigel." },
+  { op = "give_item", item_id = "knitted_gloves" },
+  { op = "give_item", item_id = "medigel" },
+]
+
+[[item]]
+id             = "d3_floor_plate"
+name           = "Floor"
+desc_short     = "Deck plates and a small square rug."
+desc_long      = "The rug is dead straight, like everything else in here. Four plates, sixteen screws. You count the screws. Fifteen."
+slot           = ""
+scenery        = true
+display_prefix = "By the bed"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "cell_found", then = [
+    { op = "message", text = "Just an empty hole, lined with felt." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "cell_location", then = [
+    # Found by luck, before meeting Ives. Trying again is allowed.
+    { op = "skill_check", skill = "perception", dc = 13, on_pass = [
+      { op = "message", text = "One plate rings hollow under your heel." },
+      { op = "skill_grow", skill = "perception", amount = 3 },
+    ], on_fail = [
+      { op = "message", text = "You lift the rug and tap about. Something is a little off about this floor, but you could not say what." },
+      { op = "skill_grow", skill = "perception", amount = 1 },
+      { op = "fail" },
+    ] },
+  ] },
+  { op = "set_flag", flag = "cell_found" },
+  { op = "message", text = "The plate by the bed lifts out. Underneath, bedded in felt like a musical instrument, is a power cell. Every light on it is green." },
+  { op = "give_item", item_id = "power_cell" },
+  { op = "give_xp", amount = 15 },
+  { op = "if_flag", flag = "cell_location", then = [
+    { op = "advance_quest", quest_id = "voice_in_the_walls", step = 5 },
+  ], else = [
+    { op = "message", text = "Somebody went to a lot of trouble to hide this. You had better find out why before you plug it into anything." },
+  ] },
+]
+
+[[item]]
+id             = "d3_empty_case"
+name           = "Empty Case"
+desc_short     = "A steel case lined with foam, open on the desk."
+desc_long      = "The foam has been cut to hold something about as long as your forearm, with a collar at one end. A label on the lid: COOLANT REGULATOR, MAIN REACTOR. DO NOT REMOVE FROM ENGINEERING. He removed it from Engineering. Then he removed it from here."
+slot           = ""
+scenery        = true
+display_prefix = "On the desk"
+
+[[item]]
+id             = "d3_toy_box"
+name           = "Toy Box"
+desc_short     = "A crate painted with stars."
+desc_long      = "The lid does not shut. There is a cloth rabbit sitting on top, on guard."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "toys_searched", then = [
+    { op = "message", text = "You put the rabbit back on guard." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "toys_searched" },
+  { op = "message", text = "Blocks. A wooden ship with twelve decks, each one labeled. At the bottom, a first aid kit that belongs to a doll and has been stocked, by some parent, with real things." },
+  { op = "give_item", item_id = "medigel" },
+  { op = "give_item", item_id = "heat_pack" },
+]
+
+# ── Scenery: aft wing ─────────────────────────────────────────────────────────
+
+# Opens only if PERI is told about Ives (a permanent choice, PROGRESSION.md section 7).
+[[item]]
+id             = "d3_med_locker"
+name           = "Emergency Locker"
+desc_short     = "White, with a green cross and a small lamp."
+desc_long      = "FOR TWO OR MORE REGISTERED CREW, says the plate. OPENS AUTOMATICALLY. It is a rule, not a decision. Somebody was once very worried about one person hoarding the medicine."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "open"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sided_peri", then = [
+    { op = "if_flag", flag = "locker_emptied", then = [
+      { op = "message", text = "Empty. You left the instructions." },
+    ], else = [
+      { op = "set_flag", flag = "locker_emptied" },
+      { op = "message", text = "The lamp is green. CREW ON DECK: 2. Inside, everything is still sealed." },
+      { op = "give_item", item_id = "medigel" },
+      { op = "give_item", item_id = "medigel" },
+      { op = "give_item", item_id = "medigel" },
+      { op = "give_item", item_id = "antivenin" },
+    ] },
+  ], else = [
+    { op = "if_flag", flag = "power_10", then = [
+      { op = "message", text = "The lamp is red. CREW ON DECK: 1. It will not open, and it is made so that nobody can argue with it." },
+    ], else = [
+      { op = "message", text = "The lamp is out. It will not open without power." },
+    ] },
+  ] },
+]
+
+# The major step on this deck, so it is asked twice (design rule 2: nobody loses by surprise).
+[[item]]
+id             = "d3_breaker"
+name           = "Breaker Cabinet"
+desc_short     = "BACKUP POWER, DECKS 3 TO 6."
+desc_long      = "A slot for one cell, and beside it a breaker. The breaker has a square steel stub where a handle ought to go. The dust around the stub has been wiped away, over and over."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "install"
+visible = true
+ops = [
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "It is running. Leave it be." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "power_cell", else = [
+    { op = "message", text = "The slot is empty. You would need a full cell, a big one. The brick from the pod bays would rattle around in there." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "breaker_handle", else = [
+    { op = "message", text = "The cell would fit. But there is no way to throw the breaker: somebody has taken the handle off it, and wiped the dust away since, many times. As if they came here to look at it." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "power_warned", then = [
+    { op = "set_flag", flag = "power_warned" },
+    { op = "message", text = "You fit the handle and stop. Once this is on, the lights come on, and so does the heat, on four decks. Whatever is asleep because of the cold will not stay asleep. There is no off." },
+    { op = "if_flag", flag = "vents_sealed", then = [
+      { op = "message", text = "But the three vents on this deck are bolted shut. You will never be readier than this. (Type 'install cell' again.)" },
+    ], else = [
+      { op = "message", text = "The vents in the Mess Hall, the Laundry and the Crew Bunks are not all shut, and there is something lying in every open one. You could see to those first. (Type 'install cell' again when you are ready.)" },
+    ] },
+    { op = "fail" },
+  ] },
+  { op = "take_item", item_id = "power_cell" },
+  { op = "take_item", item_id = "breaker_handle" },
+  { op = "set_flag", flag = "power_10" },
+  { op = "set_attr", name = "ship_power", value = 10 },
+  { op = "adjust_attr", name = "growth", amount = 10 },
+  { op = "message", text = "The cell drops home. You put your weight on the handle and it goes over with a bang you feel in your teeth." },
+  { op = "message", text = "For a moment, nothing. Then a hum, so low that you mistake it for your own blood. Then, one at a time, all the way down the corridor, the lights come on." },
+  { op = "message", text = "Somewhere in the walls a man makes a sound like something being let go of." },
+  { op = "give_xp", amount = 25 },
+  { op = "if_flag", flag = "ives_calm", then = [
+    { op = "clear_flag", flag = "ives_calm" },
+    { op = "set_flag", flag = "ives_lights" },
+  ] },
+  { op = "if_flag", flag = "vents_sealed", then = [
+    { op = "message", text = "Then the heaters tick. Far below, something wakes up and starts to climb. You hear it reach the first of the covers you bolted down. It scratches for a while. It goes away." },
+  ], else = [
+    { op = "message", text = "Then the heaters tick. And out in the deck, in the rooms with the open vents, frost cracks, and something draws a long, long breath." },
+    { op = "advance_quest", quest_id = "stop_the_draft", step = 1 },
+    { op = "process_start", process_id = "d3_walls" },
+  ] },
+  { op = "message", text = "'Good morning, Doctor,' says a voice from the next room. It is quiet, careful, and out of practice.", tag = "dialogue" },
+  { op = "journal_entry", title = "Lights", text = "Backup power is on. Four decks have light and heat. So does everything that was asleep on them." },
+  { op = "advance_quest", quest_id = "voice_in_the_walls", step = 6 },
+]
+
+[[item]]
+id             = "d3_machines"
+name           = "Washing Machines"
+desc_short     = "Twenty, in two rows."
+desc_long      = "A load was left in one of them. It has been folded since, and put back in."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "machines_searched", then = [
+    { op = "message", text = "Sheets, socks, and small shirts." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "machines_searched" },
+  { op = "message", text = "Sheets, socks, and small shirts. Under them, a pair of quilted work trousers in about your size." },
+  { op = "give_item", item_id = "work_trousers" },
+]
+
+# ── Scenery: port wing ────────────────────────────────────────────────────────
+
+# Also the way to bring Ives back to the grille if a saved game was loaded in this room.
+[[item]]
+id             = "d3_grille"
+name           = "Inner Grille"
+desc_short     = "Welded out of bed frames."
+desc_long      = "It is held by one bolt no thicker than a finger. It would not stop a drone. You do not think it is there for the drones."
+slot           = ""
+scenery        = true
+display_prefix = "To the west"
+
+[[item.commands]]
+verb    = "knock"
+visible = true
+ops = [
+  { op = "if_flag", flag = "ives_door", then = [
+    { op = "message", text = "It is open." },
+  ], else = [
+    { op = "set_room_light", room_id = "d3_hideout", value = 2 },   # see IVES in rooms.toml
+    { op = "move_npc", npc_id = "ives", to_room = "d3_crawlway" },
+    { op = "message", text = "You knock. There is a shuffling, and the eyes come back to the bars. (Type 'talk ives'.)" },
+  ] },
+]
+
+# Before he is heard out, this is only read if the player broke in: the notes then stand in
+# for what Ives would have said, so frightening him never blocks the way.
+[[item]]
+id             = "d3_notes"
+name           = "Notes"
+desc_short     = "Hundreds of sheets in small, neat grease pencil."
+desc_long      = "Pod numbers, dates and pressures. The word OK, thousands of times. Now and then, a line of something else."
+slot           = ""
+scenery        = true
+display_prefix = "On the workbench"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "if_flag", flag = "ives_afraid", then = [ { op = "if_not_flag", flag = "cell_location", then = [
+    { op = "set_flag", flag = "cell_location" },
+    { op = "message", text = "Page after page of pods. Then: POWER DOWN AGAIN IN B. CAN'T NURSE THEM ALL BY HAND. CHIEF'S SPARE CELL IS STILL UNDER HIS FLOOR BY THE BED. I COULD. LIGHTS BRING THEM. I COULD THOUGH. NO." },
+    { op = "message", text = "And the last one, today's, pressed so hard that it has torn the paper: IF IT TALKS TO YOU SAY NOBODY'S HERE." },
+    { op = "message", text = "A steel handle with a square socket is hanging on a nail over the bench. The label says BREAKER. He watches you take it." },
+    { op = "give_item", item_id = "breaker_handle" },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "Ives's notes", text = "There is a power cell under the floor of the Chief Engineer's Cabin, by the bed. Ives says lights bring them. He is frightened of the ship's computer, and now he is frightened of me." },
+    { op = "if_flag", flag = "cell_found", then = [
+      { op = "advance_quest", quest_id = "voice_in_the_walls", step = 5 },
+    ], else = [
+      { op = "advance_quest", quest_id = "voice_in_the_walls", step = 4 },
+    ] },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You turn over a few. YOUR ROW, 214: OK. OK. OK. There is one for every month, going back nineteen years. Each one has your pod number at the top." },
+]
+
+[[item]]
+id             = "d3_grease_drum"
+name           = "Grease Drum"
+desc_short     = "Pump grease, black as a boot. It never seems to go down."
+desc_long      = "There are finger marks in the top, hundreds of them, one set. A stack of small clean tins stands beside it."
+slot           = ""
+scenery        = true
+display_prefix = "By the hatch"
+
+[[item.commands]]
+verb    = "fill"
+visible = true
+ops = [
+  { op = "if_item", item_id = "black_grease", then = [
+    { op = "message", text = "You already have a full tin." },
+  ], else = [
+    { op = "message", text = "You fill one of the small tins and wipe your hands, which does not help." },
+    { op = "give_item", item_id = "black_grease" },
+  ] },
+]
+
+[[item]]
+id             = "d3_tally"
+name           = "Pencil Marks"
+desc_short     = "In fives, floor to ceiling, all the way around."
+desc_long      = "You work it out. Nearly seven thousand days. In one place, about a third of the way along, they stop, and there is a gap as wide as your hand, and then they start again, very small."
+slot           = ""
+scenery        = true
+display_prefix = "On the walls"

@@ -1,0 +1,47 @@
+# Quest 2: The Voice in the Walls. Steps 2.1 to 2.6 in PROGRESSION.md.
+# advance_quest step N fires when step N-1's objective is DONE.
+#
+# Things that can be found early, and what happens (PROGRESSION.md section 4):
+#   vent opened before the Galley  -> straight to step 3
+#   cell found before meeting Ives -> step 4 is skipped
+# Power can never come on before Ives is met: he has the breaker handle.
+
+id               = "voice_in_the_walls"
+title            = "The Voice in the Walls"
+giver            = ""
+summary          = "Someone on Deck 3 has been tapping on the pipes."
+complete_message = "Two thousand one hundred people are still asleep. Now you know what it will take to keep them that way."
+
+[[step]]
+index     = 1
+objective = "Follow the tapping."
+hint      = "It is coming from the fore side of the deck, somewhere past the Mess Hall."
+
+[[step]]
+index     = 2
+objective = "Get into the vent in the Port Corridor."
+hint      = "The black handprints lead there. When you find it, type 'pry vent'."
+
+[[step]]
+index     = 3
+objective = "Talk to whoever is hiding in there."
+hint      = "Go west from the Port Corridor, into the vent. It is dark, so wear the lamp."
+
+[[step]]
+index     = 4
+objective = "Get the power cell from the Chief Engineer's Cabin."
+hint      = "It is under the floor by the bed. The cabin is south of the Crew Bunks, off the Starboard Corridor. Type 'search floor'."
+
+[[step]]
+index     = 5
+objective = "Restart backup power."
+hint      = "The Backup Power Room is west of the Terminal Room, off the Aft Corridor. Type 'install cell'. Think about the vents first."
+
+[[step]]
+index     = 6
+objective = "Answer the voice."
+hint      = "It is coming from the Terminal Room. Type 'talk peri'."
+
+[[reward]]
+type   = "xp"
+amount = 60

@@ -1,0 +1,132 @@
+# Deck 3 people and aliens.
+#
+# The three drones are not marked hostile, because they start the deck asleep. Once the power is
+# on, each room's on_enter script does the attacking (rooms.toml). Each has its own id so the
+# scripts can tell which are dead.
+# Their descriptions must be true asleep, awake and curled up by a heater.
+
+[[npc]]
+id          = "ives"
+name        = "Ives"
+desc_short  = "A thin man in grey overalls, barefoot, black with grease to the elbows."
+desc_long   = "He might be forty-five, or seventy. He has cut his own hair for nineteen years without a mirror. There is a burn on his left hand, wrapped in a strip of sheet that needs changing. His lips move when nobody is talking, and now and then he hums, a few notes, always the same ones."
+tags        = ["humanoid", "prestige_neutral"]
+style       = "ductwork"
+style_prof  = 50
+hp          = 60
+max_hp      = 60
+attack      = 10
+defense     = 3
+xp_reward   = 0
+gold_reward = 0
+hostile     = false
+dialogue    = "..."
+give_accepts = [
+  { item_id = "medigel", message = "You hold out the tube of medigel.", script = [
+    { op = "if_flag", flag = "ives_treated", then = [
+      { op = "message", text = "He holds up his hand to show you. It is healing. He gives the tube back." },
+      { op = "give_item", item_id = "medigel" },
+    ], else = [
+      { op = "set_flag", flag = "ives_treated" },
+      { op = "if_flag", flag = "ives_afraid", then = [
+        { op = "message", text = "The slats open a finger's width. After a long time a hand comes down and takes it. You hear him hiss, and then you hear him sigh." },
+      ], else = [
+        { op = "message", text = "He looks at it, and at you. Then he unwinds the rag, very slowly, and holds out his hand like a child. The burn is weeks old. You do it properly. He does not breathe the whole time." },
+        { op = "message", text = "'You've got warm hands,' he says at last. He sounds worried about it.", tag = "dialogue" },
+      ] },
+      { op = "give_xp", amount = 15 },
+    ] },
+  ] },
+  { item_id = "childs_drawing", message = "You hold out the drawing.", script = [
+    { op = "set_flag", flag = "ives_has_drawing" },
+    { op = "if_flag", flag = "ives_afraid", then = [
+      { op = "message", text = "Two fingers take it by the corner and draw it up into the dark. He does not say anything. The humming stops." },
+    ], else = [
+      { op = "message", text = "He does not take it at first. Then he does, by the edges. He looks at the wheel, and the blue, and the smiling people, and his own name." },
+      { op = "message", text = "'I turned a wheel,' he says. 'That's all I did.' He puts it inside his overalls, against his chest, and will not say another word about it.", tag = "dialogue" },
+    ] },
+    { op = "give_xp", amount = 15 },
+    { op = "journal_entry", title = "Mr. Ives and the wheel", text = "I gave Ives the drawing. 'I turned a wheel. That's all I did.' What wheel?" },
+  ] },
+]
+
+[[npc]]
+id            = "d3_peri"
+name          = "PERI Terminal"
+desc_short    = "A wall-sized screen with a speaker grille, and four letters on a brass plate: PERI."
+desc_long     = "PERENNIAL ENVIRONMENTAL AND RESOURCE INTELLIGENCE, says the plate, and under that somebody has scratched: be nice, it's doing its best."
+tags          = ["machine", "prestige_neutral"]
+style         = "brawl"
+style_prof    = 0
+hp            = 100
+max_hp        = 100
+attack        = 0
+defense       = 10
+xp_reward     = 0
+gold_reward   = 0
+hostile       = false
+dialogue      = "..."
+dialogue_file = "shared/peri.toml"
+
+[[npc]]
+id          = "d3_drone_mess"
+name        = "Broad Drone"
+desc_short  = "Long, grey and soft-shelled, as big as a dog, with too many legs."
+desc_long   = "A broad one, with a chipped shell. No eyes. Where eyes would be there is a row of small pits, like the holes in a flute. You have seen something like that before, in a book, on a snake. They are for finding heat."
+tags        = ["beast"]
+style       = "brawl"
+style_prof  = 10
+hp          = 34
+max_hp      = 34
+attack      = 15
+defense     = 3
+xp_reward   = 25
+gold_reward = 0
+hostile     = false
+dialogue    = "It does not react to your voice."
+kill_script = [
+  { op = "set_flag", flag = "killed_mess" },
+  { op = "message", text = "It folds up small. Behind it the vent is wide open, and the air coming out of it smells of earth." },
+]
+
+[[npc]]
+id          = "d3_drone_laundry"
+name        = "Long Drone"
+desc_short  = "Grey and narrow and much too long, with too many legs."
+desc_long   = "A long thin one. There is lint in the joints of its legs, years of it, packed in as neatly as wadding. You do not think that is an accident."
+tags        = ["beast", "fast"]
+style       = "brawl"
+style_prof  = 10
+hp          = 30
+max_hp      = 30
+attack      = 16
+defense     = 2
+xp_reward   = 25
+gold_reward = 0
+hostile     = false
+dialogue    = "It does not react to your voice."
+kill_script = [
+  { op = "set_flag", flag = "killed_laundry" },
+  { op = "message", text = "It drags a sheet down over itself as it goes. Behind it the vent is wide open." },
+]
+
+[[npc]]
+id          = "d3_drone_bunks"
+name        = "Lame Drone"
+desc_short  = "Grey and soft-shelled, as big as a dog, one leg shorter than the rest."
+desc_long   = "One of its legs has been broken and has set crooked. Somebody, or something, has bound it with silk so that it would heal."
+tags        = ["beast", "slow"]
+style       = "brawl"
+style_prof  = 10
+hp          = 32
+max_hp      = 32
+attack      = 14
+defense     = 2
+xp_reward   = 25
+gold_reward = 0
+hostile     = false
+dialogue    = "It does not react to your voice."
+kill_script = [
+  { op = "set_flag", flag = "killed_bunks" },
+  { op = "message", text = "It stops. Behind it the vent is wide open, and the curtain beside it stirs." },
+]

@@ -306,13 +306,31 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - Deck 6 flags later decks can use: `twelve_saved`, `twelve_lost`, `insight_silk`, `nest_cleared`,
   `stairs_open`. If the battery was never used, neither of the first two is set.
 
+**Learned while building Deck 3** (apply to every deck):
+
+- **A character exists only once their room has been prepared.** To move someone out of a room the
+  player has not visited, run `set_room_light` on that room first, with the light it already has.
+- Moves are not saved, so spawn a character where they will usually be and repeat the move each time
+  it matters. Ives and the crawlway grille are the example.
+- **PERI is one shared conversation**, `shared/peri.toml`. Give each deck's terminal its own NPC with
+  `dialogue_file = "shared/peri.toml"`.
+- A dialogue condition can hold one `flag` and one `not_flag`. An `item` can be added as a third test:
+  the wrist unit stands in for "has met PERI". Never use a list of conditions: it always passes.
+- Sounds that carry on while exploring are in `processes.toml`. They cannot tell which deck the player is
+  on, so stop them on the exits.
+- Verbs on carried items win over verbs on scenery, so the wrist unit only has `call`.
+- Deck 3 flags later decks can use: `power_10`, `sided_ives` or `sided_peri` (exactly one),
+  `ives_afraid`, `ives_friend`, `ives_told`, `ives_has_drawing`, `ives_treated`, `ives_twelve`,
+  `told_truth_twelve`, `vents_sealed`, `vents_ignored`, `deck4_open`, `deck5_open`, `main_goal`.
+
 ## 12. Build order
 
 1. ~~Make the three engine changes and update the config.~~ Done.
-2. ~~Build Deck 6.~~ Done, and tested by script. It still needs a person to play it. When Deck 3 is
-   built, give the Core an `up` exit that needs the `stairs_open` flag and remove the
-   "not built yet" message from the stair door.
-3. Build Deck 3 and Deck 5, with the parts of Deck 4 the main path needs.
-4. Add the home base and survivors.
-5. Continue deck by deck in story order, running `tools/validate.py` and
+2. ~~Build Deck 6.~~ Done, and tested by script. The user has tried it.
+3. ~~Build Deck 3.~~ Done, and tested by script. It still needs a person to play it.
+4. Build Deck 5, with the parts of Deck 4 the main path needs. Then make the lift real (the `ride`
+   command on Deck 3's Lift Doors), start quest 3 where PERI hands over the wrist unit
+   (`shared/peri.toml`), and remove the "not built yet" lines in both places.
+5. Add the home base and survivors.
+6. Continue deck by deck in story order, running `tools/validate.py` and
    `tools/critical_path.py` after each.

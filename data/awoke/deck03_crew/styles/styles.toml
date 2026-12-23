@@ -1,0 +1,24 @@
+# Taught by Ives (dialogues/ives.toml). Later decks add other teachers.
+
+[[style]]
+id                = "ductwork"
+name              = "Ductwork"
+desc_short        = "Fight small. Elbows in, never still, let them overreach."
+desc_long         = "What a frightened man worked out over nineteen years in a crawlspace. Drones strike at heat and always strike long, so you stay inside the swing. No use at all against anything with armor."
+strong_vs         = ["beast"]
+weak_vs           = ["armored"]
+strong_multiplier = 1.1
+weak_multiplier   = 0.7
+attack_bonus      = 0
+defense_bonus     = 1
+difficulty        = 1.0
+preferred_weapon_tags = ["blade", "blunt"]
+preferred_armor_tags  = ["light"]
+weapon_bonus      = 0.10
+armor_bonus       = 0.10
+learned_from      = "ives"
+learned_at        = 0
+passives = [
+  { ability = "slip", threshold = 5, trigger = "defend", chance = 0.08, chance_scaling = 0.12, message = "You slip inside the reach of {npc}, and it closes on nothing.", on_activate = [{ op = "block_damage" }] },
+  { ability = "hamstring", threshold = 30, trigger = "attack", chance = 0.12, chance_scaling = 0.10, message = "You find the soft joint behind the leg.", on_activate = [{ op = "apply_combat_bleed" }] },
+]

@@ -194,6 +194,31 @@ def collect_dialogues() -> set[str]:
     return npc_ids
 
 
+def dialogue_paths() -> list[tuple[str, Path]]:
+    """Return (npc_id, path) for every dialogue tree in the current world.
+
+    Covers each zone's dialogues/<npc_id>.toml and every tree an NPC names with
+    `dialogue_file` (e.g. shared/ship_computer.toml). A shared tree is listed once,
+    under the first NPC that uses it.
+    """
+    found: list[tuple[str, Path]] = []
+    shared: list[tuple[str, Path]] = []
+    for zone_folder in zone_dirs():
+        dlg_dir = zone_folder / "dialogues"
+        if dlg_dir.exists():
+            found += [(p.stem, p) for p in sorted(dlg_dir.glob("*.toml"))]
+        for path in sorted(zone_folder.glob("*.toml")):
+            for npc in (load_safe(path) or {}).get("npc", []):
+                if npc.get("dialogue_file"):
+                    shared.append((npc.get("id", ""), _CURRENT_WORLD / npc["dialogue_file"]))
+    seen = {p.resolve() for _, p in found}
+    for nid, path in shared:
+        if path.is_file() and path.resolve() not in seen:
+            seen.add(path.resolve())
+            found.append((nid, path))
+    return found
+
+
 # ── Validation rules ─────────────────────────────────────────────────────────
 
 def validate_rooms(rooms, items, npcs, styles):
@@ -477,18 +502,6 @@ def _collect_all_quest_ops() -> dict[str, set]:
                 _scan(room.get("on_sleep", []))
                 _scan(room.get("on_wake",  []))
 
-        # Dialogue scripts
-        dlg_dir = zone_folder / "dialogues"
-        if dlg_dir.exists():
-            for path in sorted(dlg_dir.glob("*.toml")):
-                data = load_safe(path)
-                if not data:
-                    continue
-                for node in data.get("node", []):
-                    _scan(node.get("script", []))
-                for resp in data.get("response", []):
-                    _scan(resp.get("script", []))
-
         # Crafting on_complete
         crafting_dir = zone_folder / "crafting"
         if crafting_dir.exists():
@@ -498,6 +511,14 @@ def _collect_all_quest_ops() -> dict[str, set]:
                     continue
                 for c in data.get("commission", []):
                     _scan(c.get("on_complete", []))
+
+    # Dialogue scripts, shared trees included
+    for _, path in dialogue_paths():
+        data = load_safe(path) or {}
+        for node in data.get("node", []):
+            _scan(node.get("script", []))
+        for resp in data.get("response", []):
+            _scan(resp.get("script", []))
 
     return triggered
 
@@ -575,22 +596,6 @@ def validate_orphaned_tables() -> None:
                         f"Move them inline onto the preceding {parent} as {hint}"
                     )
 
-        # ── Dialogue files ────────────────────────────────────────────────────
-        dlg_dir = zone_folder / "dialogues"
-        if dlg_dir.exists():
-            for path in sorted(dlg_dir.glob("*.toml")):
-                data = load_safe(path)
-                if not data:
-                    continue
-                rel = path.relative_to(DATA_DIR.parent)
-                if "script" in data and isinstance(data["script"], list):
-                    err(
-                        f"{rel}: top-level [[script]] entries found "
-                        f"({len(data['script'])} entry(s)). These are NEVER executed by the engine. "
-                        f"Move them inline onto the [[node]] as "
-                        f"script = [{{op = \"...\", ...}}]"
-                    )
-
         # ── Crafting files ────────────────────────────────────────────────────
         crafting_dir = zone_folder / "crafting"
         if crafting_dir.exists():
@@ -606,6 +611,17 @@ def validate_orphaned_tables() -> None:
                         f"Move them inline onto the [[commission]] as "
                         f"quality = [{{label = \"...\", ...}}]"
                     )
+
+    # ── Dialogue files, shared trees included ─────────────────────────────────
+    for _, path in dialogue_paths():
+        data = load_safe(path) or {}
+        if isinstance(data.get("script"), list):
+            err(
+                f"{path.relative_to(DATA_DIR.parent)}: top-level [[script]] entries found "
+                f"({len(data['script'])} entry(s)). These are NEVER executed by the engine. "
+                f"Move them inline onto the [[node]] as "
+                f"script = [{{op = \"...\", ...}}]"
+            )
 
 
 ENGINE_DIR = Path(__file__).parent.parent / "engine"
@@ -784,27 +800,23 @@ def validate_silent_key_mistakes() -> None:
     valid_triggers = {"attack", "defend", "always"}
 
     # ── show_if on dialogue responses ─────────────────────────────────────────
-    for zone_folder in zone_dirs():
-        dlg = zone_folder / "dialogues"
-        if not dlg.exists():
+    for _, path in dialogue_paths():
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except Exception as e:
+            err(f"{path}: could not be read for response-gate checking — {e}")
             continue
-        for path in sorted(dlg.glob("*.toml")):
-            try:
-                lines = path.read_text(encoding="utf-8").splitlines()
-            except Exception as e:
-                err(f"{path}: could not be read for response-gate checking — {e}")
+        rel = path.relative_to(DATA_DIR.parent)
+        in_response = False
+        for lineno, raw in enumerate(lines, 1):
+            if raw.strip().startswith("[["):
+                in_response = bool(resp_hdr.match(raw))
                 continue
-            rel = path.relative_to(DATA_DIR.parent)
-            in_response = False
-            for lineno, raw in enumerate(lines, 1):
-                if raw.strip().startswith("[["):
-                    in_response = bool(resp_hdr.match(raw))
-                    continue
-                if in_response and show_if_ln.match(raw):
-                    err(f"{rel}:{lineno}: 'show_if' on a [[response]] is ignored — "
-                        f"responses are filtered on 'condition'. Use "
-                        f"condition = {{flag = \"...\"}} or {{not_flag = \"...\"}}, "
-                        f"otherwise this response is always visible.")
+            if in_response and show_if_ln.match(raw):
+                err(f"{rel}:{lineno}: 'show_if' on a [[response]] is ignored — "
+                    f"responses are filtered on 'condition'. Use "
+                    f"condition = {{flag = \"...\"}} or {{not_flag = \"...\"}}, "
+                    f"otherwise this response is always visible.")
 
     # ── shop stock on a [[room]] ──────────────────────────────────────────────
     # `buy` resolves stock through _shop_npc() — an NPC carrying a `shop` list.
@@ -923,12 +935,10 @@ def validate_duplicate_keys() -> None:
     # Direct fields of [[record]] blocks are always unindented in our files.
     KEYLN = re.compile(r'^(\w[\w_]*)\s*=')
 
-    all_paths: list[Path] = []
+    all_paths: list[Path] = [p for _, p in dialogue_paths()
+                             if p.parent not in zone_dirs()]   # those are globbed below
     for zone_folder in zone_dirs():
         all_paths += list(zone_folder.glob("*.toml"))
-        dlg = zone_folder / "dialogues"
-        if dlg.exists():
-            all_paths += list(dlg.glob("*.toml"))
         craft = zone_folder / "crafting"
         if craft.exists():
             all_paths += list(craft.glob("*.toml"))
@@ -1225,109 +1235,104 @@ def validate_dialogues(known_npcs: dict) -> None:
     print(f"  {'-'*42}  {'-'*12}  {'-'*5}  {'-'*5}  ------")
 
     dialogue_count = 0
-    for zone_folder in zone_dirs():
-        dlg_dir = zone_folder / "dialogues"
-        if not dlg_dir.exists():
+    for npc_id, path in dialogue_paths():
+        dialogue_count += 1
+        issues: list[str] = []
+
+        # ── 1. Check NPC exists in world ───────────────────────────────
+        npc_known = npc_id in known_npcs
+        if not npc_known:
+            issues.append("no matching NPC id in world")
+            warn(f"Dialogue '{path.name}' has no matching NPC id '{npc_id}' in any zone")
+
+        # ── 2. Detect [[node.response]] usage in raw text ──────────────
+        raw_text = path.read_text(encoding="utf-8", errors="replace")
+        nested_count = raw_text.count("[[node.response]]")
+        if nested_count:
+            issues.append(f"[[node.response]] x{nested_count} — engine ignores these")
+            err(f"Dialogue '{path.name}': {nested_count} response(s) use "
+                f"[[node.response]] — engine ignores nested format; "
+                f"convert to [[response]] with node= field")
+
+        # ── 3. Parse via engine loader ──────────────────────────────────
+        raw = load_safe(path)
+        if raw is None:
+            issues.append("parse error (see above)")
+            _print_dialogue_row(path, npc_id, npc_known, 0, 0, issues)
             continue
-        for path in sorted(dlg_dir.glob("*.toml")):
-            npc_id = path.stem
-            dialogue_count += 1
-            issues: list[str] = []
 
-            # ── 1. Check NPC exists in world ───────────────────────────────
-            npc_known = npc_id in known_npcs
-            if not npc_known:
-                issues.append("no matching NPC id in world")
-                warn(f"Dialogue '{path.name}' has no matching NPC id '{npc_id}' in any zone")
+        # ── 4. Build node map ───────────────────────────────────────────
+        nodes = {n.get("id",""): n
+                 for n in raw.get("node", []) if n.get("id")}
+        flat_responses = raw.get("response", [])
 
-            # ── 2. Detect [[node.response]] usage in raw text ──────────────
-            raw_text = path.read_text(encoding="utf-8", errors="replace")
-            nested_count = raw_text.count("[[node.response]]")
-            if nested_count:
-                issues.append(f"[[node.response]] x{nested_count} — engine ignores these")
-                err(f"Dialogue '{path.name}': {nested_count} response(s) use "
-                    f"[[node.response]] — engine ignores nested format; "
-                    f"convert to [[response]] with node= field")
+        if not nodes:
+            issues.append("no [[node]] entries found")
+            warn(f"Dialogue '{path.name}': no [[node]] entries found")
+            _print_dialogue_row(path, npc_id, npc_known, 0, 0, issues)
+            continue
 
-            # ── 3. Parse via engine loader ──────────────────────────────────
-            raw = load_safe(path)
-            if raw is None:
-                issues.append("parse error (see above)")
-                _print_dialogue_row(path, npc_id, npc_known, 0, 0, issues)
-                continue
+        if "root" not in nodes:
+            issues.append("missing root node")
+            err(f"Dialogue '{path.name}': missing required 'root' node")
 
-            # ── 4. Build node map ───────────────────────────────────────────
-            nodes = {n.get("id",""): n
-                     for n in raw.get("node", []) if n.get("id")}
-            flat_responses = raw.get("response", [])
+        # ── 5. Attach flat [[response]] entries ─────────────────────────
+        for resp in flat_responses:
+            parent_id = resp.get("node", "")
+            if parent_id in nodes:
+                nodes[parent_id].setdefault("response", []).append(resp)
+            elif parent_id:
+                issues.append(f"response→unknown parent '{parent_id}'")
+                err(f"Dialogue '{path.name}': response targets unknown parent "
+                    f"node '{parent_id}'")
 
-            if not nodes:
-                issues.append("no [[node]] entries found")
-                warn(f"Dialogue '{path.name}': no [[node]] entries found")
-                _print_dialogue_row(path, npc_id, npc_known, 0, 0, issues)
-                continue
+        total_responses = sum(len(n.get("response", [])) for n in nodes.values())
 
-            if "root" not in nodes:
-                issues.append("missing root node")
-                err(f"Dialogue '{path.name}': missing required 'root' node")
-
-            # ── 5. Attach flat [[response]] entries ─────────────────────────
-            for resp in flat_responses:
-                parent_id = resp.get("node", "")
-                if parent_id in nodes:
-                    nodes[parent_id].setdefault("response", []).append(resp)
-                elif parent_id:
-                    issues.append(f"response→unknown parent '{parent_id}'")
-                    err(f"Dialogue '{path.name}': response targets unknown parent "
-                        f"node '{parent_id}'")
-
-            total_responses = sum(len(n.get("response", [])) for n in nodes.values())
-
-            # ── 6. Validate all next= references ────────────────────────────
-            all_node_ids = set(nodes.keys())
-            for node_id, node in nodes.items():
-                for resp in node.get("response", []):
-                    nxt = resp.get("next", "")
-                    if nxt and nxt not in all_node_ids:
-                        issues.append(f"next='{nxt}' not found")
-                        err(f"Dialogue '{path.name}' node '{node_id}': "
-                            f"response next='{nxt}' references unknown node")
-                nxt = node.get("next", "")
+        # ── 6. Validate all next= references ────────────────────────────
+        all_node_ids = set(nodes.keys())
+        for node_id, node in nodes.items():
+            for resp in node.get("response", []):
+                nxt = resp.get("next", "")
                 if nxt and nxt not in all_node_ids:
-                    issues.append(f"node next='{nxt}' not found")
+                    issues.append(f"next='{nxt}' not found")
                     err(f"Dialogue '{path.name}' node '{node_id}': "
-                        f"next='{nxt}' references unknown node")
+                        f"response next='{nxt}' references unknown node")
+            nxt = node.get("next", "")
+            if nxt and nxt not in all_node_ids:
+                issues.append(f"node next='{nxt}' not found")
+                err(f"Dialogue '{path.name}' node '{node_id}': "
+                    f"next='{nxt}' references unknown node")
 
-            # ── 7. Root has no responses (tree will show no choices) ─────────
-            root_responses = nodes.get("root", {}).get("response", [])
-            if "root" in nodes and not root_responses and not nodes["root"].get("next"):
-                issues.append("root node has 0 responses — talk will show no choices")
-                warn(f"Dialogue '{path.name}': root node has no responses and no "
-                     f"next= — talk command will display no choices")
+        # ── 7. Root has no responses (tree will show no choices) ─────────
+        root_responses = nodes.get("root", {}).get("response", [])
+        if "root" in nodes and not root_responses and not nodes["root"].get("next"):
+            issues.append("root node has 0 responses — talk will show no choices")
+            warn(f"Dialogue '{path.name}': root node has no responses and no "
+                 f"next= — talk command will display no choices")
 
-            # ── 8. Orphan detection ─────────────────────────────────────────
-            reachable: set[str] = set()
-            def _walk(node_id: str) -> None:
-                if node_id in reachable or node_id not in nodes:
-                    return
-                reachable.add(node_id)
-                node = nodes[node_id]
-                for resp in node.get("response", []):
-                    nxt = resp.get("next", "")
-                    if nxt:
-                        _walk(nxt)
-                nxt = node.get("next", "")
+        # ── 8. Orphan detection ─────────────────────────────────────────
+        reachable: set[str] = set()
+        def _walk(node_id: str) -> None:
+            if node_id in reachable or node_id not in nodes:
+                return
+            reachable.add(node_id)
+            node = nodes[node_id]
+            for resp in node.get("response", []):
+                nxt = resp.get("next", "")
                 if nxt:
                     _walk(nxt)
+            nxt = node.get("next", "")
+            if nxt:
+                _walk(nxt)
 
-            _walk("root")
-            orphans = all_node_ids - reachable - {"root"}
-            for o in sorted(orphans):
-                issues.append(f"orphan node '{o}'")
-                warn(f"Dialogue '{path.name}': node '{o}' is unreachable from root")
+        _walk("root")
+        orphans = all_node_ids - reachable - {"root"}
+        for o in sorted(orphans):
+            issues.append(f"orphan node '{o}'")
+            warn(f"Dialogue '{path.name}': node '{o}' is unreachable from root")
 
-            _print_dialogue_row(path, npc_id, npc_known, len(nodes),
-                                total_responses, issues)
+        _print_dialogue_row(path, npc_id, npc_known, len(nodes),
+                            total_responses, issues)
 
     print()
     print(f"  {dialogue_count} dialogue file(s) checked")

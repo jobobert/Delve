@@ -5,7 +5,8 @@ The agreed story, characters, ship and endings. This is the source of truth for
 [PROGRESSION.md](PROGRESSION.md). Three complete runs are in [WALKTHROUGH.md](WALKTHROUGH.md).
 Contains full spoilers.
 
-**Status:** Deck 6 is built and playable (`deck06_cryo/`). The other eleven decks are design only.
+**Status:** Decks 6 and 3 are built and playable (`deck06_cryo/`, `deck03_crew/`). The other ten decks are
+design only.
 Changes made along the way are listed in section 10.
 
 ---

@@ -72,6 +72,16 @@ combat_atk = 0
 combat_def = -3
 damage_per_move = 2
 
+# Ives's black grease. No effect of its own: scripts check for it with if_status.
+[[status_effect]]
+id = "greased"
+label = "Greased"
+apply_msg = "You smear it over your face, neck and hands. It is cold, and it smells of machines, and faintly of something sweet."
+expiry_msg = "The grease has worn off. You smell like a person again."
+combat_atk = 0
+combat_def = 0
+damage_per_move = 0
+
 # The Doctor never dies: see STORY_BIBLE.md, "Cocooned".
 [defeat]
 title = "IT GOES DARK, AND WARM"

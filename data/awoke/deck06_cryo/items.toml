@@ -245,8 +245,7 @@ ops = [
       { op = "message", text = "The crank bites. You lean on it until something in the wall groans and gives, and then it turns, a hand's width of door at a time. When the gap is wide enough you let go. The crank stays where it is. You are not going to be shut in here again." },
       { op = "message", text = "Going down, the stairs end one landing below at a sealed door with a dead lock. Going up, they climb out of sight. Somewhere far above, metal is tapping on metal, slow and patient. It stops, as if it had heard you." },
       { op = "complete_quest", quest_id = "awoke" },
-      # Remove this line, and give d6_core an 'up' exit that needs stairs_open, once Deck 3 exists.
-      { op = "message", text = "(Deck 3 has not been built yet. This is the end of the story so far.)" },
+      { op = "message", text = "(Up is open.)" },
       { op = "journal_entry", title = "The stairs", text = "The stairs are open. Someone is up there, tapping on the pipes." },
     ], else = [
       { op = "message", text = "The socket is empty. You need the hand crank." },
@@ -257,8 +256,8 @@ ops = [
 [[item]]
 id             = "d6_lift_doors"
 name           = "Lift Doors"
-desc_short     = "Two lifts, both dead."
-desc_long      = "No lights on the panel. Through the crack between the doors you can feel the size of the shaft. The lift will not run without power."
+desc_short     = "Two lifts, side by side."
+desc_long      = "A brass panel has a button for every deck, one to twelve. Through the crack between the doors you can feel the size of the shaft. The lift will not run without power."
 slot           = ""
 scenery        = true
 display_prefix = "Here"

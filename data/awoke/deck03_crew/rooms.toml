@@ -1,0 +1,386 @@
+# Deck 3 - Crew Quarters. 16 rooms. A home left in a hurry.
+#
+#                        Galley
+#                          |
+#                      Mess Hall - Memorial Wall
+#                          |                       Family Cabin
+#                         Fore                          |
+#   Hideout - Crawlway - Port - CORE - Starboard - Crew Bunks
+#                               Aft                     |
+#                                |                Chief's Cabin
+#   Backup Power Room - Terminal Room - Laundry
+#
+# Fore, Starboard, Aft and Port also join each other diagonally, as a ring.
+# The Core goes down to Deck 6. The Hideout does too, if Ives shows you the way.
+#
+# Descriptions never change. Anything the player can alter (power, drones, Ives) is told by a
+# script or an item instead. This deck's coords sit 12 above Deck 6's so the maps do not overlap.
+#
+# THE THREE DRONES in the Mess Hall, Laundry and Crew Bunks are ordinary spawns, so their
+# health is saved. For each one (mess, laundry, bunks):
+#   killed_X    it is dead
+#   settled_X   it has found something warm and is no danger
+#   sealed_X    its vent is shut (a living one is settled too)
+#   none of these: asleep before power_10, awake and dangerous after it
+#
+# IVES spawns in his Hideout. Until ives_door is set, the Crawlway moves him to the far side of
+# the grille each time you come in. Moves are not saved, so this must be safe to repeat, and it is.
+# A character only exists once their room has been prepared, so set_room_light comes first: it
+# prepares the Hideout and leaves its light as it was.
+
+# ── The frame ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d3_core"
+name        = "Deck 3 Core"
+description = "The same round room as three decks down, but people have lived in this one. There are boot scuffs on the walls and a corkboard thick with curling notices. The stair door has been wedged open with a wrench as long as your arm."
+coord       = [0, 12]
+light       = 3
+exits = {
+  north = "d3_fore", east = "d3_starboard", south = "d3_aft", west = "d3_port",
+  down = { to = "d6_core", on_exit = [
+    { op = "process_stop", process_id = "d3_walls" },
+    { op = "process_stop", process_id = "d3_tapping" },
+    { op = "if_flag", flag = "power_10", then = [ { op = "if_not_flag", flag = "vents_sealed", then = [ { op = "if_not_flag", flag = "vents_ignored", then = [
+      { op = "set_flag", flag = "vents_ignored" },
+      { op = "adjust_attr", name = "growth", amount = 5 },
+      { op = "message", text = "Behind you, something drops out of a vent, and then something else. Nobody is there to stop them. They are moving in." },
+    ] } ] } ] },
+  ] },
+}
+items = ["d3_corkboard", "d3_wrench", "d3_upper_door", "d3_lift_doors"]
+on_enter = [
+  { op = "if_not_flag", flag = "deck3_started", then = [
+    { op = "set_flag", flag = "deck3_started" },
+    { op = "message", text = "Tap. Tap. Tap. It is louder here. Someone is knocking on a pipe with something small and hard, unhurried, like a person calling a cat." },
+    { op = "advance_quest", quest_id = "voice_in_the_walls", step = 1 },
+  ] },
+  # The way down stops the tapping, so it starts again on the way back up.
+  { op = "if_not_flag", flag = "vent_trail", then = [ { op = "if_not_flag", flag = "vent_open", then = [
+    { op = "process_start", process_id = "d3_tapping" },
+  ] } ] },
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "The ceiling lights are on, one in three, and the lift panel is glowing." },
+    { op = "if_not_flag", flag = "vents_sealed", then = [ { op = "process_start", process_id = "d3_walls" } ] },
+    { op = "if_flag", flag = "vents_ignored", then = [ { op = "if_not_flag", flag = "vents_sealed", then = [
+      { op = "message", text = "Grey threads have started along the ceiling. They were not here before." },
+    ] } ] },
+  ] },
+]
+
+[[room]]
+id          = "d3_fore"
+name        = "Fore Corridor"
+description = "MESS, says the wall, with a painted arrow. The deck has been worn pale down the middle by two hundred years of people going to dinner."
+coord       = [0, 13]
+light       = 2
+exits       = { north = "d3_mess", south = "d3_core", southeast = "d3_starboard", southwest = "d3_port" }
+
+[[room]]
+id          = "d3_starboard"
+name        = "Starboard Corridor"
+description = "BUNKS AND CABINS. There are pictures taped along the wall at the height of a child's shoulder: suns, mostly, drawn by someone who has never seen one."
+coord       = [1, 12]
+light       = 2
+exits       = { west = "d3_core", northwest = "d3_fore", southwest = "d3_aft", east = "d3_bunks" }
+items       = ["d3_suns"]
+
+[[room]]
+id          = "d3_aft"
+name        = "Aft Corridor"
+description = "LAUNDRY. POWER. TERMINAL. It smells of soap, very faintly, after all this time. Cables run along the ceiling in tidy bundles, tied off every meter with the same neat knot."
+coord       = [0, 11]
+light       = 2
+exits       = { north = "d3_core", northeast = "d3_starboard", northwest = "d3_port", south = "d3_terminal" }
+
+[[room]]
+id          = "d3_port"
+name        = "Port Corridor"
+description = "Storage lockers and a dead end. There is a big square vent low on the west wall. The deck in front of it is polished clean, as if something has been sliding in and out of it for years."
+coord       = [-1, 12]
+light       = 2
+exits = {
+  east      = "d3_core",
+  northeast = "d3_fore",
+  southeast = "d3_aft",
+  west = { to = "d3_crawlway", locked = true, desc = "The vent cover is held shut from the inside. A bar would shift it" },
+}
+items = ["d3_port_vent"]
+on_enter = [
+  { op = "if_not_flag", flag = "vent_open", then = [ { op = "if_not_flag", flag = "heard_vent", then = [
+    { op = "set_flag", flag = "heard_vent" },
+    { op = "message", text = "As you come around the bend something scrapes behind the vent. Then nothing. You know that kind of nothing. You did it yourself in the pod: somebody is holding their breath." },
+  ] } ] },
+]
+
+# ── Fore wing ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d3_mess"
+name        = "Mess Hall"
+description = "Long tables, laid for a meal. The cups are set out and the chairs are pushed back at every angle, the way they go when everyone stands up at once. There is a wide vent in the wall under the serving hatch."
+coord       = [0, 14]
+light       = 2
+exits       = { south = "d3_fore", north = "d3_galley", east = "d3_memorial" }
+spawns      = ["d3_drone_mess"]
+items       = ["d3_mess_vent", "d3_tables"]
+on_enter = [
+  { op = "if_flag", flag = "killed_mess", then = [
+    { op = "if_not_flag", flag = "sealed_mess", then = [ { op = "message", text = "The vent gapes. Air is moving in it." } ] },
+  ], else = [
+    { op = "if_flag", flag = "settled_mess", then = [
+      { op = "if_flag", flag = "power_10", then = [
+        { op = "message", text = "The drone has wound itself around the hot pipe under the serving hatch. It takes no notice of you." },
+      ], else = [
+        { op = "message", text = "The drone lies on the deck where you put it, white with frost, fast asleep." },
+      ] },
+    ], else = [
+      { op = "if_flag", flag = "power_10", then = [
+        { op = "if_status", effect = "greased", then = [
+          { op = "message", text = "The drone is awake, and out. Its blind head swings toward you, stops, and swings away again. You might as well be a chair." },
+        ], else = [
+          { op = "message", text = "The drone is awake, and out. It has been waiting for something warmer than the pipes." },
+          { op = "skill_check", skill = "stealth", dc = 12, on_fail = [
+            { op = "damage", amount = 8, message = "It comes over the table and through the cups, straight at you. You kick it off and it scrabbles back." },
+          ] },
+        ] },
+      ], else = [
+        { op = "message", text = "There is a drone jammed halfway out of the vent, legs folded, furred white with frost. It does not move." },
+      ] },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d3_galley"
+name        = "Galley"
+description = "Steel counters, hanging pans, a row of cold ovens. Everything is in its place and there is no dust on any of it. Somebody still cooks here."
+coord       = [0, 15]
+light       = 2
+exits       = { south = "d3_mess" }
+items       = ["d3_bowls", "d3_handprints", "galley_cleaver", "d3_pantry"]
+on_enter = [
+  { op = "if_not_flag", flag = "vent_trail", then = [
+    { op = "set_flag", flag = "vent_trail" },
+    { op = "process_stop", process_id = "d3_tapping" },
+    { op = "if_flag", flag = "vent_open", else = [
+      { op = "message", text = "The tapping stops as you come through the door." },
+    ] },
+    { op = "message", text = "There are two bowls on the counter. One has been scraped clean. The other is full, covered with a plate, and still steaming. Beside it is a spoon, on a folded cloth, set the way you would set it for a guest." },
+    { op = "give_xp", amount = 10 },
+    { op = "if_not_flag", flag = "vent_open", then = [
+      { op = "message", text = "Whoever it was left in a hurry, with something black on their hands. There are prints on the counter, on the door frame, and away down the wall toward the Port Corridor." },
+      { op = "advance_quest", quest_id = "voice_in_the_walls", step = 2 },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d3_memorial"
+name        = "Memorial Wall"
+description = "A narrow room with one long wall of brass plates, a name and two dates on each. Two hundred years of crew. Toward the end the brass runs out, and the names go on in grease pencil."
+coord       = [1, 14]
+light       = 2
+exits       = { west = "d3_mess" }
+items       = ["d3_names"]
+
+# ── Starboard wing ────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d3_bunks"
+name        = "Crew Bunks"
+description = "Sixty bunks, three high, with curtains. Most of them are drawn. You check the first few and then you stop checking, because they are all empty and it does not get easier. There is a vent in the end wall."
+coord       = [2, 12]
+light       = 1
+exits       = { west = "d3_starboard", north = "d3_family", south = "d3_chief" }
+spawns      = ["d3_drone_bunks"]
+items       = ["d3_bunks_vent", "d3_footlockers"]
+on_enter = [
+  { op = "if_flag", flag = "killed_bunks", then = [
+    { op = "if_not_flag", flag = "sealed_bunks", then = [ { op = "message", text = "The vent in the end wall stands open. The nearest curtain stirs." } ] },
+  ], else = [
+    { op = "if_flag", flag = "settled_bunks", then = [
+      { op = "if_flag", flag = "power_10", then = [
+        { op = "message", text = "The drone has climbed into a lower bunk, next to the heating duct, and pulled the blanket in around itself. It takes no notice of you." },
+      ], else = [
+        { op = "message", text = "The drone lies on the deck where you put it, white with frost, fast asleep." },
+      ] },
+    ], else = [
+      { op = "if_flag", flag = "power_10", then = [
+        { op = "if_status", effect = "greased", then = [
+          { op = "message", text = "The drone is going along the bunks, one after another, pushing its head through each curtain. It passes so close that a leg brushes your boot. It does not stop." },
+        ], else = [
+          { op = "message", text = "The drone is going along the bunks, one after another, pushing its head through each curtain. It is looking for someone warm." },
+          { op = "skill_check", skill = "stealth", dc = 12, on_fail = [
+            { op = "damage", amount = 8, message = "It finds you. You go down between the bunks with its whole weight on your chest, and get a boot into it, and get up." },
+          ] },
+        ] },
+      ], else = [
+        { op = "message", text = "Something hangs out of the vent like a coat on a hook. It is a drone, stiff with frost." },
+      ] },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d3_chief"
+name        = "Chief Engineer's Cabin"
+description = "One room, one bed, one chair, and a wall of drawings pinned edge to edge with ruled corners. BRANDT, it says on the door. The bed is made. Nobody leaving in a hurry made that bed."
+coord       = [2, 11]
+light       = 2
+exits       = { north = "d3_bunks" }
+items       = ["d3_floor_plate", "d3_empty_case"]
+
+[[room]]
+id          = "d3_family"
+name        = "Family Cabin"
+description = "Two rooms knocked into one. Two big beds and two small ones. The heights of children are marked up the door frame, with dates, and the marks stop."
+coord       = [2, 13]
+light       = 2
+exits       = { south = "d3_bunks" }
+items       = ["childs_drawing", "d3_toy_box"]
+
+# ── Aft wing ──────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d3_terminal"
+name        = "Terminal Room"
+description = "A small, square room with a proper door. One wall is a screen from floor to ceiling. There is a duty cot, a blanket, and a chair worn to the shape of two hundred years of night watches."
+coord       = [0, 10]
+light       = 3
+flags       = ["town", "no_combat", "sleep"]
+exits       = { north = "d3_aft", west = "d3_backup", east = "d3_laundry" }
+spawns      = ["d3_peri"]
+items       = ["d3_med_locker"]
+on_sleep    = [{ op = "message", text = "You pull the watch blanket over yourself and turn your face to the wall." }]
+on_wake     = [
+  { op = "if_flag", flag = "main_goal", then = [
+    { op = "message", text = "The screen has dimmed itself so as not to wake you. It brightens slowly when you sit up." },
+  ], else = [
+    { op = "message", text = "You wake to a cold room, and it takes a moment to remember which one." },
+  ] },
+]
+on_enter = [
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "if_not_flag", flag = "main_goal", then = [
+      { op = "message", text = "The whole wall is alight. In the middle of it, in small plain letters: DOCTOR? (Type 'talk peri'.)" },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d3_backup"
+name        = "Backup Power Room"
+description = "A closet of a room, all fuse boxes and thick black cable. In the middle is a steel cabinet with an empty slot in its face, about the size of a loaf of bread."
+coord       = [-1, 10]
+light       = 1
+exits       = { east = "d3_terminal" }
+items       = ["d3_breaker"]
+on_enter = [
+  { op = "if_flag", flag = "power_10", then = [
+    { op = "message", text = "The cabinet hums to itself. Every needle on it is standing up." },
+  ] },
+]
+
+[[room]]
+id          = "d3_laundry"
+name        = "Laundry"
+description = "Big round-doored machines, two of them open, one with the washing still in it. Sheets hang in rows from the ceiling, stiff as card, so that you can never quite see the far wall. There is a vent behind them somewhere. You can feel the draft."
+coord       = [1, 10]
+light       = 1
+exits       = { west = "d3_terminal" }
+spawns      = ["d3_drone_laundry"]
+items       = ["d3_laundry_vent", "d3_machines"]
+on_enter = [
+  { op = "if_flag", flag = "killed_laundry", then = [
+    { op = "if_not_flag", flag = "sealed_laundry", then = [ { op = "message", text = "Behind the sheets the vent is still open. They lift and settle, lift and settle." } ] },
+  ], else = [
+    { op = "if_flag", flag = "settled_laundry", then = [
+      { op = "if_flag", flag = "power_10", then = [
+        { op = "message", text = "The drone has got into a dryer and gone round until it is comfortable. It takes no notice of you." },
+      ], else = [
+        { op = "message", text = "The drone lies on the deck where you put it, white with frost, fast asleep." },
+      ] },
+    ], else = [
+      { op = "if_flag", flag = "power_10", then = [
+        { op = "if_status", effect = "greased", then = [
+          { op = "message", text = "Something long goes past on the other side of the sheets. It pauses, level with you. Then it goes on." },
+        ], else = [
+          { op = "message", text = "Something long is moving on the other side of the sheets." },
+          { op = "skill_check", skill = "stealth", dc = 12, on_fail = [
+            { op = "damage", amount = 8, message = "It comes through the cloth and takes you both into the machines. You tear the sheet off and it is already gone, back behind the next one." },
+          ] },
+        ] },
+      ], else = [
+        { op = "message", text = "You put a sheet aside and stop. Behind it a drone is wedged in the mouth of the vent, legs folded, white all over. Frost has joined it to the wall." },
+      ] },
+    ] },
+  ] },
+]
+
+# ── Port wing ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d3_crawlway"
+name        = "Crawlway"
+description = "A square tin tunnel, just high enough for hands and knees. It has been swept. Loops of rag are tied along the wall at every joint so that nothing rattles. At the west end is a second grille."
+coord       = [-2, 12]
+light       = 0
+flags       = ["no_combat"]
+exits = {
+  east = "d3_port",
+  west = { to = "d3_hideout", locked = true, desc = "The grille is bolted on the far side. Someone is there. Talk to them" },
+}
+items = ["d3_grille"]
+on_enter = [
+  { op = "if_not_flag", flag = "exp_crawlway", then = [
+    { op = "set_flag", flag = "exp_crawlway" },
+    { op = "adjust_attr", name = "exposure", amount = 2 },
+    { op = "message", text = "The air in here has been breathed before. It is thick, and very slightly sweet, like the silk." },
+  ] },
+  { op = "if_not_flag", flag = "ives_door", then = [
+    { op = "set_room_light", room_id = "d3_hideout", value = 2 },
+    { op = "move_npc", npc_id = "ives", to_room = "d3_crawlway" },
+    { op = "message", text = "There is a face on the other side of the grille. It is all eyes and beard, black with grease, and it belongs to a man in maintenance overalls. The patch on his chest says IVES. He has a wrench in both hands and he is shaking. (Type 'talk ives'.)" },
+  ] },
+]
+
+[[room]]
+id          = "d3_hideout"
+name        = "Ives's Hideout"
+description = "A pump room, once. Now it is a life: a hammock, a shelf of books with the covers worn off, forty mugs on forty hooks. Rows of pencil marks run around the walls from floor to ceiling, in fives. It is bitterly cold, and very tidy."
+coord       = [-3, 12]
+light       = 2
+flags       = ["no_combat"]
+exits = {
+  east = "d3_crawlway",
+  down = { to = "d6_station", show_if = { op = "has_flag", flag = "ives_shortcut" }, on_exit = [
+    { op = "process_stop", process_id = "d3_walls" },
+    { op = "if_flag", flag = "power_10", then = [ { op = "if_not_flag", flag = "vents_sealed", then = [ { op = "if_not_flag", flag = "vents_ignored", then = [
+      { op = "set_flag", flag = "vents_ignored" },
+      { op = "adjust_attr", name = "growth", amount = 5 },
+      { op = "message", text = "Behind you, something drops out of a vent, and then something else. Nobody is there to stop them. They are moving in." },
+    ] } ] } ] },
+    { op = "message", text = "The ladder goes down behind the walls for a long way. You pass two gratings with no light behind them, and climb out through a vent near the floor." },
+  ] },
+}
+spawns = ["ives"]
+items  = ["d3_notes", "d3_grease_drum", "d3_tally"]
+on_enter = [
+  { op = "if_flag", flag = "ives_afraid", then = [
+    { op = "message", text = "Ives has gone up the wall into the duct over his hammock and pulled the cover to. You can see one eye through the slats." },
+    { op = "if_not_flag", flag = "cell_location", then = [
+      { op = "message", text = "He has left everything. His notes are all over the workbench. (Type 'read notes'.)" },
+    ] },
+  ], else = [
+    { op = "if_flag", flag = "ives_inside", then = [
+      { op = "message", text = "Ives has put the workbench between you and him. He has also put out a second mug. (Type 'talk ives'.)" },
+    ] },
+    { op = "if_flag", flag = "ives_lights", then = [
+      { op = "message", text = "Ives is standing under the one ceiling light, looking straight up into it. His face is wet. He does not seem to know." },
+    ] },
+    { op = "if_flag", flag = "ives_kept", then = [
+      { op = "message", text = "Ives is up as soon as you come in. He looks as if he has something to say. (Type 'talk ives'.)" },
+    ] },
+  ] },
+]

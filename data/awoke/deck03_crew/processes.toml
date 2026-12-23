@@ -1,0 +1,22 @@
+# Sounds that carry on while the player explores. Neither changes anything.
+# A process cannot tell where the player is, so both are stopped on the way off the deck.
+
+[[process]]
+id            = "d3_tapping"
+name          = "Tapping on the pipes"
+interval      = 5
+autostart     = false
+admin_comment = "Runs from first arriving on Deck 3 until the Galley or the vent."
+script = [
+  { op = "message", text = "Tap. Tap. Tap. It is in the pipes, and it is coming from the fore side of the deck." },
+]
+
+[[process]]
+id            = "d3_walls"
+name          = "Something in the walls"
+interval      = 12
+autostart     = false
+admin_comment = "Runs from backup power until all three vents are sealed."
+script = [
+  { op = "message", text = "Somewhere in the walls, claws on tin." },
+]

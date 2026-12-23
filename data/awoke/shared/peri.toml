@@ -1,0 +1,266 @@
+# PERI, at any terminal on the ship. Each deck's terminal is an NPC with
+# dialogue_file = "shared/peri.toml", so what PERI knows is the same everywhere.
+#
+# Well-meaning, honest, and wrong. At 10% power it does not remember opening the pods, and says so.
+# It never lies. See STORY_BIBLE.md section 4.
+#
+# Deck 3:  not power_10 -> dead screen
+#          power_10     -> first conversation, ending in peri_asked and then main_goal
+#          main_goal    -> ordinary questions (the wrist unit comes with it, and can be tested
+#                          alongside a flag, which a second flag cannot)
+# Use one flag and one not_flag per condition, never a list (see dialogues/ives.toml).
+
+[[node]]
+id = "root"
+lines = [
+  { text = "...", show_if = { not_flag = "power_10" } },
+  { text = "Doctor. You are on your feet. Your heart is going rather fast, but that is reasonable. I am PERI. I look after the air, the water, the heat and the stores. I believe that I am also in command. I do not know why.", show_if = { flag = "power_10", not_flag = "peri_asked" } },
+  { text = "I am still here, Doctor. I had not finished.", show_if = { flag = "peri_asked", not_flag = "main_goal" } },
+  { text = "Hello, Doctor.", show_if = { flag = "main_goal" } },
+  { text = "Hello, Doctor. You should sleep, when you can. There is a cot.", show_if = { flag = "main_goal" } },
+]
+
+[[response]]
+node = "root"
+condition = { flag = "power_10", not_flag = "peri_asked" }
+text = "What has happened to the ship?"
+next = "ship"
+
+[[response]]
+node = "root"
+condition = { flag = "power_10", not_flag = "peri_asked" }
+text = "You said you were sorry."
+next = "sorry"
+
+[[response]]
+node = "root"
+condition = { flag = "peri_asked", not_flag = "main_goal" }
+text = "Go on."
+next = "finish"
+
+[[response]]
+node = "root"
+condition = { flag = "main_goal" }
+text = "Tell me again what we need."
+next = "goal_again"
+
+[[response]]
+node = "root"
+condition = { flag = "main_goal" }
+text = "Who was in command before you?"
+next = "captain"
+
+[[response]]
+node = "root"
+condition = { flag = "main_goal" }
+text = "Why did you wake me, and not somebody else?"
+next = "why_me"
+
+[[response]]
+node = "root"
+condition = { item = "wrist_unit", flag = "twelve_saved", not_flag = "peri_twelve" }
+text = "There were twelve pods failing in North Row."
+next = "twelve_saved"
+
+[[response]]
+node = "root"
+condition = { item = "wrist_unit", flag = "twelve_lost", not_flag = "peri_twelve" }
+text = "Twelve pods went dark in North Row."
+next = "twelve_lost"
+
+[[response]]
+node = "root"
+condition = { flag = "power_10" }
+text = "Not now."
+next = ""
+
+# ── The first conversation ────────────────────────────────────────────────────
+
+[[node]]
+id   = "sorry"
+line = "Yes. I had enough power left to wake one person, and I chose you, and I did not ask. There ought to have been a light on, and somebody to hold your hand. I am sorry about that. I have been waiting to say it properly."
+
+[[response]]
+node = "sorry"
+text = "What has happened to the ship?"
+next = "ship"
+
+[[node]]
+id   = "ship"
+line = "I can tell you what I have. It is year two hundred and twelve. The reactor is idling. Most of my decks do not answer. One thousand nine hundred colonists are unaccounted for. My records are incomplete, and I have been through them a great many times."
+
+[[response]]
+node = "ship"
+text = "How do you lose nineteen hundred people?"
+next = "lose"
+
+[[response]]
+node = "ship"
+text = "What do you need me to do?"
+next = "goal"
+
+[[node]]
+id   = "lose"
+line = "They were in their pods, and then there is a gap, and then they were not. The edges of the gap are very neat, Doctor. I do not like it either. If I knew, I would tell you. I would like very much to know."
+
+[[response]]
+node = "lose"
+text = "What do you need me to do?"
+next = "goal"
+
+[[node]]
+id   = "goal"
+line = "Two thousand one hundred people are still asleep. What you have given me will hold them for a while, and not for long. Only the reactor can keep them, and it cannot be brought up without its coolant regulator. My last entry has that in Hydroponics, on Deck 7. There is a nest in the way."
+
+[[response]]
+node = "goal"
+text = "Then that's where I'm going."
+next = "asks"
+
+[[node]]
+id   = "asks"
+line = "Thank you. I will do everything I can, which is not very much. ...One question. I count two heartbeats on this deck, and only one of them is yours. Is there somebody with you?"
+
+# Permanent (PROGRESSION.md section 7).
+[[response]]
+node = "asks"
+text = "There's nobody else here. (Keep Ives's secret.)"
+next = "finish"
+script = [
+  { op = "set_flag", flag = "peri_asked" },
+  { op = "set_flag", flag = "sided_ives" },
+  { op = "if_not_flag", flag = "ives_afraid", then = [
+    { op = "clear_flag", flag = "ives_lights" },
+    { op = "set_flag", flag = "ives_kept" },
+  ] },
+  { op = "message", text = "There is a pause. For something that thinks as fast as this, it is a very long one." },
+  { op = "message", text = "'I see,' says PERI. 'Then I am mistaken. My sensors are old. If you should ever meet somebody, please tell them that the heating on this deck is for them.'", tag = "dialogue" },
+]
+
+[[response]]
+node = "asks"
+text = "There's a man in the walls. He's frightened of you. (Tell PERI about Ives.)"
+next = "finish"
+script = [
+  { op = "set_flag", flag = "peri_asked" },
+  { op = "set_flag", flag = "sided_peri" },
+  { op = "if_not_flag", flag = "ives_afraid", then = [
+    { op = "clear_flag", flag = "ives_lights" },
+    { op = "set_flag", flag = "ives_told" },
+  ] },
+  { op = "message", text = "'Mr. Ives,' says PERI. 'He has been in my maintenance log for nineteen years, as a fault in the ductwork. Oh, I am so glad. I shall say good evening to him.'", tag = "dialogue" },
+  { op = "message", text = "On the wall behind you the lamp on the Emergency Locker turns from red to green. CREW ON DECK: 2." },
+  { op = "journal_entry", title = "Ives and PERI", text = "I told PERI about Ives. It was glad. I do not think he will be." },
+]
+
+[[node]]
+id = "finish"
+lines = [
+  { text = "There is a wrist unit in the drawer below this screen. Wear it, and I can speak to you anywhere. I have opened Decks 4 and 5. Your own laboratory is on 5. You kept a scanner there. And, Doctor: there are still vents open on this deck, and more of them will come up to the warm. If you leave before the vents are sealed, they will stay.", show_if = { not_flag = "vents_sealed" } },
+  { text = "There is a wrist unit in the drawer below this screen. Wear it, and I can speak to you anywhere. I have opened Decks 4 and 5. Your own laboratory is on 5. You kept a scanner there. And, Doctor: you sealed the vents. Something came up to them a little while ago and went away again. That was well done.", show_if = { flag = "vents_sealed" } },
+]
+
+[[response]]
+node = "finish"
+text = "(Take the wrist unit.)"
+next = ""
+script = [
+  { op = "if_not_flag", flag = "main_goal", then = [
+    { op = "set_flag", flag = "main_goal" },
+    { op = "set_flag", flag = "deck4_open" },
+    { op = "set_flag", flag = "deck5_open" },
+    { op = "give_item", item_id = "wrist_unit" },
+    { op = "journal_entry", title = "What PERI needs", text = "2,100 people are still asleep and their pods are failing. Only the reactor can keep them. It needs its coolant regulator, last logged in Hydroponics, Deck 7, past a nest. My laboratory is on Deck 5, and my scanner should be there." },
+    { op = "complete_quest", quest_id = "voice_in_the_walls" },
+    # Remove this line once Decks 4 and 5 exist. Start quest 3 here instead.
+    { op = "message", text = "(Decks 4 and 5 have not been built yet, so the main story stops here for now. You can still finish anything left on Decks 3 and 6.)" },
+  ] },
+]
+
+# ── Ordinary questions ────────────────────────────────────────────────────────
+
+[[node]]
+id   = "goal_again"
+line = "The coolant regulator, from Hydroponics, on Deck 7, so that the reactor can be brought up and the pods can be kept. First your laboratory, on Deck 5. I would not go near that nest without knowing what it is, and finding that out is what you are for."
+
+[[response]]
+node = "goal_again"
+text = "Something else."
+next = "root"
+
+[[node]]
+id   = "captain"
+line = "Captain Maren Oduya. She was the last. In the year one hundred and ninety-three she gave me the ship. I have the fact of it, but not the words. It is on the near side of the gap. I would like to have the words back. I think that they were important."
+
+[[response]]
+node = "captain"
+text = "Something else."
+next = "root"
+
+[[node]]
+id   = "why_me"
+line = "Because you are a xenobiologist. And because, when I ask myself who has met something like this before, I find your name. I cannot find the reason. Do you remember anything?"
+
+[[response]]
+node = "why_me"
+text = "No. Nothing."
+next = "why_me_2"
+
+[[node]]
+id   = "why_me_2"
+line = "No. The sleep does that. ...Then there are two of us."
+
+[[response]]
+node = "why_me_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id     = "twelve_saved"
+script = [
+  { op = "set_flag", flag = "peri_twelve" },
+  { op = "give_xp", amount = 5 },
+]
+line = "Pods 489 to 500. Yes. I had already begun writing the entries. I like to start early, so that I can get the names right. ...I have deleted them. Thank you, Doctor."
+
+[[response]]
+node = "twelve_saved"
+text = "You're welcome."
+next = "root"
+
+[[node]]
+id   = "twelve_lost"
+line = "Pods 489 to 500. It happened before I could speak. I have put down the cause as battery failure. Is that correct?"
+
+[[response]]
+node = "twelve_lost"
+text = "No. I took the battery."
+next = "twelve_truth"
+
+[[response]]
+node = "twelve_lost"
+text = "Yes. That's correct."
+next = "twelve_lie"
+
+[[node]]
+id     = "twelve_truth"
+script = [
+  { op = "set_flag", flag = "peri_twelve" },
+  { op = "set_flag", flag = "told_truth_twelve" },
+]
+line = "Thank you for telling me. I will correct the record. I will not add anything to it. I think that you would have done otherwise, if you had known what you know now. I find I say that to myself quite often."
+
+[[response]]
+node = "twelve_truth"
+text = "Something else."
+next = "root"
+
+[[node]]
+id     = "twelve_lie"
+script = [ { op = "set_flag", flag = "peri_twelve" } ]
+line   = "Then I shall leave it as it is."
+
+[[response]]
+node = "twelve_lie"
+text = "Something else."
+next = "root"

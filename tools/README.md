@@ -36,6 +36,7 @@ Scans every zone folder and checks:
 - Exactly one room is marked `start = true`
 - Every `.toml` is valid TOML
 - Dialogue trees: all nodes reachable from root, all `next=` references valid
+  (covers `dialogues/` and any shared tree an NPC names with `dialogue_file`)
 
 ### Silent-failure checks
 

@@ -1,0 +1,565 @@
+# Ives. He is frightened, kind, and hiding two things: that he opened the valve in year 191, and
+# that he hears voices. Neither is said outright on this deck. See STORY_BIBLE.md section 4.
+#
+# WHERE THINGS STAND (exactly one of these is true at any time):
+#   not ives_door   he is behind the grille
+#   ives_inside     he has let you in, and has not told his story
+#   ives_calm       he has told it, and the power is still off
+#   ives_lights     the power is on, and PERI has not asked about him yet
+#   ives_kept       you told PERI nobody is here, and he has not shown you the ladder
+#   ives_friend     he has shown you the ladder
+#   ives_told       you told PERI about him
+#   ives_afraid     you broke in. Permanent, and nothing else changes it
+#
+# Use one flag and one not_flag per condition. A LIST of conditions always passes, whatever
+# the manual says, so do not use one.
+
+# ── The first thing he says ───────────────────────────────────────────────────
+
+[[node]]
+id = "root"
+lines = [
+  { text = "That's close enough. Stay on your side of it. ...Say something. Say something a person would say.", show_if = { not_flag = "ives_door" } },
+  { text = "Shut it behind you, keep the cold in. That's what we say here. What I say. ...You can sit. That one's a chair.", show_if = { flag = "ives_inside" } },
+  { text = "Under his floor. By the bed. Mind the rug, he was particular about the rug.", show_if = { flag = "ives_calm" } },
+  { text = "Yes, I know. I'm telling them now. ...What? Nothing. What did you want?", show_if = { flag = "ives_calm" } },
+  { text = "I'd forgotten they were yellow. All this time I've been remembering them white.", show_if = { flag = "ives_lights" } },
+  { text = "It asked you, didn't it? And you said nobody. I heard. I was in the wall with my hand over my mouth.", show_if = { flag = "ives_kept" } },
+  { text = "Put the kettle on. I always wanted to say that to somebody.", show_if = { flag = "ives_friend" } },
+  { text = "I had the soup on again. I made two. I've had to stop myself making two for nineteen years.", show_if = { flag = "ives_friend" } },
+  { text = "It said good evening. Through the wall, right by my head. 'Good evening, Mr. Ives.' I only asked you for one thing.", show_if = { flag = "ives_told" } },
+  { text = "Take it. Take what you want. I won't stop you.", show_if = { flag = "ives_afraid" } },
+]
+
+# Behind the grille
+[[response]]
+node = "root"
+condition = { not_flag = "ives_door" }
+text = "I'm the Doctor. You were tapping on my pod."
+next = "g_doctor"
+
+[[response]]
+node = "root"
+condition = { flag = "vent_trail", not_flag = "ives_door" }
+text = "You left a bowl out for me."
+next = "g_bowl"
+
+[[response]]
+node = "root"
+condition = { not_flag = "ives_door" }
+text = "Open this, or I'll open it for you."
+next = "g_warn"
+
+[[response]]
+node = "root"
+condition = { not_flag = "ives_door" }
+text = "I'll come back."
+next = ""
+
+# Inside
+[[response]]
+node = "root"
+condition = { flag = "ives_inside" }
+text = "What happened to the ship?"
+next = "story"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_inside" }
+text = "How long have you been in here?"
+next = "alone"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_inside", not_flag = "ives_told_story" }
+text = "How do I get the power back on?"
+next = "too_soon"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_told_story", not_flag = "cell_location" }
+text = "How do I get the power back on?"
+next = "power"
+
+# After he has told his story
+[[response]]
+node = "root"
+condition = { flag = "ives_kept" }
+text = "You wanted to tell me something."
+next = "ladder"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_told", not_flag = "ives_explained" }
+text = "It thought you were a fault in the ductwork. It was glad."
+next = "told_why"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_heard" }
+text = "Tell me about the things in the vents."
+next = "lessons"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_heard", not_flag = "learned_ductwork" }
+text = "How have you stayed alive, if they get in?"
+next = "teach"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_heard" }
+text = "There's something else."
+next = "ask"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_afraid", not_flag = "ives_apology" }
+text = "I shouldn't have done that."
+next = "afraid_sorry"
+
+[[response]]
+node = "root"
+condition = { flag = "ives_door" }
+text = "I have to go."
+next = ""
+
+# ── Behind the grille ─────────────────────────────────────────────────────────
+
+[[node]]
+id   = "g_doctor"
+line = "I check that pod every month. Two hundred and twenty-six times. Then last night the light on it comes on by itself, and you're in there, breathing. I didn't know what you do. So I knocked."
+
+[[response]]
+node = "g_doctor"
+text = "Why did you run?"
+next = "g_run"
+
+[[response]]
+node = "g_doctor"
+text = "Can I come in?"
+next = "g_open"
+
+[[node]]
+id   = "g_run"
+line = "You opened it. Nineteen years, and somebody opened a door. ...I did want you to come up. That's why I was tapping. And then you came up."
+
+[[response]]
+node = "g_run"
+text = "I'd like to come in, if that's all right."
+next = "g_open"
+
+[[node]]
+id   = "g_bowl"
+line = "It was hot when I put it out. You're meant to have something hot, after. It's on the card in the Revival Ward. There's supposed to be a nurse, and a blanket, and I haven't got a nurse."
+
+[[response]]
+node = "g_bowl"
+text = "It was kind. Can I come in?"
+next = "g_open"
+
+[[node]]
+id     = "g_open"
+script = [
+  { op = "set_flag", flag = "ives_door" },
+  { op = "set_flag", flag = "ives_inside" },
+  { op = "unlock_exit", room_id = "d3_crawlway", direction = "west" },
+  { op = "move_npc", npc_id = "ives", to_room = "d3_hideout" },
+  { op = "give_xp", amount = 10 },
+  { op = "message", text = "He thinks about it for a long time. Then he lowers the wrench, one hand and then the other, and a bolt slides. By the time the grille has swung open he is ten feet away, tidying. (West is open.)" },
+]
+line = "Mind your head. ...Mind your feet as well."
+
+[[node]]
+id   = "g_warn"
+line = "Don't. Please don't. You don't know what it's like, being in here and hearing somebody work at a door."
+
+[[response]]
+node = "g_warn"
+text = "I'm sorry. I won't."
+next = "g_sorry"
+
+[[response]]
+node = "g_warn"
+text = "Open it. Now. (He will not trust you after this.)"
+next = "g_broke"
+
+[[node]]
+id   = "g_sorry"
+line = "...Nobody's said that in a while. Sorry. It's a good word."
+
+[[response]]
+node = "g_sorry"
+text = "Can I come in?"
+next = "g_open"
+
+[[node]]
+id     = "g_broke"
+script = [
+  { op = "set_flag", flag = "ives_door" },
+  { op = "set_flag", flag = "ives_afraid" },
+  { op = "unlock_exit", room_id = "d3_crawlway", direction = "west" },
+  { op = "move_npc", npc_id = "ives", to_room = "d3_hideout" },
+  { op = "message", text = "You put the bar to the bolt. It takes one push. By the time the grille is down he has gone up the wall like a cat, into a duct over his hammock, and the cover has slammed behind him. (West is open.)" },
+  { op = "journal_entry", title = "Ives", text = "There is a man living in the walls. He knocked on my pod, and he made me soup, and I broke down his door." },
+]
+line = "Take it! Whatever it is, take it, it's all there, just don't tell it I'm here!"
+
+# ── Inside: his story ─────────────────────────────────────────────────────────
+
+[[node]]
+id   = "alone"
+line = "Six thousand nine hundred and thirty-one days. I was twenty-six. I had a girl in Hydroponics and a bad knee. I've still got the knee."
+
+[[response]]
+node = "alone"
+text = "What happened to the ship?"
+next = "story"
+
+[[node]]
+id   = "too_soon"
+line = "You don't want it on. No, you don't. You haven't heard yet. Ask me what happened. Nobody ever asks me what happened."
+
+[[response]]
+node = "too_soon"
+text = "What happened?"
+next = "story"
+
+[[node]]
+id   = "story"
+line = "They came up from the bottom decks. Little ones, first. People got sick, and then people got taken. So the crew shut everything down, to starve them. Cold and dark. And it works, that's the thing. You stay cold, and they stop."
+
+[[response]]
+node = "story"
+text = "Came up from the bottom decks? From where?"
+next = "below"
+
+[[response]]
+node = "story"
+text = "Where was the captain?"
+next = "captain"
+
+[[node]]
+id     = "below"
+script = [ { op = "message", text = "He looks at his hands. He turns them over and looks at the other side." } ]
+line   = "From below. That's all. Below. ...You wanted to know about the captain."
+
+[[response]]
+node = "below"
+text = "Tell me about the captain."
+next = "captain"
+
+[[node]]
+id     = "captain"
+script = [ { op = "set_flag", flag = "ives_told_story" } ]
+line   = "Oduya. She was the last one giving orders. She gave the ship to the computer, all of it, and went down to the holds with it talking in her ear, and she never came up. It took the captain. Then it started on the pods. One at a time, all night, click, click. It fed them to those things."
+
+[[response]]
+node = "captain"
+text = "Nineteen hundred people?"
+next = "sleepers"
+
+[[response]]
+node = "captain"
+text = "There are still pods running. I need the power on."
+next = "power"
+
+[[node]]
+id   = "sleepers"
+line = "I've watched them do it. They lift them out like eggs. They carry them down in the dark, ever so careful, and nobody comes back up. What do you think they want them for?"
+
+[[response]]
+node = "sleepers"
+text = "I don't know. But there are still pods running, and I need the power on."
+next = "power"
+
+# Reachable once. Completes "Talk to whoever is hiding in there."
+[[node]]
+id     = "power"
+script = [
+  { op = "if_not_flag", flag = "cell_location", then = [
+    { op = "set_flag", flag = "cell_location" },
+    { op = "clear_flag", flag = "ives_inside" },
+    { op = "set_flag", flag = "ives_calm" },
+    { op = "set_flag", flag = "ives_heard" },
+    { op = "message", text = "He is quiet for so long that you think he has forgotten you. Then he takes a steel handle down from a nail. He holds it a moment longer than he needs to." },
+    { op = "give_item", item_id = "breaker_handle" },
+    { op = "give_item", item_id = "black_grease" },
+    { op = "give_xp", amount = 20 },
+    { op = "journal_entry", title = "Ives", text = "His name is Ives. He has been alone in the walls for nineteen years, keeping the pods alive by hand. He says the ship's computer took the captain and fed the sleepers to the aliens. He gave me the handle for the breaker anyway." },
+    { op = "if_flag", flag = "cell_found", then = [
+      { op = "advance_quest", quest_id = "voice_in_the_walls", step = 5 },
+    ], else = [
+      { op = "advance_quest", quest_id = "voice_in_the_walls", step = 4 },
+    ] },
+  ] },
+]
+lines = [
+  { text = "I've been nursing those pods by hand, and I'm losing. So. The Chief put a cell by, under his floor, next to the bed. That's for the breaker. And that's grease, that's for you. Lights bring them. You'll want it.", show_if = { not_flag = "cell_found" } },
+  { text = "I've been nursing those pods by hand, and I'm losing. So. ...That's the Chief's cell you've got there. You found it on your own. Well. That's for the breaker, then. And that's grease, that's for you. Lights bring them. You'll want it.", show_if = { flag = "cell_found" } },
+]
+
+[[response]]
+node = "power"
+text = "Why did you take the handle off?"
+next = "why_handle"
+
+[[response]]
+node = "power"
+text = "Thank you, Ives."
+next = "promise"
+
+[[node]]
+id   = "why_handle"
+line = "So I couldn't. Some nights you'd do anything for a light."
+
+[[response]]
+node = "why_handle"
+text = "I understand."
+next = "promise"
+
+[[node]]
+id   = "promise"
+line = "One thing. When it comes on, the computer wakes up. It'll be nice to you. It was nice to the captain. It'll ask who else is here, and you say nobody. Will you? Say nobody."
+
+[[response]]
+node = "promise"
+text = "I'll be careful what I tell it."
+next = ""
+
+[[response]]
+node = "promise"
+text = "I'll decide that when I've met it."
+next = ""
+
+# ── What he knows. Two of the four are wrong, and he believes them all ────────
+# He is right about warmth and grease, and about the silence. He is wrong that cold kills them.
+
+[[node]]
+id    = "lessons"
+cycle = true
+lines = [
+  "They come to warmth. Any warmth. A pipe, a lamp, you. Stay cold and you're furniture.",
+  "Smear on the black grease and they walk right past. Don't ask me why. Fill a tin off the drum whenever you like, it never goes down.",
+  "Listen to the vents. They're always muttering, the vents. When they stop, move. It means something bigger's coming, and the little ones know it.",
+  "Cold kills them. I've got three dead ones jammed in the vents on this deck, in the Mess and the Laundry and the Bunks. I leave them there. Stops the draft.",
+]
+
+[[response]]
+node = "lessons"
+text = "What else?"
+next = "lessons"
+
+[[response]]
+node = "lessons"
+condition = { flag = "drones_checked", not_flag = "power_10" }
+text = "The three in the vents. They're not dead, Ives. They're asleep."
+next = "asleep"
+
+[[response]]
+node = "lessons"
+condition = { flag = "power_10", not_flag = "vents_sealed" }
+text = "The three in the vents woke up."
+next = "woke"
+
+[[response]]
+node = "lessons"
+text = "That's enough for now."
+next = ""
+
+[[node]]
+id     = "asleep"
+script = [
+  { op = "message", text = "Under the grease, all the color goes out of him." },
+  { op = "if_not_flag", flag = "ives_warned", then = [
+    { op = "set_flag", flag = "ives_warned" },
+    { op = "give_xp", amount = 10 },
+  ] },
+]
+line = "No. ...No, I walk past those. I hang my towel on one. ...If the heat comes on. Shut the vents. Shut them before you do anything. The bolts are still in the covers. Drag the things clear and shut them."
+
+[[response]]
+node = "asleep"
+text = "I will."
+next = ""
+
+[[node]]
+id   = "woke"
+line = "Woke up? They were dead. Cold kills them. I hung my towel on one. ...Get the covers on. Wear the grease and they won't look at you, and get the covers on."
+
+[[response]]
+node = "woke"
+text = "I'm on my way."
+next = ""
+
+[[node]]
+id     = "teach"
+script = [
+  { op = "set_flag", flag = "learned_ductwork" },
+  { op = "message", text = "He shows you, with a mop. He is quick, and very strong, and he never once stands up straight. After an hour you have bruises on both elbows, and you have hit him twice." },
+  { op = "teach_style", style_id = "ductwork" },
+  { op = "message", text = "(Type 'style set ductwork' to fight this way.)" },
+]
+line = "They go for the heat of you, and they always go long. So don't be at the end of it. Get in close, stay small, and don't ever stop."
+
+[[response]]
+node = "teach"
+text = "Thank you."
+next = ""
+
+# ── Anything else ─────────────────────────────────────────────────────────────
+
+[[node]]
+id    = "ask"
+lines = ["Go on, then.", "Is there? What?"]
+
+[[response]]
+node = "ask"
+condition = { flag = "twelve_saved", not_flag = "ives_twelve" }
+text = "The twelve at the end of North Row. They're green."
+next = "twelve_saved"
+
+[[response]]
+node = "ask"
+condition = { flag = "twelve_lost", not_flag = "ives_twelve" }
+text = "The twelve at the end of North Row. I used their battery."
+next = "twelve_lost"
+
+[[response]]
+node = "ask"
+condition = { item = "childs_drawing" }
+text = "There's a drawing in the Family Cabin with your name on it."
+next = "drawing"
+
+[[response]]
+node = "ask"
+text = "You left the stair crank in a nest."
+next = "crank"
+
+[[response]]
+node = "ask"
+text = "What's that you're humming?"
+next = "humming"
+
+[[response]]
+node = "ask"
+text = "Never mind."
+next = ""
+
+[[node]]
+id     = "twelve_saved"
+script = [
+  { op = "set_flag", flag = "ives_twelve" },
+  { op = "message", text = "He sits down on the floor, all at once, as if somebody had let go of him." },
+  { op = "give_xp", amount = 10 },
+]
+line = "Reyes is in there. He's a nurse. There's two little ones, they're twins. I'd been trying to work out which one to stop checking on first."
+
+[[response]]
+node = "twelve_saved"
+text = "You don't have to work that out now."
+next = ""
+
+[[node]]
+id     = "twelve_lost"
+script = [
+  { op = "set_flag", flag = "ives_twelve" },
+  { op = "message", text = "He does not shout. He goes to the workbench and finds a sheet of paper, and draws one careful line through twelve numbers." },
+]
+line = "I did those every Sunday. ...You weren't to know. No. You were, though, weren't you? It says it on the board."
+
+[[response]]
+node = "twelve_lost"
+text = "Yes. It did."
+next = ""
+
+[[node]]
+id     = "drawing"
+script = [ { op = "message", text = "The humming stops." } ]
+line   = "You went in there? ...Nobody goes in there. That's. That's just something the kids did. You can put it back, or you can give it here."
+
+[[response]]
+node = "drawing"
+text = "What does it mean?"
+next = "drawing_why"
+
+[[response]]
+node = "drawing"
+text = "All right."
+next = ""
+
+[[node]]
+id   = "drawing_why"
+line = "It means they were thirsty. Leave it alone. Please."
+
+[[response]]
+node = "drawing_why"
+text = "All right."
+next = ""
+
+[[node]]
+id   = "crank"
+line = "I went to see if there was anybody left in there to fetch out. There wasn't. Then one of them moved, and I found out I don't run holding things."
+
+[[response]]
+node = "crank"
+text = "Something else."
+next = "ask"
+
+[[node]]
+id   = "humming"
+line = "Was I? ...It passes the time. It's better than. It passes the time."
+
+[[response]]
+node = "humming"
+text = "Better than what?"
+next = "humming_2"
+
+[[node]]
+id     = "humming_2"
+script = [ { op = "message", text = "He has started again before you finish asking. You do not think he can hear himself do it." } ]
+line   = "Better than quiet."
+
+[[response]]
+node = "humming_2"
+text = "Something else."
+next = "ask"
+
+# ── After PERI ────────────────────────────────────────────────────────────────
+
+[[node]]
+id     = "ladder"
+script = [
+  { op = "clear_flag", flag = "ives_kept" },
+  { op = "set_flag", flag = "ives_friend" },
+  { op = "set_flag", flag = "ives_shortcut" },
+  { op = "message", text = "He kicks the mat aside. There is a hatch under it, and a ladder going down into the dark. (There is now a way down from here to the Attendant's Station on Deck 6, and back up.)" },
+  { op = "give_xp", amount = 15 },
+  { op = "journal_entry", title = "The ladder", text = "I told PERI there was nobody else here. Ives heard me. He showed me his ladder: Deck 3 to the Attendant's Station, behind the walls. He says there are others." },
+]
+line = "Nineteen years I've been cutting ways through this ship. Goes straight down to your bay, comes out by the desk. That's how I got to you so quick. There's more of them. I'll show you, when we get there. ...We. Listen to me."
+
+[[response]]
+node = "ladder"
+text = "Thank you for trusting me."
+next = ""
+
+[[node]]
+id     = "told_why"
+script = [ { op = "set_flag", flag = "ives_explained" } ]
+line   = "Glad. ...It was glad the day the captain went down, and all. 'Good luck, Captain.' I'll work with you, Doctor. I'll keep the pods going. But I had other ways through these walls, and I'll keep those to myself."
+
+[[response]]
+node = "told_why"
+text = "That's fair."
+next = ""
+
+[[node]]
+id     = "afraid_sorry"
+script = [ { op = "set_flag", flag = "ives_apology" } ]
+line   = "No. ...No, you shouldn't have."
+
+[[response]]
+node = "afraid_sorry"
+text = "I know."
+next = ""
