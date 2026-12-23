@@ -1,0 +1,9 @@
+# data/awoke/deck06_cryo/zone.toml
+id         = "deck06_cryo"
+name       = "Deck 6 - Cryo Bays"
+desc_short = "Four bays of a thousand sleepers each, dark and very cold."
+desc_long  = """
+The cryo deck of the colony ship Perennial. Four pod bays open off a ring of
+corridors around the central stairs. It was built to be quiet. It was not built
+to be this dark, or to have anything growing on the doors.
+"""

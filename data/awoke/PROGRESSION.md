@@ -295,10 +295,23 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - **Non-combat XP** works now through `give_xp`; **style teachers** through `teach_style`.
 - **Config is up to date** with Power, Growth, Exposure, defeat and no currency.
 
+**Learned while building Deck 6** (apply to every deck):
+
+- Room descriptions never change. Describe anything the player can alter through an item or a script.
+- `set_room_light` and moved or script-spawned creatures are **not saved**. Do not let the story depend
+  on them.
+- Saved health is stored per creature id, so give each creature in a group its own id.
+- `pull`, `push`, `climb`, `enter` and other movement words cannot be item commands.
+- `advance_quest` can move a quest backward. Guard it with flags wherever things can be done out of order.
+- Deck 6 flags later decks can use: `twelve_saved`, `twelve_lost`, `insight_silk`, `nest_cleared`,
+  `stairs_open`. If the battery was never used, neither of the first two is set.
+
 ## 12. Build order
 
 1. ~~Make the three engine changes and update the config.~~ Done.
-2. Build Deck 6 complete, then playtest it.
+2. ~~Build Deck 6.~~ Done, and tested by script. It still needs a person to play it. When Deck 3 is
+   built, give the Core an `up` exit that needs the `stairs_open` flag and remove the
+   "not built yet" message from the stair door.
 3. Build Deck 3 and Deck 5, with the parts of Deck 4 the main path needs.
 4. Add the home base and survivors.
 5. Continue deck by deck in story order, running `tools/validate.py` and

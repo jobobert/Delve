@@ -843,7 +843,11 @@ def validate_silent_key_mistakes() -> None:
             f"commands.py — the pattern no longer matches. Item-command verb "
             f"collision checking is unreliable until this is fixed.")
 
+    # Movement words (pull, push, climb, enter...) are registered from DIRECTIONS,
+    # not in the table above, and shadow item commands in the same way.
     if builtin_verbs:
+        from engine.commands import DIRECTIONS
+        builtin_verbs |= set(DIRECTIONS)
         for zone_folder in zone_dirs():
             for path in sorted(zone_folder.glob("*.toml")):
                 data = load_safe(path)
@@ -1053,7 +1057,10 @@ def validate_zone_services(zones_with_rooms):
                 if "town" in room.get("flags", []):
                     has_town = True
 
-        if not has_banker:
+        # A world without currency has no use for a bank.
+        cfg_path = (_CURRENT_WORLD or DATA_DIR) / "config.toml"
+        cfg      = load_safe(cfg_path) if cfg_path.exists() else None
+        if not has_banker and (cfg or {}).get("use_currency", True):
             warn(f"Zone '{zone_id}' has no banker NPC — players who die here "
                  f"won't have a bank branch")
         if not has_town:

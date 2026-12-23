@@ -1,0 +1,24 @@
+# data/awoke/deck06_cryo/styles/styles.toml
+# "brawl" is the world's default_style (config.toml): every character starts with it.
+
+[[style]]
+id                = "brawl"
+name              = "Brawl"
+desc_short        = "Untrained and desperate. Swing whatever is in your hand."
+desc_long         = "You are a scientist, not a soldier. This is elbows, boots and anything heavy. It gets better with practice."
+strong_vs         = ["slow"]
+weak_vs           = ["armored"]
+strong_multiplier = 1.2
+weak_multiplier   = 0.8
+attack_bonus      = 0
+defense_bonus     = 0
+difficulty        = 1.0
+preferred_weapon_tags = ["blunt"]
+preferred_armor_tags  = ["light"]
+weapon_bonus      = 0.15
+armor_bonus       = 0.10
+learned_from      = ""
+learned_at        = 0
+passives = [
+  { ability = "shove", threshold = 25, trigger = "defend", chance = 0.08, chance_scaling = 0.10, message = "You shove {npc} back before it can strike!", on_activate = [{ op = "skip_npc_attack" }] },
+]

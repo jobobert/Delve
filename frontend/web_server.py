@@ -154,8 +154,9 @@ class GameSession:
             wc.init(self.world_path)
             world = World(self.world_path)
 
-            player = Player.load(self.player_name)
-            if player is None:
+            player     = Player.load(self.player_name)
+            new_player = player is None
+            if new_player:
                 player = Player.create_new(self.player_name)
                 player.world_id = self.world_path.name
                 player.room_id  = world.start_room
@@ -165,7 +166,8 @@ class GameSession:
             self._player    = player
             self._processor = CommandProcessor(world, player, bus,
                                                input_fn=self._input_fn)
-            self._processor.do_look()
+            # Also runs the start room's on_enter for new characters (the opening scene).
+            self._processor.on_session_start(new_player=new_player)
             self._emit_room_snapshot(world, player)
             self._emit_char_snapshot(player)
 

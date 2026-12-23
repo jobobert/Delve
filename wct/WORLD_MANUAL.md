@@ -838,7 +838,9 @@ better than "get workbench" for anything else.
 - Room items (including scenery): command available only in that room
 - If both an inventory item and a room item define the same verb, the inventory
   item wins (checked first)
-- Built-in engine verbs always take priority over item commands
+- Built-in engine verbs always take priority over item commands. That includes the movement
+  words `pull`, `push`, `climb`, `descend`, `enter`, `leave`, `jump`, `cross`, `swim` and `crawl`:
+  an item command with one of these names never runs (`validate.py` reports it)
 
 ---
 

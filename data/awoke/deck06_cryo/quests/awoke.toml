@@ -1,0 +1,54 @@
+# Quest 1: Awoke. Steps 1.1 to 1.8 in PROGRESSION.md.
+# advance_quest step N fires when step N-1's objective is DONE.
+# Steps 1-4 can only happen in order. The crank and the note can be found before the
+# Core, so those triggers check flags and skip ahead (PROGRESSION.md section 4).
+
+id               = "awoke"
+title            = "Awoke"
+giver            = ""
+summary          = "You are awake, and you should not be. Get out of the cryo bays."
+complete_message = "The way up is open. Someone is up there, and they know you are awake."
+
+[[step]]
+index     = 1
+objective = "Open your pod."
+hint      = "There is a manual release by your right hand. Type 'open pod'."
+
+[[step]]
+index     = 2
+objective = "Find a light."
+hint      = "A dim emergency strip runs south, toward the Attendant's Station."
+
+[[step]]
+index     = 3
+objective = "Find something to force the bay door."
+hint      = "Type 'equip lamp', then try the Locker Room, east of the Attendant's Station."
+
+[[step]]
+index     = 4
+objective = "Force the bay door."
+hint      = "The way out is the Overgrown Vestibule, south of the Attendant's Station."
+
+[[step]]
+index     = 5
+objective = "Find a way off this deck."
+hint      = "Every deck has stairs and a lift at its center."
+
+[[step]]
+index     = 6
+objective = "Get the hand crank for the stair door."
+hint      = "The sign says it is kept in Bay B's Coolant Closet. Bay B is off the Starboard Corridor."
+
+[[step]]
+index     = 7
+objective = "Search Bay C for the crank."
+hint      = "Bay C is off the Aft Corridor. Look in the Warming Room first, off the Port Corridor. You may want something from it."
+
+[[step]]
+index     = 8
+objective = "Open the stairs."
+hint      = "Take the crank to the Core and type 'crank door'."
+
+[[reward]]
+type   = "xp"
+amount = 40

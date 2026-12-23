@@ -1,0 +1,726 @@
+# Deck 6 items.
+#
+# Quest items have no_drop = true and weight = 0, so they can never be lost or left behind.
+# Scenery holds the verbs that only make sense in one room (WORLD_MANUAL 6.4). A verb runs
+# on the first match, carried items first, so no two things in a room share one.
+
+# ── Quest items ───────────────────────────────────────────────────────────────
+
+[[item]]
+id             = "attendant_lamp"
+name           = "Attendant's Lamp"
+desc_short     = "A clip-on work lamp, still charged."
+desc_long      = "A night attendant's lamp with a belt clip. The beam is dimmed so as not to wake anyone. Type 'equip lamp' to wear it."
+slot           = "belt"
+weight         = 0
+tags           = ["light"]
+light_add      = 4
+respawn        = false
+no_drop        = true
+display_prefix = "On the desk"
+on_get = [
+  { op = "message", text = "It works. The beam is soft and narrow and the best thing you have ever seen. (Type 'equip lamp'.)" },
+  { op = "give_xp", amount = 5 },
+  { op = "advance_quest", quest_id = "awoke", step = 3 },
+]
+
+[[item]]
+id          = "pry_bar"
+name        = "Pry Bar"
+desc_short  = "A meter of forged steel, flat at one end."
+desc_long   = "Made for lifting deck plates. It would open a jammed door, or a skull. Look for something stuck, then type 'pry'. Type 'equip pry bar' to fight with it."
+slot        = "weapon"
+weight      = 0
+tags        = ["tool"]
+weapon_tags = ["blunt"]
+respawn     = false
+no_drop     = true
+effects     = [{ type = "stat_bonus", stat = "attack", amount = 4 }]
+on_use = [
+  { op = "message", text = "Find something that is jammed, then type 'pry'." },
+  { op = "fail" },
+]
+
+[[item]]
+id             = "hand_crank"
+name           = "Hand Crank"
+desc_short     = "A heavy steel crank with a square end."
+desc_long      = "The spare for the stair door. The grip is worn smooth, and somebody has wrapped it in tape to make it fit a smaller hand."
+slot           = ""
+weight         = 0
+tags           = ["tool"]
+respawn        = false
+no_drop        = true
+display_prefix = "Caught in the silk"
+on_use = [
+  { op = "message", text = "It fits the stair door at the Core. Go there and type 'crank door'." },
+  { op = "fail" },
+]
+on_get = [
+  { op = "set_flag", flag = "crank_found" },
+  { op = "give_xp", amount = 15 },
+  { op = "if_flag", flag = "nest_cleared", then = [
+    { op = "message", text = "You cut the crank out of the silk. Nothing is left here to stop you." },
+  ], else = [
+    { op = "if_flag", flag = "nest_distracted", then = [
+      { op = "message", text = "The drones have no interest in anything but the heat pack. You work the crank free, one thread at a time, and nothing so much as turns its head." },
+      { op = "skill_grow", skill = "stealth", amount = 2 },
+    ], else = [
+      { op = "message", text = "The crank is an arm's length from the nearest drone. You hold your breath and pull, one thread at a time." },
+      { op = "skill_check", skill = "stealth", dc = 12, on_pass = [
+        { op = "message", text = "The last thread parts without a sound. You back away. They never stir." },
+        { op = "skill_grow", skill = "stealth", amount = 3 },
+      ], on_fail = [
+        { op = "message", text = "The last thread snaps like a wire. They come off the pipe all at once, straight at the only other warm thing in the room." },
+        { op = "damage", amount = 25, message = "You go down under a heap of legs and come up swinging, with the crank in your hand." },
+        { op = "apply_status", effect = "swarmed", duration = 5 },
+        { op = "message", text = "Then the cold reaches them, and they fold back around the pipe as if you had never been there." },
+        { op = "skill_grow", skill = "stealth", amount = 1 },
+      ] },
+    ] },
+  ] },
+  # Before the Core has been found there is nothing to use it on yet: the Core skips ahead.
+  { op = "if_flag", flag = "crank_needed", then = [
+    { op = "advance_quest", quest_id = "awoke", step = 8 },
+  ] },
+]
+
+[[item]]
+id             = "pod_battery"
+name           = "Pod Battery"
+desc_short     = "One charged emergency cell, the size of a brick."
+desc_long      = "A reserve cell for a row of pods. The clips would also fit other ship equipment. It is the only one with any charge left."
+slot           = ""
+weight         = 0
+tags           = ["power"]
+respawn        = false
+no_drop        = true
+display_prefix = "In the charging cradle"
+on_get = [
+  { op = "message", text = "The cradle goes dark as you lift it out. This is the last charged cell on the deck, and it will only seat once: whatever you put it in, it stays in." },
+  { op = "message", text = "The board above it is quite clear about where it was meant to go. NORTH ROW, PODS 489 TO 500." },
+]
+on_use = [
+  { op = "message", text = "It would fit the failing pods in North Row ('install battery'). It would also fit a dead shock baton, if you had one ('charge baton')." },
+  { op = "fail" },
+]
+
+# ── Gear ──────────────────────────────────────────────────────────────────────
+
+[[item]]
+id          = "thermal_jumpsuit"
+name        = "Thermal Jumpsuit"
+desc_short  = "Ship's issue, padded, with DOCTOR on the chest."
+desc_long   = "Yours. It still fits. There is a pressed flower in the breast pocket that you do not remember putting there."
+slot        = "chest"
+weight      = 2
+tags        = ["clothing"]
+armor_tags  = ["light"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "defense", amount = 2 }]
+
+[[item]]
+id          = "dead_baton"
+name        = "Dead Shock Baton"
+desc_short  = "A security baton with an empty battery slot."
+desc_long   = "It would put down anything on this ship if it had power. It takes a standard emergency cell, and there is no cell in it."
+slot        = "weapon"
+weight      = 2
+tags        = ["tool"]
+weapon_tags = ["blunt"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "attack", amount = 2 }]
+
+# Permanent choice (PROGRESSION.md section 7): the battery saves the twelve or powers this.
+# Asked twice, because it costs twelve lives.
+[[item.commands]]
+verb    = "charge"
+visible = true
+ops = [
+  { op = "if_item", item_id = "pod_battery", then = [
+    { op = "if_not_flag", flag = "baton_warned", then = [
+      { op = "set_flag", flag = "baton_warned" },
+      { op = "message", text = "The cell would fit. It is also the only thing on this deck that can keep the twelve in North Row alive. If you use it here, they will die, and it cannot be undone. Type 'charge baton' again if you mean it." },
+    ], else = [
+      { op = "take_item", item_id = "pod_battery" },
+      { op = "take_item", item_id = "dead_baton" },
+      { op = "give_item", item_id = "shock_baton" },
+      { op = "set_flag", flag = "twelve_lost" },
+      { op = "message", text = "The cell clicks home. The baton spits blue light up your arm, and it is a good feeling, for about as long as it takes to remember what it cost." },
+      { op = "message", text = "In Bay B, one after another, twelve amber lamps go out." },
+      { op = "journal_entry", title = "The twelve", text = "Pods 489 to 500. I had one battery. I kept it for myself." },
+    ] },
+  ], else = [
+    { op = "if_flag", flag = "twelve_saved", then = [
+      { op = "message", text = "The only charged cell on this deck is in North Row, keeping twelve people alive." },
+    ], else = [
+      { op = "message", text = "It needs a charged emergency cell. You do not have one." },
+    ] },
+  ] },
+]
+
+[[item]]
+id          = "shock_baton"
+name        = "Shock Baton"
+desc_short  = "It hums, and the hair on your arm stands up."
+desc_long   = "A security baton running on a pod's emergency cell. The label on the cell still reads NORTH ROW, 489-500."
+slot        = "weapon"
+weight      = 2
+tags        = ["tool"]
+weapon_tags = ["blunt", "shock"]
+respawn     = false
+effects     = [
+  { type = "stat_bonus", stat = "attack", amount = 9 },
+  { type = "on_hit", ability = "stun", chance = 0.25, magnitude = 1 },
+]
+
+[[item]]
+id         = "heat_pack"
+name       = "Heat Pack"
+desc_short = "A flat gel pack. Bend it and it gets hot."
+desc_long  = "For people coming out of cryosleep. Bend the disc inside and it stays hot for ten minutes. 'use heat pack' to warm yourself, or throw it somewhere you would like something else to be."
+slot       = ""
+weight     = 1
+tags       = ["heat"]
+respawn    = false
+on_use = [
+  { op = "message", text = "You bend the disc and hold the pack against your chest until you stop shaking." },
+  { op = "heal", amount = 15 },
+]
+
+[[item]]
+id         = "medigel"
+name       = "Medigel"
+desc_short = "A squeeze tube of clear gel that closes wounds."
+desc_long  = "Standard ship's first aid. It smells of mint and stings like fury. Type 'use medigel'."
+slot       = ""
+weight     = 1
+tags       = ["medicine"]
+respawn    = false
+on_use = [
+  { op = "message", text = "It stings, then it stops hurting altogether." },
+  { op = "heal", amount = 40 },
+]
+
+[[item]]
+id         = "antivenin"
+name       = "Antivenin"
+desc_short = "A sealed injector with a yellow band."
+desc_long  = "The label says BROAD SPECTRUM, and under that, in pen: 'works on theirs too. -Voss'. Type 'use antivenin' if you are poisoned."
+slot       = ""
+weight     = 1
+tags       = ["medicine"]
+respawn    = false
+on_use = [
+  { op = "if_status", effect = "poisoned", then = [
+    { op = "clear_status", effect = "poisoned" },
+    { op = "message", text = "Cold spreads from the needle, and the burning fades." },
+  ], else = [
+    { op = "message", text = "You are not poisoned. Better to save it." },
+    { op = "fail" },
+  ] },
+]
+
+# ── Scenery: the frame ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d6_stair_door"
+name           = "Stair Door"
+desc_short     = "A heavy door with a square crank socket."
+desc_long      = "DECK 6 is painted on it, with an arrow up and an arrow down. With no power, the only way to open it is the square socket in the middle. The sign above the bracket on the wall reads: SPARE CRANK - BAY B, COOLANT CLOSET."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "crank"
+visible = true
+ops = [
+  { op = "if_flag", flag = "stairs_open", then = [
+    { op = "message", text = "The stair door already stands open." },
+  ], else = [
+    { op = "if_item", item_id = "hand_crank", then = [
+      { op = "take_item", item_id = "hand_crank" },
+      { op = "set_flag", flag = "stairs_open" },
+      { op = "message", text = "The crank bites. You lean on it until something in the wall groans and gives, and then it turns, a hand's width of door at a time. When the gap is wide enough you let go. The crank stays where it is. You are not going to be shut in here again." },
+      { op = "message", text = "Going down, the stairs end one landing below at a sealed door with a dead lock. Going up, they climb out of sight. Somewhere far above, metal is tapping on metal, slow and patient. It stops, as if it had heard you." },
+      { op = "complete_quest", quest_id = "awoke" },
+      # Remove this line, and give d6_core an 'up' exit that needs stairs_open, once Deck 3 exists.
+      { op = "message", text = "(Deck 3 has not been built yet. This is the end of the story so far.)" },
+      { op = "journal_entry", title = "The stairs", text = "The stairs are open. Someone is up there, tapping on the pipes." },
+    ], else = [
+      { op = "message", text = "The socket is empty. You need the hand crank." },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_lift_doors"
+name           = "Lift Doors"
+desc_short     = "Two lifts, both dead."
+desc_long      = "No lights on the panel. Through the crack between the doors you can feel the size of the shaft. The lift will not run without power."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_directory"
+name           = "Deck Directory"
+desc_short     = "A framed plan of Deck 6."
+desc_long      = "DECK 6 - CRYO. Fore: Bay A. Starboard: Bay B, Monitoring. Aft: Bay C. Port: Revival, Warming Room, Bay D. A colonist has drawn a small smiling face on Bay A."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_bay_b_door"
+name           = "Bay B Door"
+desc_short     = "Frozen in its track."
+desc_long      = "Ice has filled the track along the floor. There is a gap at one side, just wide enough for something flat."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "pry"
+visible = true
+ops = [
+  { op = "if_flag", flag = "bay_b_open", then = [
+    { op = "message", text = "The door to Bay B is already open." },
+  ], else = [
+    { op = "if_item", item_id = "pry_bar", then = [
+      { op = "set_flag", flag = "bay_b_open" },
+      { op = "unlock_exit", room_id = "d6_starboard", direction = "east" },
+      { op = "message", text = "The ice in the track cracks from end to end, and the door rolls back. Beyond it, impossibly, there are lights. (East is open.)" },
+      { op = "skill_grow", skill = "athletics", amount = 1 },
+    ], else = [
+      { op = "message", text = "It will not move without a bar." },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_bay_c_door"
+name           = "Bay C Door"
+desc_short     = "Sealed with grey threads."
+desc_long      = "The threads have been laid across the gap one at a time, on purpose, from the other side. It looks less like a barricade than like someone stopping a draft."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "pry"
+visible = true
+ops = [
+  { op = "if_flag", flag = "bay_c_open", then = [
+    { op = "message", text = "The door to Bay C is already open." },
+  ], else = [
+    { op = "if_item", item_id = "pry_bar", then = [
+      { op = "set_flag", flag = "bay_c_open" },
+      { op = "unlock_exit", room_id = "d6_aft", direction = "south" },
+      { op = "message", text = "The threads stretch a surprisingly long way before they tear. Warm air sighs out past you, into the corridor. (South is open.)" },
+      { op = "skill_grow", skill = "athletics", amount = 1 },
+    ], else = [
+      { op = "message", text = "It will not move without a bar." },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_revival_door"
+name           = "Revival Ward Door"
+desc_short     = "Stuck a hand's width open."
+desc_long      = "The motor died partway. You could get a bar into the gap."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "pry"
+visible = true
+ops = [
+  { op = "if_flag", flag = "revival_open", then = [
+    { op = "message", text = "The Revival Ward is already open." },
+  ], else = [
+    { op = "if_item", item_id = "pry_bar", then = [
+      { op = "set_flag", flag = "revival_open" },
+      { op = "unlock_exit", room_id = "d6_port", direction = "north" },
+      { op = "message", text = "You throw your weight on the bar and the door grinds the rest of the way. The noise is terrible. Nothing comes. (North is open.)" },
+      { op = "skill_grow", skill = "athletics", amount = 1 },
+    ], else = [
+      { op = "message", text = "It will not move without a bar." },
+    ] },
+  ] },
+]
+
+# ── Scenery: Bay A ────────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d6_pod_release"
+name           = "Manual Release"
+desc_short     = "A red handle inside your pod."
+desc_long      = "PULL TO OPEN. Someone has drawn a small arrow beside it, for people who are not at their best."
+slot           = ""
+scenery        = true
+display_prefix = "In your pod"
+
+[[item.commands]]
+verb    = "open"
+visible = true
+ops = [
+  { op = "if_flag", flag = "pod_open", then = [
+    { op = "message", text = "Your pod is already open. You are not getting back in." },
+  ], else = [
+    { op = "set_flag", flag = "pod_open" },
+    { op = "message", text = "You pull the red handle. The seal lets go with a gasp and the lid swings up into the dark." },
+    { op = "message", text = "The tapping stops." },
+    { op = "message", text = "Bare feet, running, on a cold floor. By the time you have fallen out of the pod and found your knees, whoever it was has gone. The only light is a dim strip along the floor to the south, and in it, drying as you watch, are wet footprints. They are leading away." },
+    { op = "give_xp", amount = 5 },
+    { op = "advance_quest", quest_id = "awoke", step = 2 },
+  ] },
+]
+
+[[item]]
+id             = "d6_open_pods"
+name           = "Open Pods"
+desc_short     = "Fifty of them, all empty."
+desc_long      = "You have been telling yourself these people woke up and walked away. But the inside releases have not been pulled. Every one of these pods was opened from the outside, properly, by someone who followed every step. The straps were undone and the drips were capped. Whoever did this was careful with them."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_station_screen"
+name           = "Cracked Screen"
+desc_short     = "Dead."
+desc_long      = "Black glass with a crack across it. It is faintly warm, as if it had used up everything it had."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_wall_vent"
+name           = "Wall Vent"
+desc_short     = "A square vent near the floor."
+desc_long      = "The wet footprints end here. The cover is back in place and the screws are tight. They have been done up from the inside. You call out. Nobody answers, but somebody is holding their breath."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_locker_bank"
+name           = "Lockers"
+desc_short     = "Two hundred steel doors, most of them shut."
+desc_long      = "Names on little cards. One of them says DOCTOR."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "lockers_searched", then = [
+    { op = "message", text = "You have been through these. The rest is photographs and shoes." },
+  ], else = [
+    { op = "if_light", max = 0, then = [
+      { op = "message", text = "It is too dark to find anything. You need a light. If you have the lamp, type 'equip lamp'." },
+    ], else = [
+      { op = "set_flag", flag = "lockers_searched" },
+      { op = "message", text = "Your own locker first. Your jumpsuit is there, folded by someone tidier than you. Next door, a maintenance locker gives up a pry bar. In the last one, behind a security jacket, is a shock baton with an empty battery slot." },
+      { op = "give_item", item_id = "thermal_jumpsuit" },
+      { op = "give_item", item_id = "pry_bar" },
+      { op = "give_item", item_id = "dead_baton" },
+      { op = "message", text = "(Type 'equip jumpsuit' and 'equip pry bar' to use them.)" },
+      { op = "give_xp", amount = 5 },
+      { op = "advance_quest", quest_id = "awoke", step = 4 },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_bay_a_door"
+name           = "Bay Door"
+desc_short     = "The door out of Bay A, bound shut by vines."
+desc_long      = "The vines have grown across the door and into its seams. They came in from outside. The metal underneath is sound, but it will take a bar, and all your weight."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "pry"
+visible = true
+ops = [
+  { op = "if_flag", flag = "deck6_ring", then = [
+    { op = "message", text = "The bay door is already open." },
+  ], else = [
+    { op = "if_item", item_id = "pry_bar", then = [
+      { op = "set_flag", flag = "deck6_ring" },
+      { op = "unlock_exit", room_id = "d6_a_vestibule", direction = "south" },
+      { op = "message", text = "You set the bar and lean. The vines go one after another, like old rope, and the door drops back into the wall with a crash that rolls away around the whole deck. You stand very still. Nothing comes. (South is open.)" },
+      { op = "skill_grow", skill = "athletics", amount = 2 },
+      { op = "give_xp", amount = 10 },
+      { op = "advance_quest", quest_id = "awoke", step = 5 },
+    ], else = [
+      { op = "message", text = "You pull until your fingers bleed. It will take more than hands." },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_vines"
+name           = "Frozen Vines"
+desc_short     = "Grey-green, brittle, and nothing you have ever classified."
+desc_long      = "You are a xenobiologist. You have spent your life hoping to see something like this. It is not from Earth. It has no leaves, because it has never needed light. It has grown toward the pods, every strand of it, and stopped where the cold became too much."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+# ── Scenery: Bay B ────────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d6_failing_pods"
+name           = "Pods 489 to 500"
+desc_short     = "Twelve pods on their own reserve."
+desc_long      = "Twelve names on twelve small plates. T. REYES, NURSE. A. LINDQVIST, WELDER. J. AND M. OKAFOR, AGED NINE. Their row has its own power feed, and at the end of it is an open panel with a slot for a battery the size of a brick."
+slot           = ""
+scenery        = true
+display_prefix = "At the end of the row"
+
+[[item.commands]]
+verb    = "install"
+visible = true
+ops = [
+  { op = "if_flag", flag = "twelve_saved", then = [
+    { op = "message", text = "The battery is holding. Leave it be." },
+  ], else = [
+    { op = "if_flag", flag = "twelve_lost", then = [
+      { op = "message", text = "There is nobody left here to save." },
+    ], else = [
+      { op = "if_item", item_id = "pod_battery", then = [
+        { op = "take_item", item_id = "pod_battery" },
+        { op = "set_flag", flag = "twelve_saved" },
+        { op = "message", text = "The cell clicks home. For a long moment nothing happens. Then, from the far end, one after another, twelve amber lamps turn green." },
+        { op = "message", text = "You read the names again, out loud this time. You did that. Whatever else is waiting, you did that." },
+        { op = "give_xp", amount = 25 },
+        { op = "journal_entry", title = "The twelve", text = "Pods 489 to 500. I had one battery and I gave it to them. They will hold until there is real power." },
+      ], else = [
+        { op = "message", text = "The slot takes a standard emergency cell. You do not have one." },
+      ] },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_grease_marks"
+name           = "Grease Pencil Marks"
+desc_short     = "Dates, and the word OK."
+desc_long      = "Somebody has walked this row and checked every pod by hand, every few months, for years. The handwriting starts out neat and gets smaller. You look for the latest one. The grease still smears under your thumb."
+slot           = ""
+scenery        = true
+display_prefix = "On the pods"
+
+[[item]]
+id             = "d6_status_board"
+name           = "Status Board"
+desc_short     = "Four bays, four thousand lamps."
+desc_long      = "Four squares of a thousand lamps each. Bay B is green, but for twelve. Bay A is half dark. Bay D is dark in patches. Bay C is completely black. You count it twice, because you do not believe it. Nineteen hundred people are not in their pods. Underneath, one line blinks: NORTH ROW 489-500, RESERVE FAILING, REPLACE CELL."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_pegboard"
+name           = "Pegboard"
+desc_short     = "Tools, each in its own outline."
+desc_long      = "Everything is in its place except one thing: a long bent shape labeled CRANK, STAIRS. Something is pinned there instead."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_light", max = 0, then = [
+    { op = "message", text = "It is too dark to see what is here. If you have the lamp, type 'equip lamp'." },
+  ], else = [
+    { op = "if_flag", flag = "ives_note", then = [
+      { op = "message", text = "The hook is still empty. The note still says: Borrowed for Bay C. -I." },
+    ], else = [
+      { op = "set_flag", flag = "ives_note" },
+      { op = "message", text = "The hook marked CRANK, STAIRS is empty. There is a scrap of paper on it, in small, neat grease pencil:" },
+      { op = "message", text = "    Borrowed for Bay C. -I." },
+      { op = "message", text = "You touch it, and your thumb comes away black. It was not written long ago. Someone called I. is alive." },
+      { op = "give_xp", amount = 10 },
+      { op = "journal_entry", title = "A note", text = "Borrowed for Bay C. -I. The writing smears. Whoever I. is, they were here not long ago." },
+      { op = "if_flag", flag = "crank_needed", then = [
+        { op = "if_not_flag", flag = "crank_found", then = [
+          { op = "advance_quest", quest_id = "awoke", step = 7 },
+        ] },
+      ] },
+    ] },
+  ] },
+]
+
+# ── Scenery: Bay C ────────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d6_torn_pods"
+name           = "Torn Pods"
+desc_short     = "Dozens of them, uprooted and stacked."
+desc_long      = "The glass is not broken. The lids have been worked open at the hinges, slowly, by something strong that did not understand the catch. No blood, no bones and no torn clothes. The people are simply gone."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_silk"
+name           = "Grey Silk"
+desc_short     = "Smooth and dense, in hundreds of layers."
+desc_long      = "It is spun, not grown. The layers cross each other at an exact angle. You could take a sample."
+slot           = ""
+scenery        = true
+display_prefix = "Everywhere"
+
+[[item.commands]]
+verb    = "sample"
+visible = true
+ops = [
+  { op = "if_flag", flag = "insight_silk", then = [
+    { op = "message", text = "You have your sample. It is still warm in your pocket." },
+  ], else = [
+    { op = "set_flag", flag = "insight_silk" },
+    { op = "message", text = "You cut a square and press it between your palms. In a few seconds your hands are warm. You check the back of it: cold as the deck. Trapped air, crossed fibers, hundreds of layers." },
+    { op = "message", text = "It is not a web, and it is not a trap. It is insulation. Something here is trying very hard not to freeze." },
+    { op = "skill_grow", skill = "alienbiology", amount = 5 },
+    { op = "give_xp", amount = 20 },
+    { op = "journal_entry", title = "Insight: the silk", text = "The silk is insulation. They are not hunting here. They are trying to keep warm." },
+  ] },
+]
+
+[[item]]
+id             = "d6_warm_pipe"
+name           = "Warm Pipe"
+desc_short     = "The only warm thing in Bay C."
+desc_long      = "The silk is thickest here. Every thread in the nest runs back to this pipe. To the east the nest opens onto the hole in the floor. If something warmer than the pipe landed over there, you know exactly what they would do."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "throw"
+visible = true
+ops = [
+  { op = "if_flag", flag = "nest_cleared", then = [
+    { op = "message", text = "There is nothing left here to distract." },
+  ], else = [
+    { op = "if_flag", flag = "nest_distracted", then = [
+      { op = "message", text = "They are still busy with the first one." },
+    ], else = [
+      { op = "if_item", item_id = "heat_pack", then = [
+        { op = "take_item", item_id = "heat_pack" },
+        { op = "set_flag", flag = "nest_distracted" },
+        { op = "message", text = "You bend the disc, feel the heat bloom, and toss the pack east, onto the plates beside the hole." },
+        { op = "message", text = "Blind heads come up together. They pour off the pipe and past your legs as if you were furniture, and pile onto that little square of warmth in a heap. The nest is empty." },
+        { op = "move_npc", npc_id = "nest_drone_scarred", to_room = "d6_breach" },
+        { op = "move_npc", npc_id = "nest_drone_pale", to_room = "d6_breach" },
+        { op = "move_npc", npc_id = "nest_drone_huge", to_room = "d6_breach" },
+        { op = "skill_grow", skill = "alienbiology", amount = 2 },
+        { op = "give_xp", amount = 10 },
+      ], else = [
+        { op = "message", text = "You have nothing warm to throw. The Warming Room, off the Port Corridor, might." },
+      ] },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_hole"
+name           = "Hole in the Deck"
+desc_short     = "Straight through to Deck 7."
+desc_long      = "Your light sinks into slow steam. A long way down there is the curve of something pale and smooth, and then the steam closes again. The edges of the hole are worn smooth by years of climbing. It is too far to jump, and nothing here would hold a rope."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+# ── Scenery: Port wing ────────────────────────────────────────────────────────
+
+# 'get heat pack' matches this rack by name. One at a time, but never runs out.
+[[item]]
+id             = "d6_pack_rack"
+name           = "Heat Pack Rack"
+desc_short     = "A wall rack of reusable heat packs, warming in their slots."
+desc_long      = "TAKE ONE. RETURN WHEN COLD. The rack resets them by itself. Type 'get heat pack'."
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+on_get = [
+  { op = "if_item", item_id = "heat_pack", then = [
+    { op = "message", text = "You already have one, and the rest are still resetting." },
+  ], else = [
+    { op = "give_item", item_id = "heat_pack" },
+  ] },
+]
+
+[[item]]
+id             = "d6_chalk"
+name           = "Chalk Marks"
+desc_short     = "Someone has written on the wall by the door."
+desc_long      = "Small, neat letters, low down, as if written sitting on the floor: STAY COLD. THEY COME TO WARMTH. Under it, in the same hand but shakier: don't stay in here long. don't stay in here long. don't stay"
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+
+[[item]]
+id             = "d6_revival_console"
+name           = "Revival Console"
+desc_short     = "Dark."
+desc_long      = "This is what should have woken you. With power, and a dose of revival serum for each person, it could wake others. You have neither."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d6_drawers"
+name           = "Drawers"
+desc_short     = "Hundreds of small labeled drawers."
+desc_long      = "Most are empty and neatly stacked. A few at the top have not been touched."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_light", max = 0, then = [
+    { op = "message", text = "It is too dark to read the labels. If you have the lamp, type 'equip lamp'." },
+  ], else = [
+    { op = "if_flag", flag = "pharmacy_searched", then = [
+      { op = "message", text = "You have been through every drawer you can reach." },
+    ], else = [
+      { op = "set_flag", flag = "pharmacy_searched" },
+      { op = "message", text = "It takes a while. Two tubes of medigel have been missed at the back of a top drawer." },
+      { op = "give_item", item_id = "medigel" },
+      { op = "give_item", item_id = "medigel" },
+      { op = "skill_check", skill = "perception", dc = 10, on_pass = [
+        { op = "message", text = "And one drawer is shorter inside than out. Behind the false back is an injector." },
+        { op = "give_item", item_id = "antivenin" },
+        { op = "skill_grow", skill = "perception", amount = 3 },
+      ], on_fail = [
+        { op = "message", text = "One of the drawers will not shut properly. You leave it." },
+        { op = "skill_grow", skill = "perception", amount = 1 },
+      ] },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d6_sealed_door"
+name           = "Sealed Door"
+desc_short     = "Bay D, bolted from the outside."
+desc_long      = "The bolts are powered, and there is not nearly enough power. You put your palm on the metal. It is faintly warm. Nothing else on this deck has any business being warm."
+slot           = ""
+scenery        = true
+display_prefix = "Here"

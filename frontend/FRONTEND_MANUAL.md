@@ -52,7 +52,10 @@ bus.subscribe(Event.PLAYER_DIED, on_death)
 
 # 3. Create world and player
 world  = World(world_path)
-player = Player.load("alice") or Player.create_new("alice")
+player = Player.load("alice")
+is_new = player is None
+if is_new:
+    player = Player.create_new("alice")
 player.world_id = world_path.name
 player.room_id  = world.start_room
 player.save()
@@ -66,8 +69,9 @@ def my_input_fn(prompt: str, choices=None) -> str:
 
 processor = CommandProcessor(world, player, bus, input_fn=my_input_fn)
 
-# 5. Show starting room, then enter main loop
-processor.do_look()
+# 5. Show starting room, then enter main loop.
+#    new_player=True also runs the start room's on_enter: a new character's opening scene.
+processor.on_session_start(new_player=is_new)
 while not processor.quit_requested:
     raw = get_next_command()
     processor.process(raw)
@@ -93,7 +97,7 @@ def input_fn(prompt, choices=None):
     return cmd_queue.get()   # block until player responds
 
 def engine_thread():
-    processor.do_look()
+    processor.on_session_start(new_player=is_new)
     while not processor.quit_requested:
         try:
             cmd = cmd_queue.get(timeout=0.5)

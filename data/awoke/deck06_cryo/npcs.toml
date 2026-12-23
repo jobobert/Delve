@@ -1,0 +1,168 @@
+# Deck 6 aliens. Drones follow heat. In the cold they sleep and look dead.
+#
+# Only the Climbing Drone attacks on sight. The rest are left alone or fought by choice.
+# Tuned so that a new character with the pry bar beats the whole nest about 70% of the time.
+# With the shock baton it is nearly certain.
+#
+# Each nest drone has its own id: saved health is stored per id, so three copies of one id
+# would all come back with the same health.
+
+[[npc]]
+id          = "curled_drone"
+name        = "Curled Drone"
+desc_short  = "It is wrapped around the warm pipe, perfectly still."
+desc_long   = "Grey, soft-shelled, with a small blind head tucked under its front legs. It has wound itself around the pipe the way a cat lies against a stove. Where the pipe is coldest it has let go. It takes no notice of your light at all."
+tags        = ["beast"]
+style       = "brawl"
+style_prof  = 5
+hp          = 28
+max_hp      = 28
+attack      = 13
+defense     = 2
+xp_reward   = 15
+gold_reward = 0
+hostile     = false
+dialogue    = "It does not react to your voice."
+
+[[npc]]
+id          = "stiff_drone"
+name        = "Stiff Drone"
+desc_short  = "It lies on its back, legs folded, white with frost. Dead, by the look of it."
+desc_long   = "Frost on the shell, legs locked, no movement. Dead. You are about to look away when something under the shell swells, once, and goes flat. You count ten seconds before it happens again. It is not dead. It is asleep, the way you were."
+tags        = ["beast", "slow"]
+style       = "brawl"
+style_prof  = 0
+hp          = 20
+max_hp      = 20
+attack      = 10
+defense     = 1
+xp_reward   = 10
+gold_reward = 0
+hostile     = false
+dialogue    = "Nothing. It might as well be stone."
+
+[[npc]]
+id          = "climbing_drone"
+name        = "Climbing Drone"
+desc_short  = "It has just come up out of the hole, and it is wide awake."
+desc_long   = "Wet from the deck below, steaming slightly, and quick. The warm air has not left it yet."
+tags        = ["beast", "fast"]
+style       = "brawl"
+style_prof  = 10
+hp          = 28
+max_hp      = 28
+attack      = 15
+defense     = 2
+xp_reward   = 20
+gold_reward = 0
+hostile     = true
+dialogue    = "It is not here to talk."
+
+[[npc]]
+id          = "nest_drone_scarred"
+name        = "Scarred Drone"
+desc_short  = "An old one, its shell patched with silk."
+desc_long   = "Something burned it once, a long time ago. The others have mended the shell with silk, layer over careful layer."
+tags        = ["beast"]
+style       = "brawl"
+style_prof  = 10
+hp          = 36
+max_hp      = 36
+attack      = 15
+defense     = 3
+xp_reward   = 20
+gold_reward = 0
+hostile     = false
+dialogue    = "The blind heads do not turn toward your voice."
+round_script = [
+  { op = "if_combat_round", min = 2, then = [
+    { op = "if_status", effect = "swarmed", else = [
+      # Joined by the others while any of them lives.
+      { op = "if_not_flag", flag = "killed_pale", then = [
+        { op = "apply_status", effect = "swarmed", duration = 3 },
+      ], else = [
+        { op = "if_not_flag", flag = "killed_huge", then = [ { op = "apply_status", effect = "swarmed", duration = 3 } ] },
+      ] },
+    ] },
+  ] },
+]
+kill_script = [
+  { op = "set_flag", flag = "killed_scarred" },
+  { op = "if_flag", flag = "killed_pale", then = [ { op = "if_flag", flag = "killed_huge", then = [
+    { op = "set_flag", flag = "nest_cleared" },
+    { op = "adjust_attr", name = "growth", amount = -5 },
+    { op = "message", text = "The nest is quiet. Along the walls the grey threads are already going slack." },
+  ] } ] },
+]
+
+[[npc]]
+id          = "nest_drone_pale"
+name        = "Pale Drone"
+desc_short  = "Small and nearly white, tucked in under the others."
+desc_long   = "A young one. The other two have arranged themselves so that it has the warmest part of the pipe."
+tags        = ["beast"]
+style       = "brawl"
+style_prof  = 10
+hp          = 30
+max_hp      = 30
+attack      = 13
+defense     = 2
+xp_reward   = 20
+gold_reward = 0
+hostile     = false
+dialogue    = "The blind heads do not turn toward your voice."
+round_script = [
+  { op = "if_combat_round", min = 2, then = [
+    { op = "if_status", effect = "swarmed", else = [
+      { op = "if_not_flag", flag = "killed_scarred", then = [
+        { op = "apply_status", effect = "swarmed", duration = 3 },
+      ], else = [
+        { op = "if_not_flag", flag = "killed_huge", then = [ { op = "apply_status", effect = "swarmed", duration = 3 } ] },
+      ] },
+    ] },
+  ] },
+]
+kill_script = [
+  { op = "set_flag", flag = "killed_pale" },
+  { op = "if_flag", flag = "killed_scarred", then = [ { op = "if_flag", flag = "killed_huge", then = [
+    { op = "set_flag", flag = "nest_cleared" },
+    { op = "adjust_attr", name = "growth", amount = -5 },
+    { op = "message", text = "The nest is quiet. Along the walls the grey threads are already going slack." },
+  ] } ] },
+]
+
+[[npc]]
+id          = "nest_drone_huge"
+name        = "Huge Drone"
+desc_short  = "Twice the size of the others, curled around them both."
+desc_long   = "It lies on the outside of the knot, on the cold side, with its back to the draft."
+tags        = ["beast", "large"]
+style       = "brawl"
+style_prof  = 15
+hp          = 60
+max_hp      = 60
+attack      = 17
+defense     = 3
+xp_reward   = 30
+gold_reward = 0
+hostile     = false
+dialogue    = "The blind heads do not turn toward your voice."
+round_script = [
+  { op = "if_combat_round", min = 2, then = [
+    { op = "if_status", effect = "swarmed", else = [
+      { op = "if_not_flag", flag = "killed_scarred", then = [
+        { op = "apply_status", effect = "swarmed", duration = 3 },
+      ], else = [
+        { op = "if_not_flag", flag = "killed_pale", then = [ { op = "apply_status", effect = "swarmed", duration = 3 } ] },
+      ] },
+    ] },
+  ] },
+]
+kill_script = [
+  { op = "set_flag", flag = "killed_huge" },
+  { op = "if_flag", flag = "killed_scarred", then = [ { op = "if_flag", flag = "killed_pale", then = [
+    { op = "set_flag", flag = "nest_cleared" },
+    { op = "adjust_attr", name = "growth", amount = -5 },
+    { op = "message", text = "The nest is quiet. Along the walls the grey threads are already going slack." },
+  ] } ] },
+]

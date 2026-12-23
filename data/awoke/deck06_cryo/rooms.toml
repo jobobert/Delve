@@ -1,0 +1,365 @@
+# Deck 6 - Cryo Bays. 24 rooms. Cold, dark, lonely. The game starts here.
+#
+#   Empty Row - Your Pod Row
+#                   |
+#           Attendant's Station - Locker Room
+#                   |
+#           Overgrown Vestibule
+#                   |                          North Row
+#   Pharmacy - Revival Ward                        |
+#                 |      Fore                  Bay B
+#   Warming --- Port --- CORE --- Starboard - Vestibule - Monitoring Station
+#    Room         |      Aft                       |
+#            Bay D Door   |                    South Row - Coolant Closet
+#                  Bay C Vestibule
+#                         |
+#            Silk Row - Torn Row
+#               |         |
+#         Drone Nest - Floor Breach
+#
+# Fore, Starboard, Aft and Port also join each other diagonally, as a ring.
+#
+# Descriptions never change, so anything the player can alter is described by a script or an
+# item instead.
+#
+# light = 0 is pitch black without the lamp (vision_threshold = 1 in config.toml).
+# Changes made with set_room_light are not saved, so nothing here depends on them.
+
+# ── The frame ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d6_core"
+name        = "Stair and Lift Core"
+description = "A round shaft of a room where all four corridors meet. Two lift doors stand dead. Beside them is a heavy stair door with a hand crank socket at its center. Frost has crept in from every side but this one: the air here is moving, very slightly, down from above."
+coord       = [0, 0]
+light       = 3
+exits       = { north = "d6_fore", east = "d6_starboard", south = "d6_aft", west = "d6_port" }
+items       = ["d6_stair_door", "d6_lift_doors", "d6_directory"]
+on_enter = [
+  { op = "if_not_flag", flag = "crank_needed", then = [
+    { op = "set_flag", flag = "crank_needed" },
+    { op = "give_xp", amount = 10 },
+    { op = "message", text = "You try the stair door. Without power it needs the hand crank, and the bracket on the wall is empty. The sign above it reads: SPARE CRANK - BAY B, COOLANT CLOSET." },
+    # Skip ahead if the player explored first.
+    { op = "if_item", item_id = "hand_crank", then = [
+      { op = "advance_quest", quest_id = "awoke", step = 8 },
+    ], else = [
+      { op = "if_flag", flag = "ives_note", then = [
+        { op = "advance_quest", quest_id = "awoke", step = 7 },
+      ], else = [
+        { op = "advance_quest", quest_id = "awoke", step = 6 },
+      ] },
+    ] },
+  ] },
+  { op = "if_flag", flag = "stairs_open", then = [
+    { op = "message", text = "The stair door stands open, with the crank still in its socket." },
+  ] },
+]
+
+[[room]]
+id          = "d6_fore"
+name        = "Fore Corridor"
+description = "A wide, curving corridor with BAY A stenciled on the wall in letters taller than you. The emergency strip along the floor is lit for three panels in every ten. Your breath hangs in front of you."
+coord       = [0, 1]
+light       = 2
+exits       = { north = "d6_a_vestibule", south = "d6_core", southeast = "d6_starboard", southwest = "d6_port" }
+
+[[room]]
+id          = "d6_starboard"
+name        = "Starboard Corridor"
+description = "BAY B. The corridor is clean here, no growth at all, just frost and silence. A cleaning cart stands where someone left it, its mop frozen upright in the bucket."
+coord       = [1, 0]
+light       = 2
+exits = {
+  west      = "d6_core",
+  northwest = "d6_fore",
+  southwest = "d6_aft",
+  east = { to = "d6_b_vestibule", locked = true, desc = "Bay B's door has frozen in its track. A bar would shift it" },
+}
+items = ["d6_bay_b_door"]
+
+[[room]]
+id          = "d6_aft"
+name        = "Aft Corridor"
+description = "BAY C. The letters are half hidden under grey threads, fine as hair, that run along the ceiling and gather at the bay door. The strip lights have failed. It is a little less cold here than it should be."
+coord       = [0, -1]
+light       = 1
+exits = {
+  north     = "d6_core",
+  northeast = "d6_starboard",
+  northwest = "d6_port",
+  south = { to = "d6_c_vestibule", locked = true, desc = "Bay C's door is glued shut with grey threads. A bar would tear it free" },
+}
+items = ["d6_bay_c_door"]
+
+[[room]]
+id          = "d6_port"
+name        = "Port Corridor"
+description = "The only corridor on the deck with a pipe still warm in it. It runs along the wall at knee height, ticking quietly, and the frost has drawn back from it in a neat line. Signs point north to REVIVAL, west to WARMING, and south to BAY D."
+coord       = [-1, 0]
+light       = 2
+exits = {
+  east      = "d6_core",
+  northeast = "d6_fore",
+  southeast = "d6_aft",
+  west      = "d6_warming",
+  south     = "d6_bay_d_door",
+  north = { to = "d6_revival", locked = true, desc = "The Revival Ward door is stuck a hand's width open. A bar would do the rest" },
+}
+spawns = ["curled_drone"]
+items  = ["d6_revival_door"]
+on_enter = [
+  { op = "if_not_flag", flag = "met_curled_drone", then = [
+    { op = "set_flag", flag = "met_curled_drone" },
+    { op = "message", text = "You stop dead. There is something wrapped around the warm pipe: long, grey, and as big as a dog. Too many legs. It has to have heard you. It does not move. It presses itself a little closer to the heat, and is still." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+  ] },
+]
+
+# ── Fore wing: Bay A ──────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d6_pod_row"
+name        = "Your Pod Row"
+description = "Fifty pods in two lines, heads to the wall. Yours stands open, still steaming faintly. The glass of the others is black. Up close every one of them is empty, the straps unbuckled and laid flat."
+coord       = [0, 4]
+start       = true
+light       = 0
+# Both exits stay hidden until the pod is open.
+exits = {
+  south = { to = "d6_station",   show_if = { op = "has_flag", flag = "pod_open" } },
+  west  = { to = "d6_empty_row", show_if = { op = "has_flag", flag = "pod_open" } },
+}
+items = ["d6_pod_release"]
+on_enter = [
+  { op = "if_not_flag", flag = "awoke_started", then = [
+    { op = "set_flag", flag = "awoke_started" },
+    { op = "message", text = "Tap. Tap. Tap." },
+    { op = "message", text = "Someone is knocking on glass, very gently, a hand's width from your face." },
+    { op = "message", text = "You are lying on your back. You are colder than you have ever been. You remember lying down in the pod, and someone telling a joke, and nothing after that. The lid should have opened by now. There should be lights, and a nurse." },
+    { op = "message", text = "Your right hand finds a handle in the dark: the manual release. (Type 'open pod'.)" },
+    { op = "advance_quest", quest_id = "awoke", step = 1 },
+  ] },
+]
+
+[[room]]
+id          = "d6_empty_row"
+name        = "Empty Row"
+description = "The next row of pods. All fifty lids stand open at the same angle, like a page of raised hands. The bedding inside is folded."
+coord       = [-1, 4]
+light       = 0
+exits       = { east = "d6_pod_row" }
+items       = ["d6_open_pods"]
+
+[[room]]
+id          = "d6_station"
+name        = "Attendant's Station"
+description = "A curved desk where someone used to sit up at night with four thousand sleepers. The chair is tipped over. The emergency strip ends here, in a small pool of amber light."
+coord       = [0, 3]
+light       = 2
+exits       = { north = "d6_pod_row", east = "d6_lockers", south = "d6_a_vestibule" }
+items       = ["attendant_lamp", "d6_station_screen", "d6_wall_vent"]
+on_enter = [
+  { op = "if_not_flag", flag = "peri_first_words", then = [
+    { op = "set_flag", flag = "peri_first_words" },
+    { op = "message", text = "The cracked screen on the desk flickers as you come near. Letters crawl across it, one at a time, as if each one costs something." },
+    { op = "message", text = "    GOOD MORNING, DOCTOR." },
+    { op = "message", text = "    I AM SORRY." },
+    { op = "message", text = "Then it goes black, and stays black." },
+    { op = "journal_entry", title = "The screen", text = "GOOD MORNING, DOCTOR. I AM SORRY. Then it died. Sorry for what?" },
+  ] },
+]
+
+[[room]]
+id          = "d6_lockers"
+name        = "Locker Room"
+description = "Benches and tall steel lockers. A row of coats still hangs by the door, stiff with frost, all facing the same way."
+coord       = [1, 3]
+light       = 0
+exits       = { west = "d6_station" }
+items       = ["d6_locker_bank"]
+
+[[room]]
+id          = "d6_a_vestibule"
+name        = "Overgrown Vestibule"
+description = "The way out of Bay A, or it was. Something has grown over it: ropes of grey-green vine as thick as your wrist, up the walls and across the ceiling, brittle with cold."
+coord       = [0, 2]
+light       = 1
+exits = {
+  north = "d6_station",
+  south = { to = "d6_fore", locked = true, desc = "The bay door is bound shut by frozen vines. Bare hands will not do it" },
+}
+items = ["d6_bay_a_door", "d6_vines"]
+
+# ── Starboard wing: Bay B ─────────────────────────────────────────────────────
+
+[[room]]
+id          = "d6_b_vestibule"
+name        = "Bay B Vestibule"
+description = "Lights. Not many, but they are real ones: a thousand small green lamps, running away into the dark on both sides, one for each pod. You had not realized how much you wanted to see one."
+coord       = [2, 0]
+light       = 3
+exits       = { west = "d6_starboard", north = "d6_b_north", south = "d6_b_south", east = "d6_monitoring" }
+on_enter = [
+  { op = "if_not_flag", flag = "saw_bay_b", then = [
+    { op = "set_flag", flag = "saw_bay_b" },
+    { op = "message", text = "You put your hand on the nearest pod. There is a hum in it. There is a face behind the glass, asleep. You are not the last one." },
+    { op = "give_xp", amount = 5 },
+  ] },
+]
+
+[[room]]
+id          = "d6_b_north"
+name        = "North Row"
+description = "Five hundred sleepers in long, straight lines. At the far end, one short row of twelve pods stands apart from the rest."
+coord       = [2, 1]
+light       = 2
+exits       = { south = "d6_b_vestibule" }
+items       = ["d6_failing_pods"]
+on_enter = [
+  { op = "if_flag", flag = "twelve_saved", then = [
+    { op = "message", text = "The twelve at the end of the row burn green with the rest." },
+  ], else = [
+    { op = "if_flag", flag = "twelve_lost", then = [
+      { op = "message", text = "The twelve at the end of the row are dark. Frost has already closed over the glass." },
+    ], else = [
+      { op = "message", text = "The twelve lamps at the end of the row are not green. They are amber, blinking slowly and not quite together." },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d6_b_south"
+name        = "South Row"
+description = "Another five hundred, all green, all humming. Someone has written on the pods in grease pencil, years of it, over and over in the same neat hand: a date and the word OK. A narrow service door stands open to the east."
+coord       = [2, -1]
+light       = 2
+exits       = { north = "d6_b_vestibule", east = "d6_closet" }
+items       = ["d6_grease_marks"]
+
+[[room]]
+id          = "d6_monitoring"
+name        = "Monitoring Station"
+description = "A glass booth with a view down both rows. Most of the consoles are dead. One board still glows above an old charging cradle."
+coord       = [3, 0]
+light       = 2
+exits       = { west = "d6_b_vestibule" }
+items       = ["d6_status_board", "pod_battery"]
+
+[[room]]
+id          = "d6_closet"
+name        = "Coolant Closet"
+description = "A cupboard full of pipes, all of them furred white. Tools hang on a pegboard, each inside its own painted outline."
+coord       = [3, -1]
+light       = 0
+exits       = { west = "d6_b_south" }
+items       = ["d6_pegboard"]
+
+# ── Aft wing: Bay C ───────────────────────────────────────────────────────────
+# The Drone Nest is listed before the Floor Breach on purpose: move_npc takes the
+# first match it finds, so the thrown heat pack must find the nest's drones first.
+
+[[room]]
+id          = "d6_c_vestibule"
+name        = "Bay C Vestibule"
+description = "The green lamps should start here. There are none. Threads hang from the ceiling like the start of a curtain, and they sway when you breathe."
+coord       = [0, -2]
+light       = 1
+exits       = { north = "d6_aft", south = "d6_torn_row" }
+
+[[room]]
+id          = "d6_torn_row"
+name        = "Torn Row"
+description = "The pods here have been lifted out of the floor, cables and all, and set down in a heap. The brackets are bent, not cut. It must have taken a very long time. There is no blood anywhere."
+coord       = [0, -3]
+light       = 0
+exits       = { north = "d6_c_vestibule", west = "d6_silk_row", south = "d6_breach" }
+spawns      = ["stiff_drone"]
+items       = ["d6_torn_pods"]
+
+[[room]]
+id          = "d6_silk_row"
+name        = "Silk Row"
+description = "Everything is wrapped. The pods, the floor and the walls are all one smooth grey surface with the shapes of things beneath it. Your footsteps make no sound. The air is thick and faintly sweet."
+coord       = [-1, -3]
+light       = 0
+exits       = { east = "d6_torn_row", south = "d6_nest" }
+items       = ["d6_silk"]
+on_enter = [
+  { op = "if_not_flag", flag = "exp_silk_row", then = [
+    { op = "set_flag", flag = "exp_silk_row" },
+    { op = "adjust_attr", name = "exposure", amount = 3 },
+    { op = "message", text = "Dust lifts from the silk and hangs in your lamplight. You breathe it in before you think not to. For a moment, absurdly, you feel warm." },
+  ] },
+]
+
+[[room]]
+id          = "d6_nest"
+name        = "Drone Nest"
+description = "A hollow in the silk, round as the inside of a bowl, built against the one warm pipe in the bay. The air is close and almost comfortable."
+coord       = [-1, -4]
+light       = 1
+exits       = { north = "d6_silk_row", east = "d6_breach" }
+spawns      = ["nest_drone_scarred", "nest_drone_pale", "nest_drone_huge"]
+items       = ["hand_crank", "d6_warm_pipe"]
+on_enter = [
+  { op = "if_not_flag", flag = "exp_nest", then = [
+    { op = "set_flag", flag = "exp_nest" },
+    { op = "adjust_attr", name = "exposure", amount = 4 },
+    { op = "if_not_flag", flag = "nest_cleared", then = [
+      { op = "message", text = "Three of them, in a knot around the pipe. As you step in, all three heads turn. Not toward your lamp, and not toward the noise you made. Toward the warmth of you. Then, one at a time, they settle again. For now the pipe is warmer than you are." },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d6_breach"
+name        = "Floor Breach"
+description = "The deck plates have been peeled up and folded back like the lid of a tin. The hole goes all the way through into the deck below. Warm, wet air rises out of it, smelling of earth and leaves."
+coord       = [0, -4]
+light       = 1
+exits       = { north = "d6_torn_row", west = "d6_nest" }
+spawns      = ["climbing_drone"]
+items       = ["d6_hole"]
+
+# ── Port wing ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d6_warming"
+name        = "Warming Room"
+description = "A small, padded room where people were brought to stop shivering. Couches, blankets, a tap that still runs. The heater is on its lowest setting, and the door shuts properly behind you. It is the first place on this ship that feels meant for people."
+coord       = [-2, 0]
+light       = 4
+flags       = ["town", "no_combat", "sleep"]
+exits       = { east = "d6_port" }
+items       = ["d6_pack_rack", "d6_chalk"]
+on_sleep    = [{ op = "message", text = "You pull three blankets over yourself and listen to the heater tick." }]
+on_wake     = [{ op = "message", text = "You wake, and for a second you do not remember. Then you do." }]
+
+[[room]]
+id          = "d6_revival"
+name        = "Revival Ward"
+description = "Six steel beds under six dead lamps. This is where you were meant to wake up. A welcome banner has come down at one end and lies across the floor: GOOD MORNING."
+coord       = [-1, 1]
+light       = 1
+exits       = { south = "d6_port", west = "d6_pharmacy" }
+items       = ["d6_revival_console"]
+
+[[room]]
+id          = "d6_pharmacy"
+name        = "Pharmacy"
+description = "Shelves of drawers, floor to ceiling, most of them pulled out and emptied by someone in a hurry who still took the time to stack them neatly."
+coord       = [-2, 1]
+light       = 0
+exits       = { east = "d6_revival" }
+items       = ["d6_drawers"]
+
+[[room]]
+id          = "d6_bay_d_door"
+name        = "Sealed Door to Bay D"
+description = "The corridor ends at a door unlike the others: thick, grey, and locked from this side with bolts as long as your arm. There is no frost on it."
+coord       = [-1, -1]
+light       = 2
+exits       = { north = "d6_port" }
+items       = ["d6_sealed_door"]
