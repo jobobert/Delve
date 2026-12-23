@@ -300,7 +300,7 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - Room descriptions never change. Describe anything the player can alter through an item or a script.
 - `set_room_light` and moved or script-spawned creatures are **not saved**. Do not let the story depend
   on them.
-- Saved health is stored per creature id, so give each creature in a group its own id.
+- Give creatures in a group their own ids when scripts must tell them apart, as in the Drone Nest.
 - `pull`, `push`, `climb`, `enter` and other movement words cannot be item commands.
 - `advance_quest` can move a quest backward. Guard it with flags wherever things can be done out of order.
 - Deck 6 flags later decks can use: `twelve_saved`, `twelve_lost`, `insight_silk`, `nest_cleared`,

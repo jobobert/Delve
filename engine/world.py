@@ -380,10 +380,15 @@ class World:
             # Restore NPC HP (spawn if needed, then patch HP)
             if "npcs" in entry:
                 self._spawn_npcs(room)
-                hp_map = {n["id"]: n["hp"] for n in entry["npcs"]}
+                # A room can hold several NPCs with the same id, so match them in
+                # order: the first saved wolf's HP goes to the first wolf, and so on.
+                saved_hp: dict[str, list[int]] = {}
+                for n in entry["npcs"]:
+                    saved_hp.setdefault(n["id"], []).append(n["hp"])
                 for npc in room["_npcs"]:
-                    if npc.get("id") in hp_map:
-                        npc["hp"] = hp_map[npc["id"]]
+                    remaining = saved_hp.get(npc.get("id"))
+                    if remaining:
+                        npc["hp"] = remaining.pop(0)
             # Restore item list (which items were still on the ground)
             if "item_ids" in entry:
                 saved_ids = entry["item_ids"]

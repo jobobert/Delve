@@ -4,8 +4,7 @@
 # Tuned so that a new character with the pry bar beats the whole nest about 70% of the time.
 # With the shock baton it is nearly certain.
 #
-# Each nest drone has its own id: saved health is stored per id, so three copies of one id
-# would all come back with the same health.
+# Each nest drone has its own id so the scripts can tell which ones are still alive.
 
 [[npc]]
 id          = "curled_drone"
