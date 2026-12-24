@@ -1008,10 +1008,8 @@ def validate_quest_triggers(quests: dict) -> None:
 
 def validate_companions() -> None:
     """Check companion definition files for required fields and logical consistency."""
-    import sys
-    sys.path.insert(0, ".")
+    # wc.init() has already pointed the loader at this world and cleared its cache.
     from engine.companion import all_companion_ids, load_def
-    _ensure_cache_clear()
     required = ("id", "name", "type", "desc_short",
                 "attack", "defense", "hp", "max_hp",
                 "carry_bonus", "style", "style_prof", "restrictions",
@@ -1036,14 +1034,6 @@ def validate_companions() -> None:
             warn(f"Companion '{cid}' is combat type but max_hp is 0")
         if ctype == "utility" and not int(cdef.get("carry_bonus", 0)):
             warn(f"Companion '{cid}' is utility type but carry_bonus is 0")
-
-
-def _ensure_cache_clear():
-    """Clear module caches so validation always reads fresh from disk."""
-    import importlib, sys
-    for mod_name in list(sys.modules.keys()):
-        if "companion" in mod_name or "crafting" in mod_name:
-            importlib.reload(sys.modules[mod_name])
 
 
 def validate_zone_services(zones_with_rooms):

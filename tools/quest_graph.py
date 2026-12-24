@@ -76,6 +76,8 @@ class Transition:
 
 
 def _flags_required(cond: dict | None) -> list[str]:
+    if isinstance(cond, list):
+        return [f for c in cond for f in _flags_required(c)]
     if not cond:
         return []
     parts: list[str] = []

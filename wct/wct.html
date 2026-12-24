@@ -4788,6 +4788,7 @@ async function save() {
     ];
 
     function condType(cond) {
+      if (Array.isArray(cond)) cond = condTests(cond)[0];
       if (!cond) return '';
       if (cond.no_companion) return 'no_companion';
       for (const ct of COND_TYPES) {
@@ -4796,8 +4797,23 @@ async function save() {
       return '';
     }
 
+    // Split a condition into single tests. A condition can hold several at once, either
+    // in one table or as a list of tables, and all of them must pass.
+    function condTests(cond) {
+      if (!cond) return [];
+      if (Array.isArray(cond)) return cond.flatMap(condTests);
+      return COND_TYPES.filter(ct => ct.key && cond[ct.key] !== undefined).map(ct => {
+        const one = { [ct.key]: cond[ct.key] };
+        if (ct.fields[1] && cond[ct.fields[1]] !== undefined) one[ct.fields[1]] = cond[ct.fields[1]];
+        return one;
+      });
+    }
+
     function summariseCond(cond) {
       if (!cond) return '';
+      const tests = condTests(cond);
+      if (tests.length > 1) return tests.map(summariseCond).join(' AND ');
+      if (Array.isArray(cond)) cond = tests[0];
       const t = condType(cond);
       if (!t) return '';
       if (t === 'no_companion') return 'no_companion';
@@ -4812,6 +4828,14 @@ async function save() {
 
     function buildCondEditor(resp, condBtn) {
       const div = document.createElement('div'); div.className = 'dlg-cond-editor';
+
+      // This editor holds one test. Editing several here would drop all but one, so
+      // show several tests, or a list, read-only instead.
+      if (Array.isArray(resp.condition) || condTests(resp.condition).length > 1) {
+        div.style.fontSize = '11px';
+        div.textContent = 'All must pass: ' + summariseCond(resp.condition) + '. Edit lists, and conditions with more than one test, in the TOML file.';
+        return div;
+      }
 
       const typeSel = document.createElement('select'); typeSel.className = 'dlg-cond-sel';
       COND_TYPES.forEach(ct => {
@@ -9315,6 +9339,7 @@ async function save() {
       };
       const _fmtCond = c => {
         if (!c) return '';
+        if (Array.isArray(c)) return c.map(_fmtCond).filter(Boolean).join(', ');
         const p = [];
         if (c.flag) p.push(`flag: ${c.flag}`);
         if (c.not_flag) p.push(`not: ${c.not_flag}`);
@@ -9422,7 +9447,7 @@ async function save() {
       else if (name === 'complete_quest' && op.quest_id === questId) toStep = null;
       else return;
       const flagsReq = [];
-      condList.forEach(cond => {
+      condList.flat(Infinity).forEach(cond => {
         if (!cond) return;
         if (cond.flag) flagsReq.push(`flag:${cond.flag}`);
         if (cond.not_flag) flagsReq.push(`not:${cond.not_flag}`);
@@ -9483,6 +9508,7 @@ async function save() {
 
     function _dotFmtCondition(c) {
       if (!c) return '';
+      if (Array.isArray(c)) return c.map(_dotFmtCondition).filter(Boolean).join(', ');
       const p = [];
       if (c.flag) p.push(`flag: ${c.flag}`);
       if (c.not_flag) p.push(`not: ${c.not_flag}`);

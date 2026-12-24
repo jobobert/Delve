@@ -20,7 +20,7 @@ three types, each a superset of the last:
 
 Data model
 ──────────
-Companion definitions live in data/<zone>/companions/<companion_id>.toml.
+Companion definitions live in data/<world_id>/<zone>/companions/<companion_id>.toml.
 
 Each definition looks like:
 
@@ -66,7 +66,9 @@ def _emit(bus, tag: str, text: str) -> None:
     bus.emit(Event.OUTPUT, Msg(tag, text))
 
 
-DATA_DIR = Path(__file__).parent.parent / "data"
+# Set to the active world folder by engine.world_config.init(), which also clears
+# the caches below so that switching worlds never leaves the old companions behind.
+_DATA_ROOT = Path(__file__).parent.parent / "data"
 
 
 # ── Definition loading ────────────────────────────────────────────────────────
@@ -77,7 +79,7 @@ _DEF_CACHE: dict[str, dict | None] = {}
 def _scan_companion_defs() -> dict[str, Path]:
     """Walk all zone folders for companions/<id>.toml files."""
     result: dict[str, Path] = {}
-    for zone_dir in DATA_DIR.iterdir():
+    for zone_dir in sorted(_DATA_ROOT.iterdir()):
         if not zone_dir.is_dir():
             continue
         comp_dir = zone_dir / "companions"

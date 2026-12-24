@@ -11,8 +11,7 @@
 #   ives_told       you told PERI about him
 #   ives_afraid     you broke in. Permanent, and nothing else changes it
 #
-# Use one flag and one not_flag per condition. A LIST of conditions always passes, whatever
-# the manual says, so do not use one.
+# To test two flags in one condition, use a list: [ { flag = "a" }, { flag = "b" } ].
 
 # ── The first thing he says ───────────────────────────────────────────────────
 

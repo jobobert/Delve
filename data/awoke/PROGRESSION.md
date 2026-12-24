@@ -314,8 +314,8 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
   it matters. Ives and the crawlway grille are the example.
 - **PERI is one shared conversation**, `shared/peri.toml`. Give each deck's terminal its own NPC with
   `dialogue_file = "shared/peri.toml"`.
-- A dialogue condition can hold one `flag` and one `not_flag`. An `item` can be added as a third test:
-  the wrist unit stands in for "has met PERI". Never use a list of conditions: it always passes.
+- One dialogue condition can hold one `flag`, one `not_flag` and one `item`. For two flags, use a list:
+  `condition = [ { flag = "a" }, { flag = "b" } ]`. All must pass.
 - Sounds that carry on while exploring are in `processes.toml`. They cannot tell which deck the player is
   on, so stop them on the exits.
 - Verbs on carried items win over verbs on scenery, so the wrist unit only has `call`.

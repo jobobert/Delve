@@ -216,9 +216,12 @@ def reload_all() -> None:
 
 # ── Condition evaluation ──────────────────────────────────────────────────────
 
-def _check_condition(cond: dict | None, player, quests) -> bool:
+def _check_condition(cond: dict | list | None, player, quests) -> bool:
+    """True if every test in cond passes. A list of dicts must ALL pass (AND)."""
     if not cond:
         return True
+    if isinstance(cond, list):
+        return all(_check_condition(c, player, quests) for c in cond)
     if "flag" in cond and cond["flag"] not in player.flags:
         return False
     if "not_flag" in cond and cond["not_flag"] in player.flags:

@@ -440,6 +440,10 @@ def _scan_ops(ops, etype: str, eid: str, idx: dict) -> None:
 
 
 def _scan_cond(cond, etype: str, eid: str, idx: dict) -> None:
+    if isinstance(cond, list):      # a list of conditions: all must pass
+        for c in cond:
+            _scan_cond(c, etype, eid, idx)
+        return
     if not isinstance(cond, dict):
         return
     for key in ("flag", "not_flag"):

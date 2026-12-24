@@ -1858,6 +1858,11 @@ condition = [
 ]
 ```
 
+Different tests can also share one table: `{ flag = "a", not_flag = "b", level_gte = 5 }`. Use
+a list when you need the same kind of test twice, such as two flags. Lists work for `condition`
+and for the `show_if` of a line, but **not** for the `show_if` of an exit (§4). The WCT shows
+conditions with more than one test read-only; edit them in the TOML file.
+
 ### 8.5 Text Substitution
 
 Use `{token}` placeholders in `line`, `lines`, or `text` strings.

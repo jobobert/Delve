@@ -6,9 +6,7 @@
 #
 # Deck 3:  not power_10 -> dead screen
 #          power_10     -> first conversation, ending in peri_asked and then main_goal
-#          main_goal    -> ordinary questions (the wrist unit comes with it, and can be tested
-#                          alongside a flag, which a second flag cannot)
-# Use one flag and one not_flag per condition, never a list (see dialogues/ives.toml).
+#          main_goal    -> ordinary questions (tested as having the wrist unit, which comes with it)
 
 [[node]]
 id = "root"

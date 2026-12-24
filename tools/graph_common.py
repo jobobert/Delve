@@ -196,10 +196,12 @@ def dot_attr(s: str) -> str:
 
 # ── Condition formatting ──────────────────────────────────────────────────────
 
-def format_condition(cond: dict | None) -> str:
+def format_condition(cond: dict | list | None) -> str:
     """Return a compact, human-readable condition string."""
     if not cond:
         return ""
+    if isinstance(cond, list):
+        return ", ".join(filter(None, map(format_condition, cond)))
     parts: list[str] = []
     for k, v in cond.items():
         if   k == "flag":           parts.append(f"flag: {v}")

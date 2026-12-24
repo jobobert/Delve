@@ -981,9 +981,11 @@ class CriticalPathAnalyzer:
         return True  # unknown → don't block
 
     def _cond_satisfied(self, cond, state: SimState) -> bool:
-        """Evaluate a dialogue condition dict against current state."""
+        """Evaluate a dialogue condition (a dict, or a list that must all pass)."""
         if not cond:
             return True
+        if isinstance(cond, list):
+            return all(self._cond_satisfied(c, state) for c in cond)
         if isinstance(cond, dict):
             flag = cond.get("flag")
             if flag and flag not in state.flags:
@@ -1177,17 +1179,11 @@ class CriticalPathAnalyzer:
         # Collect from dialogue conditions
         for npc_id, nodes in self.dialogues_raw.items():
             for node_id, node in nodes.items():
-                cond = node.get("condition", {})
-                if isinstance(cond, dict):
-                    for key in ("flag", "not_flag"):
-                        f = cond.get(key, "")
-                        if f:
-                            all_consumed_flags.add(f)
-                for resp in node.get("response", []):
-                    rcond = resp.get("condition", {})
-                    if isinstance(rcond, dict):
+                for owner in (node, *node.get("response", [])):
+                    cond = owner.get("condition") or {}
+                    for c in cond if isinstance(cond, list) else [cond]:
                         for key in ("flag", "not_flag"):
-                            f = rcond.get(key, "")
+                            f = c.get(key, "")
                             if f:
                                 all_consumed_flags.add(f)
         # Collect from exit show_if

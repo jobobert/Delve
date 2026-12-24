@@ -312,6 +312,7 @@ def init(world_path: Path) -> None:
     import engine.quests as _q
     import engine.dialogue as _d
     import engine.crafting as _c
+    import engine.companion as _co
     _q._DATA_ROOT        = world_path
     _q._QUEST_CACHE      = {}
     _d._DATA_ROOT        = world_path
@@ -319,6 +320,9 @@ def init(world_path: Path) -> None:
     _d._PATH_MAP         = None
     _c._DATA_ROOT        = world_path
     _c._COMMISSION_CACHE = None
+    _co._DATA_ROOT       = world_path
+    _co._DEF_CACHE       = {}
+    _co._PATH_MAP_BUILT  = False
 
     # Try TOML first, fall back to legacy Python config.
     toml_cfg = _load_toml_cfg(world_path / "config.toml")
