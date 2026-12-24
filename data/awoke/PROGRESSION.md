@@ -323,6 +323,18 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
   `ives_afraid`, `ives_friend`, `ives_told`, `ives_has_drawing`, `ives_treated`, `ives_twelve`,
   `told_truth_twelve`, `vents_sealed`, `vents_ignored`, `deck4_open`, `deck5_open`, `main_goal`.
 
+**The dead** (every deck with aliens):
+
+- The engine hides a creature at 0 HP. To leave a body, start its `kill_script` with
+  `{ op = "spawn_item", item_id = "..." }`. The body is scenery with a `study` command, and it is saved.
+- Studying works once for each body: Alien Biology +1, 5 XP and a journal field note. Keep the reward
+  small, so killing never teaches more than looking.
+- Each body teaches one small, true fact. Keep the six insights, scent and the glands for their own steps.
+- A verb runs on the first match in the room, whatever name is typed. Where several bodies can lie in one
+  room, give them one shared script that moves on to the next, as in the Drone Nest.
+- Flags: `studied_curled`, `studied_stiff`, `studied_climbing`, `studied_scarred`, `studied_pale`,
+  `studied_huge`, `studied_mess`, `studied_laundry`, `studied_bunks`.
+
 ## 12. Build order
 
 1. ~~Make the three engine changes and update the config.~~ Done.

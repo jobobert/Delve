@@ -22,6 +22,9 @@ xp_reward   = 15
 gold_reward = 0
 hostile     = false
 dialogue    = "It does not react to your voice."
+kill_script = [
+  { op = "spawn_item", item_id = "d6_body_curled" },
+]
 
 [[npc]]
 id          = "stiff_drone"
@@ -39,6 +42,9 @@ xp_reward   = 10
 gold_reward = 0
 hostile     = false
 dialogue    = "Nothing. It might as well be stone."
+kill_script = [
+  { op = "spawn_item", item_id = "d6_body_stiff" },
+]
 
 [[npc]]
 id          = "climbing_drone"
@@ -56,6 +62,9 @@ xp_reward   = 20
 gold_reward = 0
 hostile     = true
 dialogue    = "It is not here to talk."
+kill_script = [
+  { op = "spawn_item", item_id = "d6_body_climbing" },
+]
 
 [[npc]]
 id          = "nest_drone_scarred"
@@ -86,6 +95,8 @@ round_script = [
   ] },
 ]
 kill_script = [
+  { op = "spawn_item", item_id = "d6_body_scarred" },
+  { op = "set_flag", flag = "body_scarred" },
   { op = "set_flag", flag = "killed_scarred" },
   { op = "if_flag", flag = "killed_pale", then = [ { op = "if_flag", flag = "killed_huge", then = [
     { op = "set_flag", flag = "nest_cleared" },
@@ -122,6 +133,8 @@ round_script = [
   ] },
 ]
 kill_script = [
+  { op = "spawn_item", item_id = "d6_body_pale" },
+  { op = "set_flag", flag = "body_pale" },
   { op = "set_flag", flag = "killed_pale" },
   { op = "if_flag", flag = "killed_scarred", then = [ { op = "if_flag", flag = "killed_huge", then = [
     { op = "set_flag", flag = "nest_cleared" },
@@ -158,6 +171,8 @@ round_script = [
   ] },
 ]
 kill_script = [
+  { op = "spawn_item", item_id = "d6_body_huge" },
+  { op = "set_flag", flag = "body_huge" },
   { op = "set_flag", flag = "killed_huge" },
   { op = "if_flag", flag = "killed_scarred", then = [ { op = "if_flag", flag = "killed_pale", then = [
     { op = "set_flag", flag = "nest_cleared" },

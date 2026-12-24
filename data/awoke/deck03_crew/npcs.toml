@@ -85,6 +85,7 @@ gold_reward = 0
 hostile     = false
 dialogue    = "It does not react to your voice."
 kill_script = [
+  { op = "spawn_item", item_id = "d3_body_mess" },
   { op = "set_flag", flag = "killed_mess" },
   { op = "message", text = "It folds up small. Behind it the vent is wide open, and the air coming out of it smells of earth." },
 ]
@@ -106,6 +107,7 @@ gold_reward = 0
 hostile     = false
 dialogue    = "It does not react to your voice."
 kill_script = [
+  { op = "spawn_item", item_id = "d3_body_laundry" },
   { op = "set_flag", flag = "killed_laundry" },
   { op = "message", text = "It drags a sheet down over itself as it goes. Behind it the vent is wide open." },
 ]
@@ -127,6 +129,7 @@ gold_reward = 0
 hostile     = false
 dialogue    = "It does not react to your voice."
 kill_script = [
+  { op = "spawn_item", item_id = "d3_body_bunks" },
   { op = "set_flag", flag = "killed_bunks" },
   { op = "message", text = "It stops. Behind it the vent is wide open, and the curtain beside it stirs." },
 ]

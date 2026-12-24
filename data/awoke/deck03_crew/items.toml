@@ -984,3 +984,77 @@ desc_long      = "You work it out. Nearly seven thousand days. In one place, abo
 slot           = ""
 scenery        = true
 display_prefix = "On the walls"
+
+# ── The dead ──────────────────────────────────────────────────────────────────
+# Killing an alien leaves its body (spawn_item in its kill_script). 'study' works once for each
+# body and sets studied_<which>. These are small facts only: how they speak, their glands
+# and why people are taken all belong to later decks (STORY_BIBLE.md section 5).
+
+[[item]]
+id         = "d3_body_mess"
+name       = "Dead Broad Drone"
+desc_short = "It lies on its side among the chairs."
+desc_long  = "One of its legs has hooked a cup by the handle. You unhook it and set the cup back on the table."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_mess", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_mess" },
+    { op = "message", text = "You bend a back leg and let go, and it snaps straight so hard that it stings your hand. There is hardly any muscle in it. It is a spring, with a catch. That is why they come so fast, and why they always go long. Once the catch is off, they cannot stop halfway." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: springs", text = "The back legs are springs with a catch. When one jumps it cannot stop short. Stay close and it goes past." },
+  ] },
+]
+
+[[item]]
+id         = "d3_body_laundry"
+name       = "Dead Long Drone"
+desc_short = "Half of it is still wrapped in a sheet."
+desc_long  = "Laid out straight, it is longer than you are. There is lint in every joint of every leg."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_laundry", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_laundry" },
+    { op = "message", text = "You pick the lint out of one joint. It has been teased into threads, laid all one way and packed in rolls, thin in front of the knee and thick behind, where it would not catch. You bend the leg with it in, and without it. It is lagging. It found a room full of warm fluff, and it worked out what it was for." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: lint", text = "The long one had packed its own joints with laundry lint to keep them warm. Nobody taught it that. There are no laundries where it comes from." },
+  ] },
+]
+
+[[item]]
+id         = "d3_body_bunks"
+name       = "Dead Lame Drone"
+desc_short = "The bound leg sticks out straight."
+desc_long  = "It died between two bunks, facing the wall. The silk on the bad leg is grey with handling."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_bunks", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_bunks" },
+    { op = "message", text = "You unwrap the leg. It broke in two places, and it was set: pulled straight, padded, and bound over and under so that the joint could still bend. The thread was changed as it healed, at least three times. It could not have reached to do that itself. You trained for years, and you could not have done it better." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the set leg", text = "The lame one's leg had been broken, and another drone had set it and changed the dressing until it healed. They look after their hurt." },
+  ] },
+]

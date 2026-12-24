@@ -723,3 +723,208 @@ desc_long      = "The bolts are powered, and there is not nearly enough power. Y
 slot           = ""
 scenery        = true
 display_prefix = "Here"
+
+# ── The dead ──────────────────────────────────────────────────────────────────
+# Killing an alien leaves its body (spawn_item in its kill_script). 'study' works once for each
+# body and sets studied_<which>. These are small facts only: how they speak, their glands
+# and why people are taken all belong to later decks (STORY_BIBLE.md section 5).
+#
+# The first match in the room answers a verb whatever name is typed, so in the Drone Nest all
+# three bodies share one script, which moves on to the next body not yet studied.
+# body_<which> is set along with the body. killed_<which> will not do: a save from before the
+# bodies existed can have the flag and no body.
+
+[[item]]
+id         = "d6_body_curled"
+name       = "Dead Curled Drone"
+desc_short = "It has come loose from the pipe at last."
+desc_long  = "It kept its curl. The inside of the bend is worn smooth and dark, in the exact shape of the pipe. It must have lain there for years."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_curled", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_curled" },
+    { op = "message", text = "You turn the blind head to your lamp. Where the eyes should be there is a row of small pits, each with a skin across it as thin as a soap bubble. You hold your palm near one, and the skin dimples. Pit vipers have these. It never saw you. It felt you, the way you feel an open oven." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: heat pits", text = "They have no eyes. A row of pits on the head senses heat, like a pit viper's. To them I am not a shape or a sound. I am a warm place." },
+  ] },
+]
+
+[[item]]
+id         = "d6_body_stiff"
+name       = "Dead Stiff Drone"
+desc_short = "This time it really is dead."
+desc_long  = "It looks almost exactly as it did before. That is the worst thing about it. You put your ear to the shell and count to thirty, and then you count to thirty again."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_stiff", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_stiff" },
+    { op = "message", text = "By rights it should be frozen solid. You open a joint, and what comes out runs, slowly, like syrup. It smells sweet. There is not one crystal of ice in it. Your own blood was swapped for something very like this before they shut the lid on you." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: no ice", text = "Their blood thickens in the cold but does not freeze. They can lie in the frost for years. We do the same thing to ourselves, with a machine." },
+  ] },
+]
+
+[[item]]
+id         = "d6_body_climbing"
+name       = "Dead Climbing Drone"
+desc_short = "Still steaming a little. Not for long."
+desc_long  = "Longer in the leg than the others you have seen, and wet all the way up. It has left a trail back to the hole."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_climbing", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_climbing" },
+    { op = "message", text = "Each foot is a pad with a ring of hooks around it. Pressed flat, it grips. Rolled, it lets go. It could cross a ceiling as easily as a floor. The hooks are packed with black soil and shreds of green leaf. Fresh green. Something is still growing, down there in the dark." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: feet", text = "Pads and hooks. Floors, walls and ceilings are all the same to them. This one had fresh leaf in its feet, from the deck below." },
+  ] },
+]
+
+[[item]]
+id         = "d6_body_scarred"
+name       = "Dead Scarred Drone"
+desc_short = "The silk on its shell has begun to lift at the edges."
+desc_long  = "The burn runs the whole length of one side. It is very old, and somebody has gone over it again and again, one thread at a time."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "body_scarred", then = [ { op = "if_not_flag", flag = "studied_scarred", then = [
+    { op = "message", text = "You kneel by the scarred one." },
+    { op = "set_flag", flag = "studied_scarred" },
+    { op = "message", text = "The burned edge shows the shell in section, laid down in rings, like a tree. You count them twice. Two wide, right at the center. Then nineteen, so narrow that you need a fingernail to feel them. Two good years. Nineteen hungry ones." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: rings", text = "The shell grows in yearly rings, as a tree does. The old one had two wide rings and then nineteen thin ones. Whatever they live on, they have been short of it for nineteen years." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "body_pale", then = [ { op = "if_not_flag", flag = "studied_pale", then = [
+    { op = "message", text = "You kneel by the pale one." },
+    { op = "set_flag", flag = "studied_pale" },
+    { op = "message", text = "The jaws are soft. They have never closed on anything hard. The stomach holds a spoonful of the same sweet syrup that runs in the big ones, and no silk of its own has ever come out of it. It could not have fed itself, or kept itself warm. The others were doing both." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the young one", text = "The smallest could not feed itself. The others gave it their own food, and the warmest place on the pipe." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "body_huge", then = [ { op = "if_not_flag", flag = "studied_huge", then = [
+    { op = "message", text = "You kneel by the huge one." },
+    { op = "set_flag", flag = "studied_huge" },
+    { op = "message", text = "The belly is as soft as the others. The back is not: thick, dull and split all over with little cracks. You have seen cracks like those on your own knuckles, in winter. It lay on the outside, against the draft, for years. It had the size to take the best place on the pipe, and it took the worst one." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the wall", text = "The biggest had frost damage all down its back and none on its belly. It was keeping the cold off the other two." },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You have learned what you can here." },
+]
+
+[[item]]
+id         = "d6_body_pale"
+name       = "Dead Pale Drone"
+desc_short = "It weighs about as much as a coat."
+desc_long  = "The shell is so thin that your lamp shines through it. You can see the shadow of your own hand on the other side."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "body_scarred", then = [ { op = "if_not_flag", flag = "studied_scarred", then = [
+    { op = "message", text = "You kneel by the scarred one." },
+    { op = "set_flag", flag = "studied_scarred" },
+    { op = "message", text = "The burned edge shows the shell in section, laid down in rings, like a tree. You count them twice. Two wide, right at the center. Then nineteen, so narrow that you need a fingernail to feel them. Two good years. Nineteen hungry ones." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: rings", text = "The shell grows in yearly rings, as a tree does. The old one had two wide rings and then nineteen thin ones. Whatever they live on, they have been short of it for nineteen years." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "body_pale", then = [ { op = "if_not_flag", flag = "studied_pale", then = [
+    { op = "message", text = "You kneel by the pale one." },
+    { op = "set_flag", flag = "studied_pale" },
+    { op = "message", text = "The jaws are soft. They have never closed on anything hard. The stomach holds a spoonful of the same sweet syrup that runs in the big ones, and no silk of its own has ever come out of it. It could not have fed itself, or kept itself warm. The others were doing both." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the young one", text = "The smallest could not feed itself. The others gave it their own food, and the warmest place on the pipe." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "body_huge", then = [ { op = "if_not_flag", flag = "studied_huge", then = [
+    { op = "message", text = "You kneel by the huge one." },
+    { op = "set_flag", flag = "studied_huge" },
+    { op = "message", text = "The belly is as soft as the others. The back is not: thick, dull and split all over with little cracks. You have seen cracks like those on your own knuckles, in winter. It lay on the outside, against the draft, for years. It had the size to take the best place on the pipe, and it took the worst one." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the wall", text = "The biggest had frost damage all down its back and none on its belly. It was keeping the cold off the other two." },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You have learned what you can here." },
+]
+
+[[item]]
+id         = "d6_body_huge"
+name       = "Dead Huge Drone"
+desc_short = "Even now it takes up most of the floor."
+desc_long  = "It fell across the way in. You have to climb over it to get past, and you find that you are being careful where you put your boots."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "body_scarred", then = [ { op = "if_not_flag", flag = "studied_scarred", then = [
+    { op = "message", text = "You kneel by the scarred one." },
+    { op = "set_flag", flag = "studied_scarred" },
+    { op = "message", text = "The burned edge shows the shell in section, laid down in rings, like a tree. You count them twice. Two wide, right at the center. Then nineteen, so narrow that you need a fingernail to feel them. Two good years. Nineteen hungry ones." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: rings", text = "The shell grows in yearly rings, as a tree does. The old one had two wide rings and then nineteen thin ones. Whatever they live on, they have been short of it for nineteen years." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "body_pale", then = [ { op = "if_not_flag", flag = "studied_pale", then = [
+    { op = "message", text = "You kneel by the pale one." },
+    { op = "set_flag", flag = "studied_pale" },
+    { op = "message", text = "The jaws are soft. They have never closed on anything hard. The stomach holds a spoonful of the same sweet syrup that runs in the big ones, and no silk of its own has ever come out of it. It could not have fed itself, or kept itself warm. The others were doing both." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the young one", text = "The smallest could not feed itself. The others gave it their own food, and the warmest place on the pipe." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "body_huge", then = [ { op = "if_not_flag", flag = "studied_huge", then = [
+    { op = "message", text = "You kneel by the huge one." },
+    { op = "set_flag", flag = "studied_huge" },
+    { op = "message", text = "The belly is as soft as the others. The back is not: thick, dull and split all over with little cracks. You have seen cracks like those on your own knuckles, in winter. It lay on the outside, against the draft, for years. It had the size to take the best place on the pipe, and it took the worst one." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the wall", text = "The biggest had frost damage all down its back and none on its belly. It was keeping the cold off the other two." },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You have learned what you can here." },
+]
