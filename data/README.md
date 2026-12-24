@@ -486,4 +486,5 @@ python wct/wct_server.py                     # direct (no browser auto-open)
 python tools/clean.py --all                  # wipe players, zone state, and caches
 python tools/clean.py --state                # zone state only
 python tools/clean.py --players              # player saves only
+python tools/clean.py --world awoke --all    # one world only (works with --state / --players too)
 ```

@@ -245,6 +245,7 @@ python tools/offline_bot.py --world first_world --quest ashwood_contract
 python tools/clean.py                        # interactive reset menu
 python tools/clean.py --all                  # full reset
 python tools/clean.py --cache / --state / --players
+python tools/clean.py --world awoke --all    # reset one world only (its characters and their state)
 ```
 
 ---

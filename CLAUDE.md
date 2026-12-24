@@ -14,6 +14,7 @@ python launch_web.py                      # game web frontend → http://localho
 python tools/validate.py                  # data integrity check — run after every data change
 python tools/validate.py --world first_world  # validate one world only
 python tools/clean.py --all              # wipe players, zone state, caches
+python tools/clean.py --world awoke --all  # same, but only one world's characters
 python tools/run_script.py <file> --player <name>  # run a standalone script file
 python tools/offline_bot.py --world first_world --turns 500
 python tools/critical_path.py --world first_world          # static quest/lock dependency analysis

@@ -79,10 +79,19 @@ Resets the project to a clean runtime state.
 ```
 python tools/clean.py              # interactive — prompts before deleting players
 python tools/clean.py --cache      # __pycache__ only
-python tools/clean.py --state      # data/zone_state/ only (NPC/item live state)
+python tools/clean.py --state      # each player's zone_state/ only (NPC/item live state)
 python tools/clean.py --players    # data/players/ only (character saves)
 python tools/clean.py --all        # everything, no prompt
+
+# One world only: add --world to any of these
+python tools/clean.py --world awoke            # zone state; asks before deleting players
+python tools/clean.py --world awoke --all      # its players, zone state and AI output, no prompt
+python tools/clean.py --world awoke --state    # keep the characters, reset the world around them
 ```
+
+`--world` touches only characters whose save belongs to that world. A save that names no world is
+listed and left alone. World data is never touched. `--world <id> --all` skips `__pycache__` and the bot's
+shared `stats.jsonl`. An unknown world or option stops the script before anything is deleted.
 
 ---
 
