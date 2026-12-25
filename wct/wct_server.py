@@ -190,8 +190,7 @@ class Edit:
             raise WctError(str(e)) from None
         finally:
             tmp.unlink(missing_ok=True)
-        raise WctError(f"Not saved: the game would misread this text: {_first_difference(want, got)!r}. "
-                       "A backslash before n or t is the usual cause.")
+        raise WctError(f"Not saved: the game would misread this text: {_first_difference(want, got)!r}.")
 
     def commit(self) -> str:
         """Write everything. Returns a note for the user, usually ""."""

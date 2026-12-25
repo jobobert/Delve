@@ -4789,7 +4789,7 @@ The WCT only accepts requests from its own page on your computer; other web page
 - Edits stay in the browser until you press **Save** (or Ctrl+S). Leaving an object, switching worlds, reloading or closing the tab with unsaved edits asks first, and discarding really discards.
 - A save changes only the object you edited. Everything else in the file, including comments and spacing, stays as it is.
 - Before a file is changed, the old version is copied to `wct/backups/<world_id>/` (the newest 20 of each file are kept). To undo a save, copy the backup over the file and click **Reload**.
-- After writing, the WCT reads the text back the way the game does. If the game would misread it (for example a backslash followed by `n` or `t`), nothing is saved and the status bar says why.
+- After writing, the WCT reads the text back the way the game does. If the game would misread it, nothing is saved and the status bar says why.
 - An ID can be used only once per type in a world. Creating, cloning or renaming to a used ID is refused.
 
 ---

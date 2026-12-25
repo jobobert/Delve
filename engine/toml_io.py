@@ -187,6 +187,15 @@ def _split_top_level(s: str) -> list[str]:
     return [p for p in parts if p]
 
 
+_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+
+
+def _unescape(s: str) -> str:
+    """Decode \\n, \\t, \\" and \\\\ in one pass, so an escaped backslash followed by n stays
+    a backslash and an n. Any other backslash is kept as written."""
+    return re.sub(r"\\(.)", lambda m: _ESCAPES.get(m.group(1), m.group(0)), s)
+
+
 def _parse_value(s: str) -> Any:
     s = s.strip()
     if s == "true":  return True
@@ -198,12 +207,7 @@ def _parse_value(s: str) -> Any:
     except ValueError:
         pass
     if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
-        inner = s[1:-1]
-        return (inner
-                .replace('\\"', '"')
-                .replace("\\n", "\n")
-                .replace("\\t", "\t")
-                .replace("\\\\", "\\"))
+        return _unescape(s[1:-1])
     if len(s) >= 2 and s[0] == "'" and s[-1] == "'":
         return s[1:-1]
     if s.startswith("[") and s.endswith("]"):
@@ -271,8 +275,9 @@ def load(path: Path) -> dict:
                 inner = src[i+3:end]
                 # Collapse newlines and indent to single spaces
                 collapsed = " ".join(inner.split())
-                # Escape any bare double-quotes inside, then wrap in double-quotes
-                collapsed = collapsed.replace('"', '\\"')
+                # Escape any bare double-quotes inside, then wrap in double-quotes.
+                # Pairs starting with a backslash are matched first, so \" is left alone.
+                collapsed = re.sub(r'\\.|"', lambda m: '\\"' if m.group() == '"' else m.group(), collapsed)
                 out.append(f'"{collapsed}"')
                 i = end + 3
             else:
