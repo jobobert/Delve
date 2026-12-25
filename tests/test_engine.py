@@ -1023,8 +1023,21 @@ class WebSession(LabCase):
         session.send("east")
         self.assertIn("[ @ ]", "".join(until("map")["lines"]))
         self.assertIs(session.last_map, seen[-1])   # for a page that is refreshed
-        session.send("quit")
+        session.quit()
         until("quit")
+
+    def test_quit_in_a_conversation(self):
+        from frontend.web_server import GameSession
+        self.write("a/dialogues/shopkeep.toml", '[[node]]\nid = "root"\nline = "Yes?"\n'
+                   '[[response]]\nnode = "root"\ntext = "Go on."\nnext = "root"\n')
+        session = GameSession(self.path, "Webby")
+        session.send("talk banker")
+        while session.output_queue.get(timeout=5)["type"] != "prompt":
+            pass
+        session.quit()
+        session._thread.join(timeout=5)
+        self.assertFalse(session.alive)
+        self.assertTrue(saves.store.exists("Webby"))
 
 
 class ScriptFilesInTools(unittest.TestCase):

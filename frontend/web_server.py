@@ -134,6 +134,7 @@ class GameSession:
         self._processor          = None   # set once engine initialises in _run
         self._last_char_snapshot = None   # cached by game thread; read safely by HTTP thread
         self.last_map            = None   # the latest "map" event, for a page that was refreshed
+        self._leaving            = False  # the player asked to quit, maybe in a conversation
         self._map_output         = None   # a list while _emit_map draws, else None
         self._thread = threading.Thread(
             target=self._run, daemon=True, name=f"game-{player_name}"
@@ -177,7 +178,7 @@ class GameSession:
 
             while not self._processor.quit_requested:
                 try:
-                    cmd = self.input_queue.get(timeout=0.5)
+                    cmd = "quit" if self._leaving else self.input_queue.get(timeout=0.5)
                 except queue.Empty:
                     continue
                 self._processor.process(cmd)
@@ -201,6 +202,8 @@ class GameSession:
         Queues a ``prompt`` event so the browser can display the prompt, then
         blocks until the client sends a response via POST /command.
         """
+        if self._leaving:
+            return "quit"
         if prompt and prompt.strip():
             self.output_queue.put({"type": "prompt", "text": prompt.strip()})
         return self.input_queue.get()   # blocks until the client responds
@@ -302,6 +305,11 @@ class GameSession:
     def send(self, cmd: str) -> None:
         """Push a command string into the engine's input queue."""
         self.input_queue.put(cmd)
+
+    def quit(self) -> None:
+        """Save and end the session. If a conversation is open, that ends first."""
+        self._leaving = True
+        self.input_queue.put("quit")
 
     @property
     def status(self) -> dict:
@@ -527,7 +535,7 @@ class GameHandler(BaseHTTPRequestHandler):
         elif path == "/quit":
             gs = _game_session
             if gs and gs.alive:
-                gs.send("quit")
+                gs.quit()
             self._send_json({"ok": True})
 
         elif path == "/shutdown":
