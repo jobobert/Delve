@@ -24,7 +24,7 @@ these have shipped in real worlds and gone unnoticed for months.
 
 So this validator treats "parses fine, does nothing" as an ERROR:
   - unknown script ops, and unknown attributes on known ops
-    (validate_script_ops — the op table is derived from engine/script.py itself,
+    (validate_script_ops — the op table is the engine's own, engine/ops,
      so it can never drift out of date)
   - show_if on a [[response]] (responses are filtered on `condition`)
   - item command verbs shadowed by built-in engine verbs
@@ -52,6 +52,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from engine.toml_io import load as toml_load
 import engine.world_config as wc
 import engine.content as content
+from engine.commands import VERBS
+from engine.ops import ATTRIBUTES
 from engine.validate_world import validate_world as _run_core_checks
 
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -625,7 +627,6 @@ def validate_orphaned_tables() -> None:
             )
 
 
-ENGINE_DIR = Path(__file__).parent.parent / "engine"
 
 # Wrong-key mistakes that are common enough to deserve a pointed message rather
 # than the generic "unknown attribute" one. Keyed by (op, wrong_key).
@@ -645,44 +646,6 @@ _UNIVERSAL_OP_KEYS = {
 }
 
 
-def engine_op_table() -> dict[str, set[str]]:
-    """Extract {op_name: {attribute names}} straight from engine/script.py.
-
-    Deriving this from the engine rather than hand-maintaining a list means the
-    check can never drift out of date — a new op is understood the moment it is
-    implemented. If extraction breaks (script.py restructured), that is reported
-    as an error rather than silently disabling the check, which would be exactly
-    the failure mode this function exists to prevent.
-    """
-    import re
-
-    path = ENGINE_DIR / "script.py"
-    try:
-        src = path.read_text(encoding="utf-8")
-        body = src.split("def _exec", 1)[1]
-    except Exception as e:
-        err(f"validate: cannot read the engine op table from {path} — {e}. "
-            f"Script-op validation was skipped; fix this before trusting a pass.")
-        return {}
-
-    table: dict[str, set[str]] = {}
-    for chunk in re.split(r"\n        (?:el)?if name (?:==|in) ", body)[1:]:
-        head, _, rest = chunk.partition(":")
-        seg = rest.split("elif name")[0]
-        attrs = set(re.findall(r'op\.get\(\s*"([a-z_]+)"', seg))
-        attrs |= set(re.findall(r'op\[\s*"([a-z_]+)"\s*\]', seg))
-        for name in re.findall(r'"([a-z_]+)"', head):
-            table.setdefault(name, set()).update(attrs)
-
-    # Sanity floor: the engine has ~75 ops. A tiny result means the parse broke.
-    if len(table) < 40:
-        err(f"validate: only {len(table)} script ops could be extracted from "
-            f"{path} — the extraction pattern no longer matches the source. "
-            f"Script-op validation is unreliable until this is fixed.")
-        return {}
-    return table
-
-
 def validate_script_ops() -> None:
     """Check every script op against the engine's actual op table.
 
@@ -692,10 +655,6 @@ def validate_script_ops() -> None:
     check in the file: it is how `temp_stat`, `bonus_damage`, `if_has_item`,
     `prestige delta` and `apply_status status` all shipped as no-ops.
     """
-    table = engine_op_table()
-    if not table:
-        return   # engine_op_table already raised an error
-
     def scan(ops, where: str) -> None:
         if not isinstance(ops, list):
             return
@@ -703,20 +662,20 @@ def validate_script_ops() -> None:
             if not isinstance(op, dict):
                 continue
             name = op.get("op", "")
-            if name and name not in table:
-                near = sorted(k for k in table
+            if name and name not in ATTRIBUTES:
+                near = sorted(k for k in ATTRIBUTES
                               if k.startswith(name[:4]) or name.startswith(k[:4]))
                 hint = f" Did you mean: {', '.join(near[:3])}?" if near else ""
                 err(f"{where}: unknown script op '{name}' — the engine ignores "
                     f"unrecognised ops, so this line does nothing at all.{hint}")
             elif name:
                 for key in op:
-                    if key in _UNIVERSAL_OP_KEYS or key in table[name]:
+                    if key in _UNIVERSAL_OP_KEYS or key in ATTRIBUTES[name]:
                         continue
                     why = _CONFUSABLE_ATTRS.get((name, key))
                     detail = f" — {why}" if why else (
                         f" — the engine never reads it. Valid: "
-                        f"{', '.join(sorted(table[name])) or '(none)'}")
+                        f"{', '.join(sorted(ATTRIBUTES[name])) or '(none)'}")
                     err(f"{where}: op '{name}' has attribute '{key}'{detail}.")
             for branch in ("then", "else", "on_pass", "on_fail", "ops"):
                 scan(op.get(branch), where)
@@ -839,42 +798,20 @@ def validate_silent_key_mistakes() -> None:
     # ── item command verbs shadowed by built-in commands ──────────────────────
     # "Built-in engine verbs always take priority over item commands", so an
     # item command named after one can never fire.
-    try:
-        import re as _re
-        cmds_src = (ENGINE_DIR / "commands.py").read_text(encoding="utf-8")
-        blk = cmds_src.split("self._commands", 1)[1][:8000]
-        builtin_verbs = set(_re.findall(r'"([a-z_]+)":\s*self\._cmd', blk))
-    except Exception as e:
-        builtin_verbs = set()
-        err(f"validate: cannot read the built-in verb table from "
-            f"{ENGINE_DIR / 'commands.py'} — {e}. Item-command verb collision "
-            f"checking was skipped.")
-    # A tiny result means the extraction pattern stopped matching — say so rather
-    # than quietly passing every world.
-    if builtin_verbs and len(builtin_verbs) < 20:
-        err(f"validate: only {len(builtin_verbs)} built-in verbs extracted from "
-            f"commands.py — the pattern no longer matches. Item-command verb "
-            f"collision checking is unreliable until this is fixed.")
-
-    # Movement words (pull, push, climb, enter...) are registered from DIRECTIONS,
-    # not in the table above, and shadow item commands in the same way.
-    if builtin_verbs:
-        from engine.commands import DIRECTIONS
-        builtin_verbs |= set(DIRECTIONS)
-        for zone_folder in zone_dirs():
-            for path in sorted(zone_folder.glob("*.toml")):
-                data = load_safe(path)
-                if not data:
-                    continue
-                rel = path.relative_to(DATA_DIR.parent)
-                for item in data.get("item", []):
-                    for cmd in item.get("commands", []):
-                        verb = str(cmd.get("verb", "")).lower()
-                        if verb in builtin_verbs:
-                            err(f"{rel}: item '{item.get('id', '?')}' defines the "
-                                f"command verb '{verb}', which is a built-in engine "
-                                f"command. Built-ins always win, so this verb can "
-                                f"never fire — rename it.")
+    for zone_folder in zone_dirs():
+        for path in sorted(zone_folder.glob("*.toml")):
+            data = load_safe(path)
+            if not data:
+                continue
+            rel = path.relative_to(DATA_DIR.parent)
+            for item in data.get("item", []):
+                for cmd in item.get("commands", []):
+                    verb = str(cmd.get("verb", "")).lower()
+                    if verb in VERBS:
+                        err(f"{rel}: item '{item.get('id', '?')}' defines the "
+                            f"command verb '{verb}', which is a built-in engine "
+                            f"command. Built-ins always win, so this verb can "
+                            f"never fire — rename it.")
 
     # ── style passive schema ──────────────────────────────────────────────────
     for zone_folder in zone_dirs():

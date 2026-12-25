@@ -182,15 +182,9 @@ class QuestTracker:
             f"║  {complete_msg}"))
 
         # Award rewards
-        runner = ScriptRunner(ctx)
-        for reward in quest.get("reward", []):
-            rtype  = reward.get("type","")
-            if rtype == "gold":
-                runner._exec({"op":"give_gold","amount":reward.get("amount",0)})
-            elif rtype == "xp":
-                runner._exec({"op":"give_xp","amount":reward.get("amount",0)})
-            elif rtype == "item":
-                runner._exec({"op":"give_item","item_id":reward.get("item_id","")})
+        ops = {"gold": "give_gold", "xp": "give_xp", "item": "give_item"}
+        ScriptRunner(ctx).run([{**reward, "op": ops[reward["type"]]}
+                               for reward in quest.get("reward", []) if reward.get("type") in ops])
 
         ctx.bus.emit(Event.OUTPUT, Msg(Tag.QUEST, "╚" + "═" * 36))
 

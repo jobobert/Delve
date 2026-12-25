@@ -4,8 +4,7 @@ For Claude.txt
 *.docx
 tools/ai_sessions/*
 *.pdf
-*/__pycache__
-data/*/__pycache__
+__pycache__/
 config.py
 !data/*/config.py
 config - Copy.py

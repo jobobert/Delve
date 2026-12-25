@@ -371,7 +371,7 @@ class CLIFrontend:
         engine (e.g. "Corrupted Wolf 1") so the auto-attack loop can send an
         unambiguous command every swing.
 
-        Uses the same _numbered_npcs logic as the engine:
+        Uses the same numbered_npcs logic as the engine:
           "wolf"   → "Corrupted Wolf 1"  (first match, no error)
           "wolf 1" → "Corrupted Wolf 1"
           "wolf 2" → "Corrupted Wolf 2"
@@ -380,7 +380,7 @@ class CLIFrontend:
         from engine.commands import CommandProcessor
         room  = self.world.prepare_room(self.player.room_id, self.player)
         alive = [n for n in room.get("_npcs", []) if n.get("hp", 1) > 0] if room else []
-        numbered = CommandProcessor._numbered_npcs(alive)
+        numbered = CommandProcessor.numbered_npcs(alive)
         t = partial.lower().strip()
 
         # Exact match against display name
@@ -429,7 +429,7 @@ class CLIFrontend:
 
             # Get numbered list of live NPCs that match the base name
             alive = [n for n in npcs if n.get("hp", 0) > 0]
-            numbered = CommandProcessor._numbered_npcs(alive)
+            numbered = CommandProcessor.numbered_npcs(alive)
             matching = [(npc, dn) for npc, dn in numbered
                         if base_name in dn.lower()]
 
