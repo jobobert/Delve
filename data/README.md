@@ -226,7 +226,7 @@ Use `slot = ""` for non-equippable items (consumables, quest items, resources).
 |-------|---------|
 | `scenery = true` | Cannot be picked up; stays in room |
 | `respawn = true` | Reappears each zone load |
-| `no_drop = true` | Cannot be dropped; excluded from death corpse |
+| `no_drop = true` | Cannot be dropped or sold; stays with the player on death. Use it for quest items |
 | (any tag in `tags`) | Item tags include the exit's `lock_tag` value to unlock it |
 | `on_get = [...]` | Script ops run when the item is picked up |
 | `on_use = [...]` | Script ops run when the item is used |
@@ -387,10 +387,14 @@ Grant via `{ op = "give_companion", companion_id = "..." }` in a dialogue script
 The engine uses its own TOML parser (`engine/toml_io.py`) that extends the spec:
 
 - **Multi-line inline tables** — used for exit definitions with lock data
-- **Triple-quoted strings** — for dialogue text containing embedded quotes
+- **Triple-quoted strings** (`"""` or `'''`) — for text containing quotes; line breaks in them
+  become spaces
 
 Standard tools (`tomllib`, `tomli`, most linters) will reject these. Always
 parse data files with `from engine.toml_io import load`.
+
+A mistake in a file costs only the line or value it is in. The game names the file and line
+when it reads it, and so does `python tools/validate.py`.
 
 ### Exit formats
 

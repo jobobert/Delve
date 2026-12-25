@@ -3,6 +3,7 @@ content.py — Everything the files of one world define.
 
 This is the only engine module that knows how a world folder is laid out and reads it:
 
+  <world>/config.toml                    settings, see world_config.py
   <world>/<zone>/zone.toml               display name
   <world>/<zone>/*.toml                  [[room]] [[item]] [[npc]], in any files
   <world>/<zone>/processes.toml          [[process]]
@@ -20,8 +21,8 @@ again picks up edited files.
 Zones are read in alphabetical order. When two files define the same ID the first wins;
 tools/validate.py reports the second.
 
-A file that can't be read is skipped and listed in `problems`, so a slip in one file
-doesn't stop the game but doesn't go unnoticed either.
+A mistake in a file is skipped and listed in `problems`, so a slip doesn't stop the game
+but doesn't go unnoticed either.
 
 What is in here never changes during play. The live world, with everything the player did
 to it, is engine/world.py.
@@ -65,23 +66,33 @@ def spawn_ids(room: dict) -> list[str]:
 class Content:
     def __init__(self, world_path: Path):
         self.path = world_path
-        self.problems: list[str] = []     # one line for each file that couldn't be read
+        self.problems: list[str] = []     # what report() was told
         self._dialogue_files: dict[Path, dict | None] = {}
 
     # ── Reading files ─────────────────────────────────────────────────────────
 
     def read(self, path: Path) -> dict | None:
-        """One file's data, or None (and a line in `problems`) if it can't be read."""
+        """One file's data, without anything that couldn't be understood, which is
+        reported. None if the file can't be read at all."""
+        name = path.relative_to(self.path).as_posix()
+        mistakes: list[str] = []
         try:
-            return toml_load(path)
-        except Exception as e:
-            name    = path.relative_to(self.path).as_posix()
-            problem = (f"World file {name} is missing." if isinstance(e, FileNotFoundError)
-                       else f"World file {name} can't be read: {e}")
-            log.warn("content", problem)
-            if problem not in self.problems:
-                self.problems.append(problem)
+            data = toml_load(path, mistakes)
+        except FileNotFoundError:
+            self.report(f"World file {name} is missing.")
             return None
+        except (OSError, UnicodeDecodeError) as e:
+            self.report(f"World file {name} can't be read: {e}")
+            return None
+        for mistake in mistakes:
+            self.report(f"World file {name}, {mistake}")
+        return data
+
+    def report(self, problem: str) -> None:
+        """Note something wrong with the world files. The player is told once."""
+        if problem not in self.problems:
+            log.warn("content", problem)
+            self.problems.append(problem)
 
     def files(self, folder: str = "") -> Iterator[tuple[str, Path, dict]]:
         """(zone_id, path, data) of every readable file directly in each zone, or in the
@@ -97,6 +108,12 @@ class Content:
         for _, _, data in self.files(folder):
             _add(found, data.get(key, []))
         return found
+
+    @cached_property
+    def config(self) -> dict | None:
+        """config.toml, for world_config. None if the world has none."""
+        path = self.path / "config.toml"
+        return self.read(path) if path.exists() else None
 
     # ── Rooms, items, NPCs, processes ─────────────────────────────────────────
 

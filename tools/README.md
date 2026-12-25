@@ -55,12 +55,12 @@ fine, does nothing"** as an error:
 | Style passive schema | Unreachable `trigger`, `script` instead of `on_activate`, percentage `chance` |
 | Commission `materials` shape | Tables instead of item-id strings — the commission can never start |
 
-The op table is **derived from `engine/script.py` at run time**, so it cannot drift
-out of date: implement a new op and the validator understands it immediately.
+The lists of ops and verbs are the engine's own (`engine/ops`, `engine/commands`), so a new
+op is understood as soon as it is written.
 
-If a check cannot run — because it introspects engine source that has since been
-restructured — that is reported as an **error**, never skipped. A pass has to mean
-the checks actually ran.
+Mistakes in a file are listed with their line number: a bracket or quote that is never
+closed, text without quotes, a key given twice in one block (often a missing `[[room]]`
+above it). The game skips the same things and says so when it starts.
 
 ```
 python tools/validate.py
@@ -247,11 +247,11 @@ at scale.
 **Requires:** `ANTHROPIC_API_KEY` environment variable.
 
 ```
-python tools/ai_player.py
-python tools/ai_player.py --name Scout --turns 500
-python tools/ai_player.py --goal "complete the ashwood_contract quest"
-python tools/ai_player.py --model claude-opus-4-6 --verbose
-python tools/ai_player.py --out logs/
+python tools/ai_player.py play
+python tools/ai_player.py play --name Scout --turns 500
+python tools/ai_player.py play --goal "complete the ashwood_contract quest"
+python tools/ai_player.py play --model claude-opus-4-6 --verbose
+python tools/ai_player.py play --out logs/
 ```
 
 | Flag | Default | Description |

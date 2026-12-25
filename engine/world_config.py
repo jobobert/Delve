@@ -122,18 +122,6 @@ DEFEAT:           dict           = dict(_DEFEAT_DEFAULTS)
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
-def _load_toml_cfg(cfg_path: Path) -> dict | None:
-    """Load a config.toml by path; return the parsed dict or None on failure."""
-    if not cfg_path.exists():
-        return None
-    # Import locally to avoid circular imports during module-level setup.
-    from engine.toml_io import load as toml_load
-    try:
-        return toml_load(cfg_path)
-    except Exception:
-        return None
-
-
 def _load_py_cfg(cfg_path: Path):
     """Load a legacy config.py by path; return the module or None on failure."""
     if not cfg_path.exists():
@@ -302,10 +290,8 @@ def init(world_path: Path) -> None:
     Must be called before World() is instantiated or any game logic runs.
     Safe to call multiple times (e.g., switching worlds between sessions).
     """
-    content.use(world_path)
-
     # Try TOML first, fall back to legacy Python config.
-    toml_cfg = _load_toml_cfg(world_path / "config.toml")
+    toml_cfg = content.use(world_path).config
     if toml_cfg is not None:
         _init_from_toml(toml_cfg)
     else:
@@ -325,7 +311,7 @@ def peek_world_name(world_path: Path) -> str:
 
     Used for world-selection menus. Falls back to the folder name on failure.
     """
-    toml_cfg = _load_toml_cfg(world_path / "config.toml")
+    toml_cfg = content.Content(world_path).config
     if toml_cfg is not None:
         return str(_get_t(toml_cfg, "world_name", world_path.name))
     py_cfg = _load_py_cfg(world_path / "config.py")

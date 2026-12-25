@@ -81,7 +81,7 @@ def _files_by_name(world_path: Path, folder: str) -> dict[str, Path]:
 
 def load_dialogue_tree(path: Path) -> dict[str, dict]:
     """Load a dialogue TOML into {node_id: node_dict} with responses attached."""
-    raw   = _toml_load(path)
+    raw   = _toml_load(path, [])
     nodes = {n["id"]: dict(n) for n in raw.get("node", []) if n.get("id")}
     for resp in raw.get("response", []):
         pid = resp.get("node", "")
@@ -91,7 +91,7 @@ def load_dialogue_tree(path: Path) -> dict[str, dict]:
 
 
 def load_quest(path: Path) -> dict:
-    return _toml_load(path)
+    return _toml_load(path, [])
 
 
 # ── Reachability ──────────────────────────────────────────────────────────────

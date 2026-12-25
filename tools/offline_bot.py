@@ -162,7 +162,7 @@ class WorldModel:
     def _scan_zone(self, zone_dir: Path) -> None:
         for toml_path in sorted(zone_dir.glob("*.toml")):
             try:
-                data = toml_load(toml_path)
+                data = toml_load(toml_path, [])
             except Exception:
                 continue
 
@@ -203,7 +203,7 @@ class WorldModel:
         if crafting_dir.is_dir():
             for toml_path in sorted(crafting_dir.glob("*.toml")):
                 try:
-                    data = toml_load(toml_path)
+                    data = toml_load(toml_path, [])
                 except Exception:
                     continue
                 for comm in data.get("commission", []):
@@ -218,7 +218,7 @@ class WorldModel:
         for toml_path in sorted(dlg_dir.glob("*.toml")):
             npc_id = toml_path.stem
             try:
-                data = toml_load(toml_path)
+                data = toml_load(toml_path, [])
             except Exception:
                 continue
             self._index_dialogue_ops(npc_id, data)

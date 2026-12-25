@@ -105,6 +105,9 @@ class Trading(Commands):
         if not item:
             self._out(Tag.ERROR, f"You aren't carrying '{args}'.")
             return
+        if item.get("no_drop"):
+            self._out(Tag.ERROR, f"You'd better hold on to {item['name']}.")
+            return
         # Sell price = half of buy price, rounded down
         buy_price = next(
             (e["price"] for e in npc.get("shop", [])
@@ -112,8 +115,7 @@ class Trading(Commands):
             None
         )
         if buy_price is None:
-            # Not in shop list — offer 1g for anything equippable, 0 otherwise
-            buy_price = 2 if item.get("slot") in ("weapon","armor") else 0
+            buy_price = 0   # not something this shop sells: it pays 1
         sell_price = max(1, buy_price // 2)
         self.player.remove_item(item)
         self.player.gold += sell_price

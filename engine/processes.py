@@ -26,8 +26,7 @@ script_file = "scripts/caravan_tick.toml"
 # Option A3 — Python script file (world-relative path to a .py file)
 # The file must define a top-level run(ctx) function.
 # ctx exposes: ctx.player, ctx.world, ctx.bus, ctx.quests, ctx.processes
-# Exceptions are caught and silently ignored so a broken script never
-# crashes the game.  The module is reloaded on every fire.
+# If it fails, the game goes on and the player is told once.  The module is reloaded on every fire.
 script_py = "scripts/discord_notify.py"
 
 # Option B — NPC route: walk an NPC along waypoints
@@ -62,11 +61,12 @@ Notes
 """
 
 from __future__ import annotations
-
+import importlib.util
 from typing import TYPE_CHECKING
 
 import engine.content as content
 import engine.saves as saves
+from engine.script import ScriptRunner
 
 if TYPE_CHECKING:
     from engine.script import GameContext
@@ -151,27 +151,24 @@ class ProcessManager:
 
         script = proc.get("script")
         if script:
-            from engine.script import ScriptRunner
             ScriptRunner(ctx).run(script)
 
         script_file = proc.get("script_file", "")
         if script_file:
-            from engine.script import ScriptRunner
             ScriptRunner(ctx).run(content.current.script_ops(script_file))
 
         script_py = proc.get("script_py", "")
         if script_py:
-            py_path = content.current.path / script_py
-            if py_path.exists():
-                try:
-                    import importlib.util
-                    spec = importlib.util.spec_from_file_location("_proc_script", py_path)
-                    mod  = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(mod)  # type: ignore[union-attr]
-                    if callable(getattr(mod, "run", None)):
-                        mod.run(ctx)
-                except Exception:
-                    pass
+            try:
+                spec = importlib.util.spec_from_file_location(
+                    "_proc_script", content.current.path / script_py)
+                mod  = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                if callable(getattr(mod, "run", None)):
+                    mod.run(ctx)
+            except Exception as e:
+                content.current.report(
+                    f"World file {script_py} failed: {type(e).__name__}: {e}")
 
     def _advance_route(self, proc: dict, st: dict, ctx: "GameContext",
                        route: list, npc_id: str) -> None:
@@ -203,7 +200,6 @@ class ProcessManager:
 
         next_room_id = route[next_idx].get("room_id", "")
         if next_room_id:
-            from engine.script import ScriptRunner
             ScriptRunner(ctx).run([
                 {"op": "move_npc", "npc_id": npc_id, "to_room": next_room_id}
             ])

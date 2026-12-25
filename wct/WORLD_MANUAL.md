@@ -607,7 +607,7 @@ Items are defined in `[[item]]` blocks in a zone's `items.toml`.
 | `weapon_tags` | list | No | Tags for fighting-style weapon affinity matching |
 | `armor_tags` | list | No | Tags for fighting-style armor affinity matching |
 | `respawn` | bool | No | `false` = gone once picked up. `true` = a new one is there when the zone next loads (the player went two zones away, or quit and came back) |
-| `no_drop` | bool | No | `true` = cannot be dropped; stays with player on death |
+| `no_drop` | bool | No | `true` = cannot be dropped or sold; stays with player on death. Quest items need it: a shop buys anything else for at least 1. It can still be given to an NPC that accepts it, or banked |
 | `scenery` | bool | No | `true` = visible but cannot be picked up |
 | `consumable_key` | bool | No | `true` = item is removed from inventory after successfully unlocking a door |
 | `consumable_key_msg` | string | No | Message shown when key is consumed (default: `"The {name} crumbles after use."`) — only used if `consumable_key = true` |
@@ -1615,8 +1615,10 @@ Checks `tags` array on every inventory and equipped item.
 | `room_id` | string | — | Destination room ID |
 | `message` | string | `""` | Optional system-tagged message before teleport |
 
-After teleportation the destination room's description and `on_enter` script run
-automatically.
+The player arrives as if they had walked in: the room is described, a `town` room becomes
+their waking place, hostile NPCs strike first, `on_enter` runs and a companion follows if it
+may. When an `on_enter` or `on_exit` script teleports the player, the room they were
+entering is left behind: its remaining arrival steps are skipped.
 
 *Use case:* Portals, boss arenas, trap rooms, quest teleporters.
 
@@ -4165,6 +4167,8 @@ Any script can run a file using `run_script_file`. The path is relative to the w
 {op = "run_script_file", path = "scripts/drake_returns.toml"}
 ```
 
+The file's ops become part of the script that runs it: a `fail` in the file stops both.
+
 ### 19.3 CLI Tool
 
 Run a script against a specific character from the command line:
@@ -4325,7 +4329,7 @@ ops = [
 ]
 ```
 
-Both `script` and `script_file` may be defined on the same process; the inline `script` runs first, then the file. If the file is missing or cannot be parsed, it is silently skipped.
+Both `script` and `script_file` may be defined on the same process; the inline `script` runs first, then the file. If the file is missing or has mistakes, the player is told once and the rest still runs.
 
 #### 21.2.2 Python Script Files (script_py)
 
@@ -4384,7 +4388,7 @@ def run(ctx):
 
 **Rules and safety:**
 - The `.py` file is reloaded from disk on **every** fire, so edits take effect immediately without restarting the server.
-- All exceptions are caught silently — a broken script never crashes the game or interrupts the player.
+- A script that fails never crashes the game. The player is told once, with the error.
 - `ctx.player` is the live player object; writes to it (e.g. setting flags, adjusting gold) take effect immediately and are saved on the next player save.
 - The script runs synchronously on the game tick, so keep network calls short or fire-and-forget with a timeout. Long-running operations will delay the player's response.
 - No sandboxing is applied. Scripts have full Python access. Only use `script_py` with trusted content.
@@ -4552,7 +4556,7 @@ to NPCs. Equipping an item into a slot replaces the previous item in that slot.
 
 ## Appendix C — All Script Ops (Quick Reference)
 
-Unknown op names are **silently ignored** — forward-compatible with new engine versions.
+Unknown op names are **ignored** by the game; `tools/validate.py` reports them.
 
 **Output**
 
@@ -4613,7 +4617,7 @@ Unknown op names are **silently ignored** — forward-compatible with new engine
 | `lock_exit` | `room_id`, `direction` | Lock a door |
 | `teleport_player` | `room_id`, `message` | Move player to any room |
 | `move_npc` | `npc_id`, `to_room` | Move NPC between rooms |
-| `move_item` | `item_id`, `to_room`, `from_room` | Move room item |
+| `move_item` | `item_id`, `to_room`, `from_room` | Move an item lying in a room; `"current"` is the player's room |
 
 **Companions**
 

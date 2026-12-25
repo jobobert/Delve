@@ -52,7 +52,6 @@ Active companion state (stored on Player.companion):
 """
 
 from __future__ import annotations
-from typing import Any
 
 from engine.events import Event
 from engine.msg import Msg, Tag

@@ -64,7 +64,7 @@ def move_npc(run, npc_id="", to_room=""):
 
 @op("teleport_player")
 def teleport_player(run, room_id="", message=""):
-    """Move the player. The new room is shown and its on_enter runs."""
+    """Move the player. They arrive as if they had walked in, on_enter and all."""
     if message:
         run.emit(Tag.SYSTEM, message)
     world, player = run.world, run.player
@@ -72,9 +72,7 @@ def teleport_player(run, room_id="", message=""):
         run.emit(Tag.ERROR, f"[teleport_player: room '{room_id}' not found]")
         return
     player.room_id = room_id
-    player.visited_rooms.add(room_id)
-    world.evict_distant_zones(world.zone_for_room(room_id))
-    run.ctx.bus.emit(Event.LOOK_ROOM)   # CommandProcessor does the rest
+    run.ctx.bus.emit(Event.LOOK_ROOM)   # CommandProcessor._arrive does the rest
 
 
 @op("give_companion")

@@ -71,6 +71,9 @@ class Items(Commands):
         if not item:
             self._out(Tag.ERROR, f"You aren't carrying '{args}'.")
             return
+        if item.get("no_drop"):
+            self._out(Tag.ERROR, f"You'd better hold on to {item['name']}.")
+            return
         self.player.remove_item(item)
         self._current_room().setdefault("items", []).append(item)
         self._out(Tag.ITEM, f"You drop {item['name']}.")

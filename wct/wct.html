@@ -5329,10 +5329,10 @@ async function save() {
     // op schema: op → [{key, type, label, options?}]
     // types: text, num, bool, item_ref, npc_ref, room_ref, quest_ref, skill_ref, style_ref,
     //        flag, effect, tag, num_or_star, branch (special: renders then/else sub-lists)
-    // Built-in engine verbs (engine/commands.py `self._commands`). An
+    // Built-in engine verbs (the @command verbs in engine/commands/). An
     // [[item.commands]] verb that matches one of these can never fire, because
-    // built-ins are dispatched first. Keep in step if commands.py gains a verb;
-    // tools/validate.py checks the same thing against the live source.
+    // built-ins are dispatched first. tests/test_engine.py fails when this list or
+    // OP_SCHEMA differs from the engine's.
     const BUILTIN_VERBS = new Set([
       'alias', 'aliases', 'attack', 'attempt', 'balance', 'bank', 'buy', 'chop',
       'collect', 'commission', 'commissions', 'companion', 'deposit', 'dismiss',
@@ -5350,7 +5350,7 @@ async function save() {
       set_flag: [{ key: 'flag', type: 'flag', label: 'flag' }],
       clear_flag: [{ key: 'flag', type: 'flag', label: 'flag' }],
       give_gold: [{ key: 'amount', type: 'num', label: 'amount' }],
-      take_gold: [{ key: 'amount', type: 'num', label: 'amount' }],
+      take_gold: [{ key: 'amount', type: 'num', label: 'amount' }, { key: 'silent', type: 'bool', label: 'silent' }],
       give_xp: [{ key: 'amount', type: 'num', label: 'amount' }, { key: 'silent', type: 'bool', label: 'silent' }],
       heal: [{ key: 'amount', type: 'num', label: 'amount' }],
       set_hp: [{ key: 'amount', type: 'num', label: 'amount' }],

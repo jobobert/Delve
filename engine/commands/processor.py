@@ -85,31 +85,27 @@ class CommandProcessor(Looking, Moving, Fighting, Items, People, Character, Trad
                 self._run_room_on_enter(room)
         self._resolve_defeat()
 
-    def process(self, raw: str) -> None:
-        raw = raw.strip()
-        if not raw:
-            return
-        # Semicolon chaining — split before alias expansion so macros work
-        if ';' in raw:
-            defeats = self._defeats
-            for part in raw.split(';'):
-                part = part.strip()
-                if part:
-                    self.process(part)
-                if self._defeats != defeats:
-                    break   # woke up elsewhere — the rest no longer applies
-            return
-        parts = raw.lower().split(None, 1)
-        verb  = parts[0]
-        args  = parts[1] if len(parts) > 1 else ""
+    def process(self, raw: str, expand_aliases: bool = True) -> None:
+        """Run a line the player typed: one command, or several separated by ';'."""
+        defeats = self._defeats
+        # "alias pick get rock; drop rock" is one command, which stores the whole line.
+        whole = raw.lower().split(None, 1)[:1] in (["alias"], ["aliases"])
+        for part in [raw] if whole else raw.split(";"):
+            if part.strip():
+                self._process_one(part.strip(), expand_aliases)
+                self._report_problems()
+            if self._defeats != defeats or self._quit_requested:
+                break   # woke up elsewhere, or left: the rest no longer applies
 
-        # Expand player-defined aliases before dispatch
-        expansion = self.player.aliases.get(verb)
-        if expansion:
-            expanded = (expansion + " " + args).strip() if args else expansion
-            exp_parts = expanded.split(None, 1)
-            verb  = exp_parts[0]
-            args  = exp_parts[1] if len(exp_parts) > 1 else ""
+    def _process_one(self, raw: str, expand_aliases: bool) -> None:
+        verb, _, args = raw.lower().partition(" ")
+        args = args.strip()
+
+        # An alias stands for a line of its own, in which aliases aren't looked up again.
+        if expand_aliases and verb in self.player.aliases:
+            self.process(f"{self.player.aliases[verb]} {args}".strip(), expand_aliases=False)
+            return
+
         # Reading something, or a word the game doesn't know, takes no time: room
         # effects, status effects and world processes only move on when the player acts.
         takes_time = verb not in VERBS or VERBS[verb].takes_time
@@ -119,7 +115,6 @@ class CommandProcessor(Looking, Moving, Fighting, Items, People, Character, Trad
         elif not self._try_item_command(verb, args):
             self._out(Tag.ERROR, f"Unknown command '{raw}'. Type 'help' for a list.")
             takes_time = False
-        self._report_problems()
         # Before room effects: a healing room must not undo a defeat.
         if self._resolve_defeat():
             return

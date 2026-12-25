@@ -7,7 +7,7 @@ import engine.world_config as wc
 from engine import styles
 from engine.msg import Tag
 from engine.ops import op
-from engine.skills import apply_growth, roll_check
+from engine.skills import apply_growth, roll_check, skill_name
 
 
 # ── Flags ─────────────────────────────────────────────────────────────────────
@@ -141,13 +141,13 @@ def skill_check(run, skill="", dc=10, on_pass=(), on_fail=(), silent=False, grow
     dc = int(dc)
     passed, roll, bonus = roll_check(p.skills.get(skill, 0.0), dc)
     if not silent:
-        run.emit(Tag.SYSTEM, f"  [{skill.capitalize()} check: {roll + bonus} vs DC {dc} "
+        run.emit(Tag.SYSTEM, f"  [{skill_name(skill)} check: {roll + bonus} vs DC {dc} "
                              f"— {'success' if passed else 'failure'}]")
     run.do(on_pass if passed else on_fail)
     if grow and skill in p.skills and not on_pass:
         p.skills[skill], tier = apply_growth(p.skills[skill], passed)
         if tier:
-            run.emit(Tag.SYSTEM, f"  Your {wc.SKILLS.get(skill, skill.title())} "
+            run.emit(Tag.SYSTEM, f"  Your {skill_name(skill)} "
                                  f"skill reaches {tier}!")
 
 
@@ -159,7 +159,7 @@ def skill_grow(run, skill="", amount=1):
         skills[skill] = min(100.0, old + float(amount))
         if int(skills[skill]) > int(old):
             run.emit(Tag.REWARD_XP,
-                     f"  {skill.capitalize()} {int(old)} → {int(skills[skill])}")
+                     f"  {skill_name(skill)} {int(old)} → {int(skills[skill])}")
 
 
 @op("if_skill")

@@ -126,7 +126,6 @@ class People(Commands):
         elif status == "waiting":
             # Check if player has returned to the room the companion is waiting in
             # OR a room the companion can reach (any room they're allowed into)
-            waiting_at = comp.get("waiting_room", "")
             if companion_mod.can_enter_room(comp, dest_room):
                 # Companion can be here — rejoin if they were waiting nearby
                 comp["status"]       = "active"

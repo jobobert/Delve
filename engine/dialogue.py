@@ -1,10 +1,9 @@
 """
 dialogue.py — Branching dialogue system for Delve.
 
-Dialogue trees live in data/dialogues/<npc_id>.toml. If a file exists, it is
+Dialogue trees live in <zone>/dialogues/<npc_id>.toml. If a file exists, it is
 used; otherwise the NPC's plain `dialogue` string is shown and the conversation
-ends. Trees are cached in memory after first load; call reload_tree() or
-reload_all() after editing files during a running session.
+ends. engine/content.py reads the files.
 
 Shared dialogue files
 ─────────────────────
@@ -436,7 +435,7 @@ def run_inline(npc: dict, player, quests, ctx, bus,
     This lets non-CLI callers (e.g. the AI playtester) inject their own input
     source without touching stdin.
 
-    Called by commands.py _cmd_talk.
+    Called by the talk command.
     """
     from engine.events import Event
     from engine.msg import Msg, Tag

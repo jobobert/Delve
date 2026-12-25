@@ -62,51 +62,47 @@ class Moving(Commands):
             on_exit = exit_val.get("on_exit", [])
             if on_exit:
                 self._run_script(on_exit)
-        if not self.player.is_alive:
-            return   # an on_exit script felled the player; _resolve_defeat takes over
+        if not self.player.is_alive or self.player.room_id != src_room["id"]:
+            return   # on_exit felled the player (see _resolve_defeat) or took them elsewhere
         # prepare_room triggers zone loading if the destination is in an unloaded zone
         dest = self.world.prepare_room(dest_id, self.player)
         if not dest:
             self._out(Tag.ERROR, f"[Error: room '{dest_id}' not found. This is a bug.]")
             return
-        self.player.room_id = dest_id
-        self.player.visited_rooms.add(dest_id)
         self._out(Tag.MOVE, f"You head {direction}.")
+        self._arrive(dest, exit_val.get("on_enter", []) if isinstance(exit_val, dict) else [])
+        # Advance crafting commissions by 1 turn per room move
+        self._tick_commissions(1)
+
+    def _arrive(self, room: dict, exit_script: list[dict] = ()) -> None:
+        """Everything that happens when the player enters a room, however they got there."""
+        room_id = room["id"]
+        self.player.room_id = room_id
+        self.player.visited_rooms.add(room_id)
         # Auto-bind: entering a town room sets the player's respawn point
-        if RoomFlags.has(dest, RoomFlags.TOWN):
-            if self.player.bind_room != dest_id:
-                self.player.bind_room = dest_id
-                self._out(Tag.SYSTEM,
-                          f"You feel at home here. "
-                          f"If you fall, you'll wake in {dest.get('name', dest_id)}.")
-        # XP debt reminder on first kill after death
-        # (shown in gain_xp path; nothing needed here)
-        # Evict zones that are no longer adjacent after the move
-        current_zone = self.world.zone_for_room(dest_id)
-        if current_zone:
-            self.world.evict_distant_zones(current_zone)
+        if RoomFlags.has(room, RoomFlags.TOWN) and self.player.bind_room != room_id:
+            self.player.bind_room = room_id
+            self._out(Tag.SYSTEM,
+                      f"You feel at home here. "
+                      f"If you fall, you'll wake in {room.get('name', room_id)}.")
+        self.world.evict_distant_zones(self.world.zone_for_room(room_id))
         self.do_look()
         self._check_hostile_npcs()
         if not self.player.is_alive:
             return   # felled on arrival: don't run this room's story
-        # Run room on_enter scripts (skill checks, status effects, story beats)
-        self._run_room_on_enter(dest)
-        # on_enter — fires in the destination room after the player has arrived
-        if isinstance(exit_val, dict):
-            on_enter = exit_val.get("on_enter", [])
-            if on_enter:
-                self._run_script(on_enter)
-        # Advance crafting commissions by 1 turn per room move
-        self._tick_commissions(1)
-        # Handle companion following/waiting based on room restrictions
-        self._update_companion_location(dest)
+        # The room's on_enter, then the exit's. Either may send the player on to another
+        # room, which has then been entered in full; this one is behind them.
+        self._run_room_on_enter(room)
+        if exit_script and self.player.room_id == room_id:
+            self._run_script(exit_script)
+        if self.player.room_id == room_id:
+            self._update_companion_location(room)
 
     def _on_look_room(self) -> None:
-        """Handler for Event.LOOK_ROOM — called after a script teleports the player."""
-        dest = self.world.prepare_room(self.player.room_id, self.player)
-        self.do_look()
-        if dest:
-            self._run_room_on_enter(dest)
+        """Handler for Event.LOOK_ROOM: a script has put the player in another room."""
+        room = self.world.prepare_room(self.player.room_id, self.player)
+        if room:
+            self._arrive(room)
 
     def _run_room_on_enter(self, room: dict) -> None:
         """Execute the room's on_enter script block, if any.
@@ -114,6 +110,8 @@ class Moving(Commands):
         on_enter = room.get("on_enter", [])
         if on_enter:
             self._run_script(on_enter)
+            if self.player.room_id != room["id"]:
+                return
         # Prestige: turn peaceful NPCs hostile if threshold crossed
         for npc in room.get("_npcs", []):
             if npc.get("hp", 1) <= 0:

@@ -171,7 +171,6 @@ class Looking(Commands):
                 locked  = exit_val.get("locked", False)
                 desc    = exit_val.get("desc", "a door")
                 lock_tag = exit_val.get("lock_tag", "")
-                dest    = exit_val.get("to", "?")
                 status  = "locked" if locked else "unlocked"
                 self._out(Tag.DOOR, f"To the {direction}: {desc} [{status}].")
                 if locked and lock_tag:

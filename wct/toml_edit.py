@@ -115,10 +115,13 @@ def encode_block(header: str, record: dict) -> str:
 
 # ── Scanning ──────────────────────────────────────────────────────────────────
 
+_TRIPLE = ('"""', "'''")     # quotes for texts that may span lines
+
+
 def _skip_string(s: str, i: int) -> int:
     """Index just past the string that starts at s[i]."""
-    if s.startswith('"""', i):
-        end = s.find('"""', i + 3)
+    if s[i:i + 3] in _TRIPLE:
+        end = s.find(s[i:i + 3], i + 3)
         if end == -1:
             raise TomlEditError("text block is never closed")
         return end + 3
@@ -151,7 +154,7 @@ def _skip_value(s: str, i: int) -> int:
                 i = last = _skip_string(s, i)
             except TomlEditError:
                 # e.g. 'What's this?' -- the reader takes the rest of the line as it stands.
-                if depth or s.startswith('"""', i):
+                if depth or s[i:i + 3] in _TRIPLE:
                     raise
                 return i + len(s[i:_skip_comment(s, i)].rstrip())
             continue

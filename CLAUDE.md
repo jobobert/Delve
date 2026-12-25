@@ -52,16 +52,18 @@ processor = CommandProcessor(world, player, bus)
 ### Key modules and their roles
 | Module | Role |
 |--------|------|
-| `engine/commands.py` | ~2500 lines; `CommandProcessor.process(raw)` is the main game loop entry. Holds `GameContext`, dispatches all verbs. |
+| `engine/commands/` | One module per topic (`looking.py`, `moving.py`, `items.py`, `trading.py`, …); see the list in `__init__.py`. `CommandProcessor.process(raw)` in `processor.py` is the main entry point. It holds `GameContext` and wires all subsystems. |
 | `engine/world_config.py` | Loads `config.toml`; exposes `WORLD_NAME`, `SKILLS`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`. |
 | `engine/world.py` | Zone-streaming: loads zones on demand, evicts non-adjacent ones. `prepare_room(room_id, player)` is the main entry point. Change rooms from scripts/commands through its methods (`move_npc`, `spawn_npc_in_room`, `set_exit_locked`, `set_room_light`) so the change is saved. |
-| `engine/script.py` | `ScriptRunner(ctx).run(ops)` — 75 ops. Combat-only ops require `GameContext.combat_ctx`. `fail` aborts cleanly. |
+| `engine/script.py` | `ScriptRunner(ctx).run(ops)` runs a script. `fail` and `require_tag` stop all of it. Combat-only ops need `GameContext.combat_ctx`. Also `eval_exit_condition`. |
+| `engine/ops/` | The 75 script ops, one function each, by topic. An op's parameters are the attributes it understands; `tools/validate.py` checks TOML against them. |
+| `engine/content.py` | The only code that knows how a world folder is laid out and reads it. `content.current` is the world being played: `.items`, `.npcs`, `.quests`, `.styles`, `.dialogue(npc_id)`, … Mistakes in files go to `.problems`, which the player is shown. |
 | `engine/combat.py` | `CombatSession(player, npc, bus, room, ctx)`. Call `player_attack()` once per round. `_run_passives()` executes TOML-driven passive abilities. |
 | `engine/player.py` | `Player` dataclass; `player.inventory` contains ALL items including equipped ones (filter by `id(item)` to separate). `effective_light(player, room)` and `is_blind(player, room)` are module-level helpers. |
 | `engine/saves.py` | The only code that touches save files. `saves.store` can be swapped. Save with `processor.save_game()`, never `player.save()` alone. |
 | `engine/harm.py` / `engine/defeat.py` | One damage formula, one defeat. Hurt the player with `player.hurt(n)` only; `_resolve_defeat()` does the rest. |
-| `engine/dialogue.py` | `run_inline(npc, player, quests, ctx, bus, input_fn)`. Loads `dialogues/<npc_id>.toml`, evaluates conditions, runs scripts on response. |
-| `engine/toml_io.py` | Custom TOML parser — always use this, never `tomllib`. |
+| `engine/dialogue.py` | `run_inline(npc, player, quests, ctx, bus, input_fn)`. Evaluates conditions, runs scripts on response. |
+| `engine/toml_io.py` | Custom TOML parser. Beyond the standard: inline tables over several lines; triple-quoted texts become one line. `load(path)` raises `ValueError` naming the line of a mistake; `load(path, problems)` adds it to the list and returns the rest. **Always use this, never `tomllib`.** |
 | `wct/wct_server.py` | Lightweight HTTP server (port 7373) for the WCT browser tool. WCT-only routes; no game routes. |
 | `wct/wct.html` + `wct/wct_common.css` | Single-page WCT app; all world editing in the browser. |
 | `frontend/web_server.py` | Standalone HTTP server (port 7374) for the game web frontend; hosts `GameSession` + SSE stream. |
@@ -87,11 +89,11 @@ Worlds and zones are discovered by folder scan — no registry to update.
 ### Status effects
 `wc.STATUS_EFFECTS` dicts use `"label"` (not `"name"`) for the display name. Use `wc.get_status_effect(id)` to look up by id.
 
-### Read-only commands
-`_NO_TICK_COMMANDS` (frozenset at the top of `commands.py`) lists verbs that must not tick status effects or hazards (e.g. `look`, `inventory`, `map`, `stats`). Add new read-only verbs there.
+### Adding a new command
+Write a method in the module of `engine/commands/` it fits, under `@command("verb", "alias")`. Commands that only show something (`look`, `map`, `stats`) take `takes_time=False`, so poison, hazards and processes don't move on. Add the verb to `help` in `system.py` and to `BUILTIN_VERBS` in `wct/wct.html` (a test compares them).
 
 ### Adding a new script op
-Add an `elif name == "my_op":` branch in `ScriptRunner._exec()` in `engine/script.py`, then document it in the module docstring's op table.
+Write a function under `@op("my_op")` in the module of `engine/ops/` it fits; every parameter needs a default. A condition returns True or False and the runner picks `then` or `else`. Then add it to `OP_SCHEMA` in `wct/wct.html` (a test compares them) and to `wct/WORLD_MANUAL.md`.
 
 ### WCT (World Creation Tool)
 - Server: `wct/wct_server.py` on port 7373; serves `wct.html`; WCT API only (no game routes)

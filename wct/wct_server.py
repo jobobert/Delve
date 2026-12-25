@@ -134,7 +134,7 @@ class Edit:
     """
 
     def __init__(self) -> None:
-        self._files: dict[Path, dict] = {}      # path -> {raw, text, crlf, old, new, blocks}
+        self._files: dict[Path, dict] = {}      # path -> {raw, text, crlf, old, new, blocks, mistakes}
         self._moves: list[tuple[Path, Path]] = []
         self._done: list[tuple[Path, bytes | None]] = []
 
@@ -142,9 +142,11 @@ class Edit:
         if path not in self._files:
             raw = path.read_bytes() if path.exists() else None
             text = (raw or b"").decode("utf-8")
-            old = toml_load(path) if raw is not None else {}
+            mistakes: list[str] = []
+            old = toml_load(path, mistakes) if raw is not None else {}
             self._files[path] = {"raw": raw, "crlf": "\r\n" in text, "text": text.replace("\r\n", "\n"),
-                                 "old": old, "new": copy.deepcopy(old), "blocks": []}
+                                 "old": old, "new": copy.deepcopy(old), "blocks": [],
+                                 "mistakes": mistakes}
         return self._files[path]["new"]
 
     def add_block(self, path: Path, type_: str, record: dict, text: str) -> None:
@@ -168,7 +170,7 @@ class Edit:
         def attempt(text: str) -> str | None:
             nonlocal got
             tmp.write_bytes((text.replace("\n", "\r\n") if f["crlf"] else text).encode("utf-8"))
-            got = toml_load(tmp)
+            got = toml_load(tmp, [])
             return text if toml_edit.same(got, want) else None
 
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -183,6 +185,10 @@ class Edit:
                 text = None
             if text is not None:
                 return text, ""
+            if f["mistakes"]:
+                # Rewriting the file would lose what couldn't be read.
+                raise WctError(f"Not saved: first correct {_rel(path)} in a text editor, "
+                               + "; ".join(f["mistakes"]))
             opening = re.match(r"(?:[ \t]*(?:#[^\n]*)?\n)*", f["text"]).group()
             text = attempt(toml_edit.whole_file(want, opening))
             if text is not None:
@@ -284,7 +290,7 @@ def _read(path: Path) -> dict:
     version = (stat.st_mtime_ns, stat.st_size)
     hit = _parsed.get(path)
     if hit is None or hit[0] != version:
-        hit = _parsed[path] = (version, toml_load(path))
+        hit = _parsed[path] = (version, toml_load(path, []))
     return hit[1]
 
 
@@ -1450,7 +1456,7 @@ class WCTHandler(BaseHTTPRequestHandler):
                 name = z.name
                 if zone_toml.exists():
                     try:
-                        zdata = toml_load(zone_toml)
+                        zdata = toml_load(zone_toml, [])
                         name = zdata.get("name", z.name)
                     except Exception:
                         pass

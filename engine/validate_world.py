@@ -292,7 +292,10 @@ def validate_world(world_path: Path) -> list[dict]:
         dialogue_npc_ids.add(path.stem)
 
     # ── Pass 2: validate ──────────────────────────────────────────────────────
-    issues: list[dict] = []
+    issues: list[dict] = [
+        _err(problem, "Correct the file in a text editor", "file", "", "")
+        for problem in world.problems
+    ]
     for zid in zone_rooms:
         issues.extend(_check_rooms(zid, zone_rooms[zid], all_room_ids, all_npc_ids, all_item_ids))
         issues.extend(_check_items(zid, zone_items[zid], all_item_ids))

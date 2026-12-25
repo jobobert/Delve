@@ -10,6 +10,7 @@ format use a temporary folder.
 
 import copy
 import random
+import re
 import sys
 import tempfile
 import threading
@@ -25,9 +26,9 @@ sys.path.insert(0, str(ROOT))
 import engine.saves as saves
 import engine.styles as styles
 import engine.world_config as wc
-from engine.combat import CombatSession
-from engine.commands import CommandProcessor
+from engine.commands import DIRECTIONS, VERBS, CommandProcessor
 from engine.events import Event, EventBus
+from engine.ops import ATTRIBUTES
 from engine.player import Player
 from engine.script import ScriptRunner
 from engine.toml_io import dump, load
@@ -39,6 +40,7 @@ world_name = "Lab"
 default_style = "brawl"
 [skills]
 perception = "Perception"
+xenolore = "Alien Lore"
 [[status_effect]]
 id = "poisoned"
 label = "Poison"
@@ -615,7 +617,134 @@ class Rules(LabCase):
         self.assertTrue(self.g.proc._combat.done and self.g.proc._combat.player_won)
 
 
+class Scripts(LabCase):
+    def test_fail_in_a_script_file_stops_the_script_that_ran_it(self):
+        self.write("s.toml", '[[ops]]\nop = "fail"\n')
+        self.g.run({"op": "if_not_flag", "flag": "x", "then": [
+                       {"op": "run_script_file", "path": "s.toml"}]},
+                   {"op": "set_flag", "flag": "went_on"})
+        self.assertNotIn("went_on", self.g.player.flags)
+
+    def test_skills_go_by_the_worlds_name_for_them(self):
+        self.assertIn("[Alien Lore check:", self.g.run({"op": "skill_check", "skill": "xenolore"}))
+        self.assertIn("Alien Lore 3", self.g.run(
+            {"op": "skill_grow", "skill": "xenolore", "amount": 5}))
+
+    def test_move_item_from_the_current_room(self):
+        self.g.run({"op": "move_item", "item_id": "rope", "to_room": "a2", "from_room": "current"})
+        self.assertEqual(self.g.items("a2"), ["Rope"])
+        self.assertNotIn("Rope", self.g.items("a1"))
+
+    def test_teleport_is_a_proper_arrival(self):
+        self.g.run({"op": "teleport_player", "room_id": "b1"})
+        self.assertEqual(self.g.player.bind_room, "b1")
+        self.assertIn("Wolf lunges", self.g.run({"op": "teleport_player", "room_id": "a4"}))
+
+    def test_room_that_sends_the_player_on(self):
+        self.edit("a/rooms.toml", 'description = "Two."', """description = "Two."
+on_enter = [{ op = "teleport_player", room_id = "c2" }]""")
+        self.edit("b/rooms.toml", 'west = "a1"',
+                  'west = { to = "a2", on_enter = [{ op = "set_flag", flag = "at_a2" }] }')
+        self.g = Game(self.path)
+        self.g.do("east")
+        out = self.g.do("west")
+        self.assertEqual(self.g.player.room_id, "c2")
+        self.assertIn("Farther.", out)
+        self.assertNotIn("at_a2", self.g.player.flags)
+
+    def test_exit_script_that_takes_the_player_elsewhere(self):
+        self.edit("a/rooms.toml", 'description = "Start."', """description = "Start."
+on_exit = [{ op = "teleport_player", room_id = "c2" }]""")
+        self.g = Game(self.path)
+        self.g.do("east")
+        self.assertEqual(self.g.player.room_id, "c2")
+
+
+class Commands(LabCase):
+    def test_alias_for_several_commands(self):
+        self.g.do("alias grab get rope; get herb; get")
+        self.g.do("grab potion")
+        self.assertEqual([i["name"] for i in self.g.player.inventory], ["Rope", "Herb", "Potion"])
+
+    def test_alias_named_after_a_command(self):
+        self.g.do("alias get get rope; get")
+        self.g.do("get herb")
+        self.assertEqual([i["name"] for i in self.g.player.inventory], ["Rope", "Herb"])
+
+    def test_no_drop_items_stay(self):
+        self.g.give("charm")
+        for command in ("drop charm", "sell charm"):
+            self.assertIn("hold on to Charm", self.g.do(command))
+        self.assertEqual([i["name"] for i in self.g.player.inventory], ["Charm"])
+
+    def test_gear_help_has_slots_and_locks(self):
+        text = self.g.do("help gear")
+        self.assertIn("unlock", text)
+        self.assertIn("cape", text)
+
+
+class BrokenWorldFiles(LabCase):
+    def start(self) -> str:
+        self.g = Game(self.path)
+        self.g.proc.on_session_start()
+        return "\n".join(self.g.lines)
+
+    def test_player_is_told_and_the_rest_works(self):
+        self.write("a/quests/bad.toml", 'id = "x"\ntitle = Bad')
+        self.edit("a/rooms.toml", 'exits = { down = "a2" }', 'exits = { down = "a2"')
+        out = self.start()
+        self.assertIn("World file a/rooms.toml, line 21: a bracket opened here is never closed", out)
+        self.assertIn("Start.", out)
+        self.assertEqual(self.g.npcs("a4"), ["wolf"])
+        self.assertIn("a/quests/bad.toml, line 2: Bad is not a value", self.g.do("journal"))
+        self.assertNotIn("World file", self.g.do("journal"))
+
+    def test_missing_and_failing_scripts(self):
+        self.assertEqual(self.g.run({"op": "run_script_file", "path": "no.toml"}), "")
+        self.assertIn("World file no.toml is missing", self.g.do("look"))
+        self.write("p.py", "def run(ctx):\n    ctx.nonsense()\n")
+        self.edit("a/processes.toml", "interval = 100", 'interval = 1\nscript_py = "p.py"')
+        self.start()
+        self.assertIn("World file p.py failed: AttributeError", self.g.do("get rope"))
+        self.assertNotIn("p.py", self.g.do("get herb"))
+
+
+class Editor(unittest.TestCase):
+    """The World Creation Tool keeps its own lists of ops and verbs, for its forms."""
+
+    def setUp(self):
+        self.page = (ROOT / "wct" / "wct.html").read_text(encoding="utf-8")
+
+    def test_ops(self):
+        block = self.page.split("const OP_SCHEMA = {")[1].split("\n    };")[0]
+        forms = {name: set(re.findall(r"(?:key|branch): '(\w+)'", fields)) - {"then", "else"}
+                 for name, fields in re.findall(r"^      '?(\w+)'?: \[(.*?)\],?$", block, re.M | re.S)}
+        forms["comment"] = {"text"}     # has a form of its own
+        self.assertEqual(forms, {name: set(keys) for name, keys in ATTRIBUTES.items()})
+
+    def test_verbs(self):
+        block = self.page.split("const BUILTIN_VERBS = new Set([")[1].split("]);")[0]
+        self.assertEqual(set(re.findall(r"'(\w+)'", block)), set(VERBS) - set(DIRECTIONS))
+
+
 class Tools(LabCase):
+    def test_ai_player_plays(self):
+        from tools import ai_player
+        commands = ["get rope", "east", "quit"]
+        args = mock.Mock(out=self._tmp.name, turns=9, verbose=False, world=None)
+        args.name, args.goal, args.model = "tess", "", ""
+        with mock.patch("graph_common.pick_world", return_value=self.path), \
+             mock.patch.object(ai_player, "call_claude", side_effect=commands), \
+             mock.patch.object(ai_player.time, "sleep"), mock.patch("builtins.print"):
+            ai_player.run_session(args)
+        g = Game(self.path)
+        self.assertEqual((g.player.room_id, [i["name"] for i in g.player.inventory]), ("b1", ["Rope"]))
+
+    def test_dialogue_lines_with_conditions_can_be_shown(self):
+        from tools.graph_common import line_texts
+        self.assertEqual(line_texts({"lines": [{"text": "Hi.", "show_if": {"flag": "met"}}, "Yes?"]}),
+                         ["[flag: met] Hi.", "Yes?"])
+
     def test_run_script_saves_what_the_script_did(self):
         from tools import run_script
         self.write("s.toml", '[[ops]]\nop = "set_flag"\nflag = "done"\n'
@@ -630,6 +759,60 @@ class Tools(LabCase):
         self.assertIn("done", self.g.player.flags)
         self.assertEqual(self.g.player.active_style, "jab")
         self.assertEqual(self.g.npcs("a2"), ["hermit"])
+
+
+class Parser(unittest.TestCase):
+    def read(self, text: str):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "f.toml"
+            path.write_text(text, encoding="utf-8")
+            mistakes = []
+            return load(path, mistakes), mistakes
+
+    def test_values(self):
+        data, mistakes = self.read(
+            'a = -1\nb = 1.5\nc = [1, "x, y", { d = true }] # note\n"e f" = \'g"h\'\n'
+            'i = {\n  j = 1, # why\n  k = [\n  ],\n}\nl = "# \\"m\\""\n')
+        self.assertEqual(mistakes, [])
+        self.assertEqual(data, {"a": -1, "b": 1.5, "c": [1, "x, y", {"d": True}], "e f": 'g"h',
+                                "i": {"j": 1, "k": []}, "l": '# "m"'})
+
+    def test_long_texts(self):
+        data, mistakes = self.read('a = """\n  One "two"\n  three."""\nb = \'\'\'It\'s "so"\n\'\'\'\nc = ?')
+        self.assertEqual(data, {"a": 'One "two" three.', "b": 'It\'s "so"'})
+        self.assertEqual(mistakes, ["line 6: ? is not a value (text needs quotes)"])
+
+    def test_nested_blocks(self):
+        data, _ = self.read('[[i]]\n[[i.c]]\nv = 1\n[[i]]\n[[i.c]]\nv = 2\n[[i.c]]\nv = 3\n[t.u]\nv = 4')
+        self.assertEqual(data, {"i": [{"c": [{"v": 1}]}, {"c": [{"v": 2}, {"v": 3}]}], "t": {"u": {"v": 4}}})
+
+    def test_a_mistake_costs_one_line(self):
+        for wrong, message in {
+            "x = [1, 2": "a bracket opened here is never closed",
+            "[[npc": "a bracket opened here is never closed",
+            "x = yes": "yes is not a value (text needs quotes)",
+            "x =": "there is nothing after the '='",
+            "hello": "can't make sense of: hello",
+        }.items():
+            data, mistakes = self.read(f"[[room]]\na = 1\n{wrong}\n[[room]]\na = 2")
+            self.assertEqual((data, mistakes), ({"room": [{"a": 1}, {"a": 2}]}, [f"line 3: {message}"]))
+
+    def test_usable_text_is_kept(self):
+        data, mistakes = self.read('a = "Yes," he said. "No."\nb = "Yes," he said.\nc = "x"')
+        self.assertEqual(data, {"a": 'Yes," he said. "No.', "b": '"Yes," he said.', "c": "x"})
+        self.assertEqual([m[:7] for m in mistakes], ["line 1:", "line 2:"])
+
+    def test_a_missing_header_shows_as_a_repeated_key(self):
+        data, mistakes = self.read('[[room]]\nid = "a"\nid = "b"')
+        self.assertEqual(data, {"room": [{"id": "b"}]})
+        self.assertIn("line 3: 'id' is given twice", mistakes[0])
+
+    def test_saves_must_be_flawless(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "f.toml"
+            path.write_text("a = 1\nb = ")
+            with self.assertRaisesRegex(ValueError, "line 2"):
+                load(path)
 
 
 class Files(unittest.TestCase):

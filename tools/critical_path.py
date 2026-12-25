@@ -245,7 +245,7 @@ class CriticalPathAnalyzer:
                 continue
             for path in sorted(craft_dir.glob("*.toml")):
                 try:
-                    data = toml_load(path)
+                    data = toml_load(path, [])
                 except Exception:
                     continue
                 self.commissions.extend(data.get("commission", []))
@@ -289,7 +289,7 @@ class CriticalPathAnalyzer:
     def _load_zone(self, zone_dir: Path) -> None:
         for toml_path in sorted(zone_dir.glob("*.toml")):
             try:
-                data = toml_load(toml_path)
+                data = toml_load(toml_path, [])
             except Exception:
                 continue
 

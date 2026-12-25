@@ -33,14 +33,14 @@ CLIFrontend.run()
   │                                                                        │
   └─ processor.process(raw)  ◄──────────────────────────────────────────── ┘
        │
-       ├─ strip / split → verb + args
-       ├─ expand player alias if present
-       ├─ look up verb in dispatch dict → handler(verb, args)
+       ├─ split at ';' → one command at a time
+       ├─ player alias? → process what it stands for
+       ├─ look up verb in the @command register → handler(verb, args)
        │
-       ├─ _apply_room_effects()        room on_enter scripts (once per visit)
-       ├─ if verb not in _NO_TICK_COMMANDS:  read-only verbs (look, inventory, map, …)
-       │    _tick_status_effects()           skip status ticks — no poison/burn damage
-       └─    _apply_status_damage()          for passive info commands
+       └─ if the command takes time (not look, inventory, map, …):
+            _apply_room_effects()            healing and hazards
+            _tick_status_effects(), _tick_temp_stats(), _apply_status_damage()
+            _tick_npc_combat(), processes.tick()
 ```
 
 ### Output path
@@ -112,7 +112,7 @@ _cmd_talk(verb, args)
 
 ```
 ScriptRunner(ctx).run(ops)
-  └─ _exec(op) for each op in list
+  └─ for each op: OPS[name](runner, its attributes)      engine/ops/
        ├─ output ops:    say, message
        ├─ state ops:     set_flag, give_gold, give_xp, heal, damage, …
        ├─ inventory ops: give_item, take_item, spawn_item, spawn_item_random
@@ -131,25 +131,27 @@ ScriptRunner(ctx).run(ops)
 
 | File | Role |
 |------|------|
-| `commands.py` | Command parser and game-logic dispatcher (~2 500 lines). `CommandProcessor.process(raw)` is the main entry point. Holds `GameContext` and wires all subsystems. |
+| `commands/` | One module per topic (`looking.py`, `moving.py`, `items.py`, `trading.py`, …); see the list in `__init__.py`. `CommandProcessor.process(raw)` in `processor.py` is the main entry point. It holds `GameContext` and wires all subsystems. |
+| `content.py` | The only code that knows how a world folder is laid out and reads it. `content.current` is the world being played: `.items`, `.npcs`, `.quests`, `.styles`, `.dialogue(npc_id)`, … Mistakes in files go to `.problems`, which the player is shown. |
 | `combat.py` | `CombatSession(player, npc, bus, room, ctx)`. Call `player_attack()` once per turn. Runs kill scripts on NPC death. |
 | `companion.py` | Companion state — narrative / utility / combat tiers. Combat companions attack in `CombatSession`. |
-| `dialogue.py` | `run_inline(npc, player, quests, ctx, bus, input_fn)`. Loads TOML tree, evaluates conditions, presents responses, runs scripts. Falls back through plain string → auto brush-off. |
+| `dialogue.py` | `run_inline(npc, player, quests, ctx, bus, input_fn)`. Evaluates conditions, presents responses, runs scripts. Falls back through plain string → auto brush-off. |
 | `events.py` | Lightweight publish/subscribe `EventBus`. `emit(event, *args)` fires all registered handlers. |
 | `log.py` | `log.configure(...)` at startup. `log.debug/info/warn(category, msg, **kv)`. Writes to `delve.log`. |
 | `msg.py` | `Msg(tag, text)` dataclass. `Tag` class of string constants. |
 | `player.py` | `Player` dataclass. `player.save()` / `Player.load(name)`. Equipped items, bank, skills, prestige, aliases, quest flags. |
 | `prestige.py` | Score −999…+999, 10 tiers. `apply_delta`, `tier_name`, `shop_modifier`, `hostile_on_sight`. |
-| `quests.py` | `QuestTracker` — load quest TOML files, track step progress, emit journal updates. |
+| `quests.py` | `QuestTracker` — tracks step progress, awards rewards, emits journal updates. |
 | `room_flags.py` | Room flag constants: `safe_combat`, `no_combat`, `healing`, `town`, `reduced_stats`. |
-| `script.py` | `ScriptRunner(ctx).run(ops)`. 75 ops. `fail` aborts cleanly. `require_tag` gates on item tag. Combat-only ops require `GameContext.combat_ctx`. |
+| `script.py` | `ScriptRunner(ctx).run(ops)` runs a script. `fail` and `require_tag` stop all of it. Combat-only ops need `GameContext.combat_ctx`. Also `eval_exit_condition`. |
+| `ops/` | The 75 script ops, one function each, by topic. An op's parameters are the attributes it understands; `tools/validate.py` checks TOML against them. |
 | `defeat.py` | `handle_defeat(ctx)` applies a world's `[defeat]` settings: gear, XP debt, waking in the bind room. The only code that decides what dying means. |
 | `harm.py` | `roll_hit(attack, defense)` — the damage of every blow, whoever throws it. |
 | `saves.py` | The only code that knows where and how saves are stored. `store` (a `FileStore`) reads and writes characters and world state; `use(other)` swaps in another kind of storage with the same methods. Files are replaced whole, so a crash can't leave half a save. |
 | `world_config.py` | `init(world_path)` loads world `config.toml` (or legacy `config.py`) and exposes `WORLD_NAME`, `SKILLS`, `NEW_CHAR_HP`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`, `USE_CURRENCY`, `DEFEAT`. `attr_visible(attr, flags)` honours `hidden_until`. `get_status_effect(id)` returns the named effect dict. Must be called before `World()`. |
 | `skills.py` | Seven adventuring skills (0–100). `grow(skill, amount)`, `check(skill, dc)` → d20 + bonus vs DC. |
 | `styles.py` | 7 fighting styles with matchup tables, gear affinity, and passive abilities unlocking at proficiency thresholds. |
-| `toml_io.py` | **Custom TOML parser** — superset of spec. Supports multi-line inline tables and triple-quoted strings. Standard `tomllib` will fail on these files. **Always use `from engine.toml_io import load`.** |
+| `toml_io.py` | Custom TOML parser. Beyond the standard: inline tables over several lines; triple-quoted texts become one line. `load(path)` raises `ValueError` naming the line of a mistake; `load(path, problems)` adds it to the list and returns the rest. **Always use this, never `tomllib`.** |
 | `world.py` | Zone-streaming manager. `prepare_room(room_id, player)` loads a zone if needed and returns the live room dict. Evicts zones no longer adjacent to the player. |
 | `map_builder.py` | Topology-aware map data builder. `apply_auto_layout(rooms)` places all rooms on a grid using exit-direction BFS. `build_map_data(rooms, visited, current)` returns a renderer-agnostic `{(x,y): cell_dict}` grid consumed by the in-game `map` command, `tools/map.py`, and any future HTML/web frontend. |
 
@@ -295,7 +297,7 @@ negative → guards hostile at −50, surcharges below −25, criminal factions 
 { op = "if_affinity",  tag = "verdant_hero", then = [...] }
 ```
 
-### Script engine (script.py)
+### Script engine (script.py, ops/)
 
 75 ops used in NPC dialogue, kill scripts, round scripts, `give_accepts` handlers,
 item `on_get`/`on_drop` arrays, room `on_enter`/`on_sleep`/`on_wake` arrays, and
@@ -404,8 +406,17 @@ Available inside `round_script`. Passes when NPC HP ≤ `max`.
 ```
 The NPC survives at 1 HP with `hostile = false`. No kill rewards are given.
 
-To add a new op: add an `elif name == "my_op":` branch in `ScriptRunner._exec()`
-in `engine/script.py`, document it in the module docstring and the op table above.
+To add a new op, write a function in the module of `engine/ops/` it fits:
+
+```python
+@op("give_gold")
+def give_gold(run, amount=0):
+    run.player.gold += int(amount)
+```
+
+Its parameters are the attributes the op accepts, all with defaults. A condition returns
+True or False; the runner then runs `then` or `else`. Add the op to `OP_SCHEMA` in
+`wct/wct.html` (a test compares the two) and to `wct/WORLD_MANUAL.md`.
 
 ### World processes (processes.py)
 
@@ -456,7 +467,8 @@ def run(ctx):
     import requests
     requests.post(WEBHOOK_URL, json={"content": f"{ctx.player.name} pinged"}, timeout=3)
 ```
-Module is reloaded from disk on every fire. All exceptions are silently caught.
+Module is reloaded from disk on every fire. If it fails, the game goes on and the player is
+told once.
 
 State (active, tick counters, route position) is saved per player with the rest of the
 game (`CommandProcessor.save_game()`).
@@ -599,16 +611,18 @@ Available categories: `combat`, `autoattack`, `dialogue`, `script`, `world`,
 
 ## Adding a new command
 
-1. Add `"verb": self._cmd_foo` in `CommandProcessor.__init__` dispatch dict
-2. Write `_cmd_foo(self, verb, args)`
-3. Add a line to `_cmd_help`'s lines list
-4. Register aliases if needed
-5. If the command is **read-only** (no world state change), add the verb (and any
-   aliases) to `_NO_TICK_COMMANDS` at the top of `commands.py` so status effects
-   and hazards don't tick while the player checks information.
-6. Find items by name with `_match_items`, take them with `player.remove_item(item)`, and
+1. Write a method in the module of `engine/commands/` it fits:
+   ```python
+   @command("wave", "greet", takes_time=False)
+   def _cmd_wave(self, verb, args):
+       self._out(Tag.SYSTEM, "You wave.")
+   ```
+   Leave out `takes_time=False` unless the command only shows something: with it, status
+   effects, hazards and processes stand still.
+2. Add a line to `help` in `system.py`, and the verb to `BUILTIN_VERBS` in `wct/wct.html`.
+3. Find items by name with `_match_items`, take them with `player.remove_item(item)`, and
    change HP with `player.hurt` / `player.heal`.
-7. Add a scene for it to `tests/test_engine.py`.
+4. Add a scene for it to `tests/test_engine.py`.
 
 ## Adding a new frontend
 

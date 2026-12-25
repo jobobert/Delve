@@ -91,6 +91,11 @@ def skill_bonus(value: float) -> int:
     return int(value) // 10
 
 
+def skill_name(skill_id: str) -> str:
+    """What the world calls a skill."""
+    return _wc.SKILLS.get(skill_id, skill_id.replace("_", " ").title())
+
+
 def roll_check(skill_value: float, dc: int) -> tuple[bool, int, int]:
     """
     Roll a skill check.

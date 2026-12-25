@@ -81,7 +81,7 @@ def _load_zone(zone_dir: Path) -> dict:
     zone_toml = zone_dir / "zone.toml"
     if zone_toml.exists():
         try:
-            zm = toml_load(zone_toml)
+            zm = toml_load(zone_toml, [])
             zone_meta["name"]          = zm.get("name", zid)
             zone_meta["description"]   = zm.get("description", "")
             zone_meta["admin_comment"] = zm.get("admin_comment", "")
@@ -96,7 +96,7 @@ def _load_zone(zone_dir: Path) -> dict:
         if f.name == "zone.toml":
             continue
         try:
-            data = toml_load(f)
+            data = toml_load(f, [])
         except Exception as e:
             print(f"  [warn] {f}: {e}", file=sys.stderr)
             continue
@@ -111,7 +111,7 @@ def _load_zone(zone_dir: Path) -> dict:
     if quests_dir.exists():
         for f in sorted(quests_dir.glob("*.toml")):
             try:
-                q = toml_load(f)
+                q = toml_load(f, [])
                 q.setdefault("_path", str(f))
                 quests.append(q)
             except Exception:
@@ -133,7 +133,7 @@ def _load_zone(zone_dir: Path) -> dict:
     styles_file = zone_dir / "styles" / "styles.toml"
     if styles_file.exists():
         try:
-            styles = toml_load(styles_file).get("style", [])
+            styles = toml_load(styles_file, []).get("style", [])
         except Exception:
             pass
 
@@ -142,7 +142,7 @@ def _load_zone(zone_dir: Path) -> dict:
     if crafting_dir.exists():
         for f in sorted(crafting_dir.glob("*.toml")):
             try:
-                cd = toml_load(f)
+                cd = toml_load(f, [])
                 for comm in cd.get("commission", []):
                     comm.setdefault("_file", f.stem)
                     crafting.append(comm)
@@ -153,7 +153,7 @@ def _load_zone(zone_dir: Path) -> dict:
     processes_file = zone_dir / "processes.toml"
     if processes_file.exists():
         try:
-            processes = toml_load(processes_file).get("process", [])
+            processes = toml_load(processes_file, []).get("process", [])
         except Exception:
             pass
 

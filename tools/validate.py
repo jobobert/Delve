@@ -70,12 +70,22 @@ def err(msg: str)  -> None: errors.append(f"  [ERROR] {msg}")
 def warn(msg: str) -> None: warnings.append(f"  [WARN]  {msg}")
 
 
+_mistakes_told: set[Path] = set()
+
+
 def load_safe(path: Path) -> dict | None:
+    """A file's data as the engine sees it. Its mistakes are reported the first time."""
+    mistakes: list[str] = []
     try:
-        return toml_load(path)
+        data = toml_load(path, mistakes)
     except Exception as e:
-        err(f"{path}: parse error — {e}")
-        return None
+        data = None
+        mistakes = [f"can't be read: {e}"]
+    if path not in _mistakes_told:
+        _mistakes_told.add(path)
+        for mistake in mistakes:
+            err(f"{path.relative_to(DATA_DIR.parent).as_posix()}, {mistake}")
+    return data
 
 
 def world_dirs() -> list[Path]:
@@ -1115,8 +1125,14 @@ def validate_toml_syntax() -> None:
         except tomllib.TOMLDecodeError as e:
             rel_path = path.relative_to(DATA_DIR.parent)
             raw_text = path.read_text(encoding="utf-8", errors="replace")
+            mistakes: list[str] = []
+            toml_load(path, mistakes)
+            if mistakes:
+                load_safe(path)     # reports them, if nothing has yet
+                bad += 1
+                status = f"ERR: {mistakes[0]}"
             # Multi-line inline tables: engine extension, not a real bug
-            if _re.search(r"\{[^}]*\n\s+\w", raw_text):
+            elif _re.search(r"\{[^}]*\n\s+\w", raw_text):
                 warn(f"Multi-line inline table in {rel_path} (engine extension — OK)")
                 status = "ext"
             else:
@@ -1292,10 +1308,8 @@ def validate_world_config() -> None:
 def _validate_world_config_toml(config_path: Path) -> None:
     """Validate a config.toml world config file."""
     cfg_label = str(config_path.relative_to(DATA_DIR.parent))
-    try:
-        cfg = toml_load(config_path)
-    except Exception as e:
-        err(f"{cfg_label}: failed to parse — {e}")
+    cfg = load_safe(config_path)
+    if cfg is None:
         return
 
     if not str(cfg.get("world_name", "")).strip():
@@ -1461,6 +1475,8 @@ def _validate_world(world_path: Path) -> None:
     # Core cross-reference checks run via the shared engine module.
     # Both validate.py (here) and the WCT error panel use the same logic.
     for issue in _run_core_checks(world_path):
+        if issue["type"] == "file":
+            continue    # load_safe reports these
         if issue["sev"] == "err":
             err(issue["msg"])
         else:

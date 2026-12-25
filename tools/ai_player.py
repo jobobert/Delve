@@ -7,9 +7,10 @@ using the Anthropic API to decide what commands to issue. Logs all I/O to a
 session file and outputs a structured summary on exit.
 
 Usage:
-    python tools/ai_player.py [options]
+    python tools/ai_player.py play [options]
 
 Options:
+    --world NAME       World folder name (default: the first)
     --name NAME        Character name (default: AI_Tester)
     --turns N          Max turns before stopping (default: 1000)
     --goal GOAL        High-level goal for the AI (default: "explore and fight")
@@ -34,6 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
 # ── Minimal Anthropic client (stdlib only, no sdk required) ────────────────
 
@@ -194,7 +196,7 @@ def extract_player_state(player) -> dict:
         "name":        player.name,
         "room":        player.room_id,
         "hp":          player.hp,
-        "max_hp":      player.max_hp,
+        "max_hp":      player.effective_max_hp,
         "level":       player.level,
         "xp":          player.xp,
         "xp_next":     player.xp_next,
@@ -267,10 +269,11 @@ def make_dialogue_input_fn(args, capture, log_fn, turn_ref):
 
 
 def run_session(args: argparse.Namespace) -> None:
+    import engine.world_config as wc
+    from graph_common import pick_world
     from engine.world import World
     from engine.player import Player
     from engine.events import EventBus, Event
-    from engine.quests import QuestTracker
     from engine.commands import CommandProcessor
 
     # ── Setup ──────────────────────────────────────────────────────────────
@@ -294,19 +297,19 @@ def run_session(args: argparse.Namespace) -> None:
     capture = OutputCapture()
     bus.subscribe(Event.OUTPUT, capture.on_output)
 
-    world = World()
-
-    char_name = args.name
-    if Player.exists(char_name):
-        player = Player.load(char_name)
+    char_name  = args.name
+    world_path = pick_world(args.world)
+    wc.init(world_path)
+    world  = World(world_path)
+    player = Player.load(char_name)
+    if player:
         print(f"[ai_player] Loaded existing character '{char_name}'")
     else:
-        player = Player(char_name)
-        player.room_id  = world.start_room
-        player.bind_room = world.start_room
+        player = Player.create_new(char_name)
+        player.room_id = world.start_room
         print(f"[ai_player] Created new character '{char_name}'")
+    world.attach_player(player)
 
-    quests   = QuestTracker(player)
     turn_ref = [0]  # mutable int so dialogue_input_fn can read current turn
     dlg_input = make_dialogue_input_fn(args, capture, log, turn_ref)
     proc     = CommandProcessor(world, player, bus, input_fn=dlg_input)
@@ -394,7 +397,6 @@ def run_session(args: argparse.Namespace) -> None:
 
         # ── Execute command ───────────────────────────────────────────────
         # dialogue_input_fn may flush capture mid-call; we accumulate below
-        died_before = session_state.died
         session_state.died = False
         proc.process(command)
         game_out = capture.flush()
@@ -448,7 +450,7 @@ def run_session(args: argparse.Namespace) -> None:
         "bugs":           bugs_noted,
     }
     log("session_end", summary)
-    player.save()
+    proc.save_game()
 
     print()
     print("─" * 50)
@@ -533,6 +535,7 @@ if __name__ == "__main__":
     # play subcommand
     play = sub.add_parser("play", help="Run an AI playtest session")
     play.add_argument("--name",    default="AI_Tester", help="Character name")
+    play.add_argument("--world",   default=None, help="World folder name (default: the first)")
     play.add_argument("--turns",   type=int, default=1000, help="Max turns")
     play.add_argument("--goal",    default="Explore the world, fight enemies, and try the bank system",
                       help="High-level goal for the AI")

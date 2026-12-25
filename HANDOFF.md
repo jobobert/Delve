@@ -55,16 +55,18 @@ touching code. It reflects the actual current state of every file.
 | File | Role |
 |------|------|
 | `engine/world.py` | Zone-streaming manager. `world.prepare_room(room_id, player)` loads a zone if needed. `world.npcs` and `world.items` are flat dicts of all known entities (templates). Live room state (including `_npcs` list) lives on the room dict itself. |
-| `engine/commands.py` | ~2500-line command dispatcher. `CommandProcessor.process(raw)` is the main entry point. `_resolve_npc(target)` finds a live NPC in the current room (filters `hp > 0`). |
+| `engine/commands/` | One module per topic (`looking.py`, `moving.py`, `items.py`, `trading.py`, …); see the list in `__init__.py`. `CommandProcessor.process(raw)` in `processor.py` is the main entry point. It holds `GameContext` and wires all subsystems. |
 | `engine/combat.py` | `CombatSession(player, npc, bus, room, ctx)`. Call `player_attack()` once per turn. Fully instrumented with `engine/log.py` at DEBUG level. |
 | `engine/dialogue.py` | `run_inline(npc, player, quests, ctx, bus, input_fn)`. Loads tree from `data/<world_id>/<zone>/dialogues/<npc_id>.toml` or falls back to `npc["dialogue"]` string or auto-generates a brush-off line. |
 | `engine/world_config.py` | `init(world_path)` loads `config.toml` (or legacy `config.py`) and exposes `WORLD_NAME`, `SKILLS`, `NEW_CHAR_HP`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`. `get_status_effect(id)` looks up a named effect. |
-| `engine/script.py` | `ScriptRunner(ctx).run(ops)`. 53 ops. `fail` aborts cleanly. `require_tag` gates on item tags. Combat-only ops (`block_damage`, `multiply_damage`, etc.) require a `combat_ctx` in the context. |
+| `engine/script.py` | `ScriptRunner(ctx).run(ops)` runs a script. `fail` and `require_tag` stop all of it. Combat-only ops need `GameContext.combat_ctx`. Also `eval_exit_condition`. |
+| `engine/ops/` | The 75 script ops, one function each, by topic. An op's parameters are the attributes it understands; `tools/validate.py` checks TOML against them. |
+| `engine/content.py` | The only code that knows how a world folder is laid out and reads it. `content.current` is the world being played: `.items`, `.npcs`, `.quests`, `.styles`, `.dialogue(npc_id)`, … Mistakes in files go to `.problems`, which the player is shown. |
 | `engine/log.py` | `log.configure(...)` at startup. `log.debug/info/warn(category, msg, **kv)`. `log.section(title)`. `log.enter/exit` for bracketed spans. Writes to `delve.log`. |
 | `engine/player.py` | `Player` dataclass. `player.save()` / `Player.load(name)`. Equipped items in `player.equipped` (10 slots). Bank in `player.bank`. Skills in `player.skills`. Prestige in `player.prestige`. |
 | `engine/prestige.py` | Score −999…+999, 10 tiers. `apply_delta`, `tier_name`, `shop_modifier`, `hostile_on_sight`. |
 | `engine/styles.py` | 7 fighting styles with matchup tables, gear affinity, and passive abilities that unlock at proficiency thresholds. |
-| `engine/toml_io.py` | **Custom TOML parser** — superset of spec. Supports multi-line inline tables and triple-quoted strings. Standard `tomllib` will fail on these files. Always use `from engine.toml_io import load`. |
+| `engine/toml_io.py` | Custom TOML parser. Beyond the standard: inline tables over several lines; triple-quoted texts become one line. `load(path)` raises `ValueError` naming the line of a mistake; `load(path, problems)` adds it to the list and returns the rest. **Always use this, never `tomllib`.** |
 
 ### Frontend
 
@@ -103,7 +105,7 @@ touching code. It reflects the actual current state of every file.
 - Both formats can coexist in the same file
 - `next = ""` ends the conversation
 
-**Script ops** — 53 ops total (see `engine/script.py` docstring + WORLD_MANUAL Appendix C for full reference):
+**Script ops** — 75 ops (see `engine/ops/` and WORLD_MANUAL Appendix C for the full reference), among them:
 
 General ops: `say`, `message`, `set_flag`, `clear_flag`, `if_flag`, `if_not_flag`,
 `give_gold`, `take_gold`, `give_xp`, `heal`, `set_hp`, `damage`,

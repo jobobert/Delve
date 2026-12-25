@@ -6,14 +6,17 @@ Supports the subset of TOML used by this project:
   - Array of tables  [[section]]
   - Inline tables    { key = val, ... }
   - Inline arrays    [ val, val, ... ]
-  - Single and double quoted strings
+  - Single, double and triple quoted strings
   - # comments
+
+A mistake in a file is reported with its line number; see load().
 """
 
 from __future__ import annotations
-from pathlib import Path
-from typing import Any
 import re
+from functools import partial
+from pathlib import Path
+from typing import Any, Callable
 
 
 # ── Writer ────────────────────────────────────────────────────────────────────
@@ -210,42 +213,56 @@ def _split_pair(s: str) -> tuple[str, str]:
     m = re.match(r"\s*'([^']*)'\s*=", s)
     if m:
         return m.group(1), s[m.end():].strip()
-    k, _, v = s.partition("=")
-    return k.strip(), v.strip()
+    m = re.match(r"\s*([A-Za-z0-9_-]+)\s*=", s)
+    if m:
+        return m.group(1), s[m.end():].strip()
+    raise ValueError(f"can't make sense of: {_short(s)}")
 
 
-def _parse_value(s: str) -> Any:
+def _parse_value(s: str, problem: Callable[[str], None]) -> Any:
+    """The value written as s. Raises ValueError if it isn't one. Calls problem() for a
+    mistake that still leaves a usable value."""
     s = s.strip()
     if s == "true":  return True
     if s == "false": return False
-    try:
-        if "." in s or ("e" in s.lower() and not s.startswith('"')):
-            return float(s)
-        return int(s)
-    except ValueError:
-        pass
-    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
-        return _unescape(s[1:-1])
-    if len(s) >= 2 and s[0] == "'" and s[-1] == "'":
-        return s[1:-1]
+    if len(s) >= 2 and s[0] in "\"'" and s[-1] == s[0]:
+        text = s[1:-1]
+        if s[0] == "'":
+            if "'" in text:
+                problem(f"a ' inside the text {_short(s)}")
+            return text
+        if not re.fullmatch(r'(?:[^"\\]|\\.)*', text):
+            problem(f'a " inside the text {_short(s)} (write \\" instead)')
+        return _unescape(text)
     if s.startswith("[") and s.endswith("]"):
-        inner = s[1:-1].strip()
-        if not inner:
-            return []
-        return [_parse_value(item) for item in _split_top_level(inner)]
+        return [_parse_value(item, problem) for item in _split_top_level(s[1:-1])]
     if s.startswith("{") and s.endswith("}"):
-        inner = s[1:-1].strip()
-        if not inner:
-            return {}
         result: dict = {}
-        for pair in _split_top_level(inner):
+        for pair in _split_top_level(s[1:-1]):
             k, v = _split_pair(pair)
-            result[k] = _parse_value(v)
+            _add_key(result, k, _parse_value(v, problem), problem)
         return result
-    return s
+    if re.fullmatch(r"[+-]?[0-9_]+", s):
+        return int(s)
+    if re.fullmatch(r"[+-]?[0-9_]*\.?[0-9_]+(?:[eE][+-]?[0-9]+)?", s):
+        return float(s)
+    if not s:
+        raise ValueError("there is nothing after the '='")
+    if s[0] in "\"'":
+        problem(f"the text {_short(s)} doesn't end with a quote")
+        return s
+    raise ValueError(f"{_short(s)} is not a value (text needs quotes)")
 
 
-# ── Reader ────────────────────────────────────────────────────────────────────
+def _add_key(table: dict, key: str, value: Any, problem: Callable[[str], None]) -> None:
+    if key in table:
+        problem(f"'{key}' is given twice in the same block; the first is ignored")
+    table[key] = value
+
+
+def _short(s: str) -> str:
+    return s if len(s) <= 50 else s[:47] + "..."
+
 
 def _open_brackets(s: str) -> int:
     """Count unclosed [ and { brackets in a string (respects strings)."""
@@ -271,123 +288,124 @@ def _open_brackets(s: str) -> int:
     return depth
 
 
-def load(path: Path) -> dict:
-    """Parse a TOML file and return a dict. Supports [[array of tables]],
-    multiline values (arrays/inline-table arrays that span lines), and
-    triple-quoted strings which are collapsed to a single line."""
-    text = Path(path).read_text(encoding="utf-8")
+# ── Reader ────────────────────────────────────────────────────────────────────
 
-    # Pre-process: collapse triple-quoted strings into a single-line "..." value.
-    # TOML triple-quoted strings can span multiple lines; we join them with spaces.
-    def _collapse_triple(src: str) -> str:
-        out = []
-        i = 0
-        while i < len(src):
-            if src[i:i+3] == '"""':
-                # Find closing triple-quote
-                end = src.find('"""', i + 3)
-                if end == -1:
-                    # Unclosed — leave as-is
-                    out.append(src[i:])
-                    break
-                inner = src[i+3:end]
-                # Collapse newlines and indent to single spaces
-                collapsed = " ".join(inner.split())
-                # Escape any bare double-quotes inside, then wrap in double-quotes.
-                # Pairs starting with a backslash are matched first, so \" is left alone.
-                collapsed = re.sub(r'\\.|"', lambda m: '\\"' if m.group() == '"' else m.group(), collapsed)
-                out.append(f'"{collapsed}"')
-                i = end + 3
-            else:
-                out.append(src[i])
-                i += 1
-        return "".join(out)
+_HEADER = re.compile(r"\[\[?\s*[A-Za-z_][^\[\]=,]*\]\]?")
 
-    text = _collapse_triple(text)
+
+def load(path: Path, problems: list[str] | None = None) -> dict:
+    """Read a TOML file. Beyond standard TOML, an inline table may span several lines, and
+    a triple-quoted text becomes a single line.
+
+    A mistake raises ValueError with the line it is on. Given a `problems` list, it is
+    added there instead, and everything else in the file is still returned."""
+    def problem(line_no: int, text: str) -> None:
+        if problems is None:
+            raise ValueError(f"line {line_no}: {text}")
+        problems.append(f"line {line_no}: {text}")
 
     result: dict[str, Any] = {}
-    current_obj: dict | None = None
-
-    # Merge continuation lines so multiline values become one logical line
-    logical_lines: list[str] = []
-    pending = ""
-    for raw_line in text.splitlines():
-        stripped = raw_line.strip()
-        # Skip pure-comment or blank lines only when not in a continuation
-        if not pending and (not stripped or stripped.startswith("#")):
-            continue
-        if pending:
-            # Strip inline comments from continuation lines carefully
-            stripped = _strip_comment(stripped)
-            pending += " " + stripped
-        else:
-            stripped = _strip_comment(stripped)
-            if not stripped:
-                continue
-            pending = stripped
-        # If brackets are balanced, flush to logical_lines
-        if _open_brackets(pending) <= 0:
-            logical_lines.append(pending)
-            pending = ""
-
-    if pending:   # unterminated — flush anyway
-        logical_lines.append(pending)
-
-    for line in logical_lines:
-        # Array of tables:  [[key]]  or nested  [[key.subkey]]
-        m = re.fullmatch(r'\[\[([^\]]+)\]\]', line)
-        if m:
-            parts = [p.strip() for p in m.group(1).strip().split(".")]
-            new_obj: dict = {}
-            if len(parts) == 1:
-                result.setdefault(parts[0], []).append(new_obj)
+    current = result
+    for line_no, line in _logical_lines(Path(path).read_text(encoding="utf-8-sig"), problem):
+        try:
+            if m := re.fullmatch(r"\[\[([^\[\]]+)\]\]", line):
+                current = _open_table(result, m.group(1), in_list=True)
+            elif m := re.fullmatch(r"\[([^\[\]]+)\]", line):
+                current = _open_table(result, m.group(1), in_list=False)
             else:
-                # [[parent.child]] appends to the `child` list belonging to the
-                # most recent [[parent]] record — standard TOML nesting. This is
-                # what makes [[item.commands]] and [[style.passives]] attach to
-                # the block above them instead of becoming a stray top-level key.
-                target = result
-                for part in parts[:-1]:
-                    existing = target.get(part)
-                    if isinstance(existing, list) and existing and isinstance(existing[-1], dict):
-                        target = existing[-1]          # last [[parent]] record
-                    elif isinstance(existing, dict):
-                        target = existing              # [parent] sub-table
-                    else:
-                        target[part] = {}
-                        target = target[part]
-                child = parts[-1]
-                if not isinstance(target.get(child), list):
-                    target[child] = []
-                target[child].append(new_obj)
-            current_obj = new_obj
-            continue
-
-        # Plain table header:  [key]  or  [key.subkey]
-        # Navigate to (or create) the named subtable and make it the current context.
-        m = re.fullmatch(r'\[([^\]]+)\]', line)
-        if m:
-            key_path = m.group(1).strip()
-            target = result
-            for part in key_path.split("."):
-                part = part.strip()
-                if part not in target or not isinstance(target[part], dict):
-                    target[part] = {}
-                target = target[part]
-            current_obj = target
-            continue
-
-        # Key = value
-        if "=" in line:
-            k, v_str = _split_pair(line)
-            parsed = _parse_value(v_str)
-            if current_obj is not None:
-                current_obj[k] = parsed
-            else:
-                result[k] = parsed
-
+                key, value = _split_pair(line)
+                note = partial(problem, line_no)
+                _add_key(current, key, _parse_value(value, note), note)
+        except ValueError as e:
+            problem(line_no, str(e))
     return result
 
 
+def _open_table(result: dict, name: str, in_list: bool) -> dict:
+    """The table that the lines after [name] or [[name]] go into."""
+    *parents, last = [part.strip() for part in name.split(".")]
+    target = result
+    for part in parents:
+        # [[parent.child]] belongs to the most recent [[parent]]. This is what makes
+        # [[item.commands]] and [[style.passives]] attach to the block above them.
+        inside = target.get(part)
+        if isinstance(inside, list) and inside and isinstance(inside[-1], dict):
+            target = inside[-1]
+        elif isinstance(inside, dict):
+            target = inside
+        else:
+            target[part] = {}
+            target = target[part]
+    if in_list:
+        if not isinstance(target.get(last), list):
+            target[last] = []
+        target[last].append({})
+        return target[last][-1]
+    if not isinstance(target.get(last), dict):
+        target[last] = {}
+    return target[last]
 
 
+def _logical_lines(text: str, problem) -> list[tuple[int, str]]:
+    """(line number, text) of each header or key, with comments removed and a value that
+    spans several lines put on one."""
+    lines: list[tuple[int, str]] = []
+    pending, started = "", 0
+    for line_no, raw in _joined_texts(text, problem):
+        stripped = _strip_comment(raw.strip())
+        if pending and _HEADER.fullmatch(stripped):
+            # A new block can't start inside a value: a bracket above was left open.
+            problem(started, "a bracket opened here is never closed")
+            pending = ""
+        if not pending:
+            started = line_no
+        pending = f"{pending} {stripped}".strip()
+        if pending and _open_brackets(pending) <= 0:
+            lines.append((started, pending))
+            pending = ""
+    if pending:
+        problem(started, "a bracket opened here is never closed")
+    return lines
+
+
+# What can hold a quote or a # without it meaning anything there: texts and comments.
+_TEXT = re.compile(r'''
+    """(?P<text>.*?)"""  |  \'\'\'(?P<literal>.*?)\'\'\'  |  (?P<open>"""|\'\'\')
+  | "(?:[^"\\\n]|\\[^\n])*"  |  '[^'\n]*'  |  \#[^\n]*''', re.DOTALL | re.VERBOSE)
+
+
+def _joined_texts(text: str, problem) -> list[tuple[int, str]]:
+    """The file's numbered lines, with each triple-quoted text collapsed into "..." on the
+    line it starts on. Line breaks and indents inside it become single spaces."""
+    lines: list[tuple[int, str]] = []
+    line_no, start, current = 1, 1, ""
+
+    def plain(part: str) -> None:
+        nonlocal line_no, start, current
+        first, *others = part.split("\n")
+        current += first
+        for piece in others:
+            lines.append((start, current))
+            line_no += 1
+            start, current = line_no, piece
+
+    end = 0
+    for m in _TEXT.finditer(text):
+        plain(text[end:m.start()])
+        end = m.end()
+        if m["open"]:
+            problem(start, f"the {m['open']} opened here is never closed")
+            return lines
+        if m["text"] is None and m["literal"] is None:
+            plain(m.group())
+            continue
+        if m["text"] is not None:
+            # A bare quote inside is escaped, one that already is stays as it is.
+            inner = re.sub(r'\\.|"', lambda q: '\\"' if q.group() == '"' else q.group(),
+                           " ".join(m["text"].split()))
+        else:
+            inner = " ".join(m["literal"].split()).replace("\\", "\\\\").replace('"', '\\"')
+        current += f'"{inner}"'
+        line_no += m.group().count("\n")
+    plain(text[end:])
+    return lines + [(start, current)]
