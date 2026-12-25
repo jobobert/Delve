@@ -234,6 +234,24 @@ next = "bar"
 
 [[response]]
 node = "found"
+condition = { flag = "market_seen" }
+text = "They have been holding a market, on Deck 4."
+next = "market"
+
+[[response]]
+node = "found"
+condition = { flag = "woke_1" }
+text = "There are people awake."
+next = "people"
+
+[[response]]
+node = "found"
+condition = { flag = "ives_at_base", not_flag = "sided_peri" }
+text = "One soup. No name taken."
+next = "soup"
+
+[[response]]
+node = "found"
 condition = { flag = "repellent_made" }
 text = "I have made something that will keep them away."
 next = "word"
@@ -341,6 +359,54 @@ line = "You have learned a word of it. I am very pleased, Doctor. I should like 
 [[response]]
 node = "word"
 text = "It's a start."
+next = "found"
+
+[[node]]
+id   = "market"
+line = "Tuesdays and Fridays. I used to put the prices up on the board. ...I listened to them, you know, before you came. Up and down. I thought that I was hearing the past. It does happen to me. I did not think that anybody else had kept a copy."
+
+[[response]]
+node = "market"
+text = "Neither did I."
+next = "found"
+
+[[node]]
+id = "people"
+lines = [
+  { text = "Yes. Somebody asked me this morning what time it was. I had it ready.", show_if = { flag = "woke_1" } },
+  { text = "I have turned the heating up by one degree, and I have moved a number, in a column, from one side to the other. I have been waiting for nineteen years to move a number in that direction.", show_if = { flag = "woke_1" } },
+]
+
+[[response]]
+node = "people"
+text = "How does it feel?"
+next = "people_2"
+
+[[node]]
+id   = "people_2"
+line = "Loud. I hope that they never stop."
+
+[[response]]
+node = "people_2"
+text = "So do I."
+next = "found"
+
+[[node]]
+id   = "soup"
+line = "My sensors are old, Doctor. I see that somebody has asked for soup. I could not possibly say who. ...Does he like it?"
+
+[[response]]
+node = "soup"
+text = "He has had three bowls."
+next = "soup_2"
+
+[[node]]
+id   = "soup_2"
+line = "Oh. Good."
+
+[[response]]
+node = "soup_2"
+text = "Something else."
 next = "found"
 
 # ── Ordinary questions ────────────────────────────────────────────────────────

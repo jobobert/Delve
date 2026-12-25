@@ -368,6 +368,14 @@ coord       = [-1, 1]
 light       = 1
 exits       = { south = "d6_port", west = "d6_pharmacy" }
 items       = ["d6_revival_console"]
+# PERI has no voice on this deck until there is power, so its terminal is placed here then.
+on_enter = [
+  { op = "if_flag", flag = "power_10", then = [ { op = "if_not_flag", flag = "d6_peri_on", then = [
+    { op = "set_flag", flag = "d6_peri_on" },
+    { op = "spawn_npc", npc_id = "d6_peri", room_id = "d6_revival" },
+    { op = "message", text = "On the wall over the console a screen clears its throat. 'Good morning, Doctor,' it says, and then, 'I am sorry. It is what I always said in here.'", tag = "dialogue" },
+  ] } ] },
+]
 
 [[room]]
 id          = "d6_pharmacy"

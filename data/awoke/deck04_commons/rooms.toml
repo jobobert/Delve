@@ -1,17 +1,19 @@
-# Deck 4 - Commons. The front third: 9 of 20 rooms. What was lost.
+# Deck 4 - Commons. 12 of 20 rooms. What was lost, and the home base.
 #
 #               Garden Court
 #                    |
 #        Shops - Promenade - The Long Night
 #                    |
 #                   Fore
-#          Port - CORE - Starboard
-#                   Aft
+#  Kitchens
+#     |
+#  Market Hall - Port - CORE - Starboard
+#     |              Aft
+#  Storage
 #
 # Fore, Starboard, Aft and Port also join each other diagonally, as a ring.
-# STILL TO BUILD, behind the three fire shutters (d4_shutter_* in items.toml):
+# STILL TO BUILD, behind two fire shutters (d4_shutter_* in items.toml):
 #   Starboard: School, Playroom, Library, Chapel     Aft: Theater, Backstage, Gym, Baths
-#   Port, the home base: Market Hall, Kitchens, Storage
 #
 # Descriptions never change. Anything the player can alter is told by a script or an item instead.
 #
@@ -20,6 +22,16 @@
 #   mimic_known    the player knows one of the five is not a person
 #   mimic_out      it has got up, and is an ordinary hostile creature
 #   killed_mimic   it is dead
+#
+# THE MARKET HALL. Three drones in coats, among thirty-seven empty ones on poles, have been holding a
+# market in here for nineteen years. They are scenery (d4_stalls) until the player starts a fight, and
+# then come one at a time: each kill_script calls scripts/market_next.toml.
+#   market_open     the shutter is up
+#   market_out      the fight has begun
+#   market_clear    they are gone, by any way: fought, driven off with repellent, or
+#                   market_shopped (the player joined the queue, and the market closed)
+#   market_sealed   the vent is shut. THIS IS THE HOME BASE FLAG for every later deck
+# The Storage room is this deck's safe room, because a room cannot become safe later on.
 
 # ── The frame ─────────────────────────────────────────────────────────────────
 
@@ -72,10 +84,13 @@ items       = ["d4_shutter_aft"]
 [[room]]
 id          = "d4_port"
 name        = "Port Street"
-description = "Handcarts, a weighing scale, a stack of baskets. A chalkboard: EGGS TUESDAY. The street ends at a steel shutter, and the air that comes under it is warm."
+description = "Handcarts, a weighing scale, a stack of baskets. A chalkboard: EGGS TUESDAY. At the west end is a steel shutter as wide as the street: MARKET HALL."
 coord       = [11, 12]
 light       = 2
-exits       = { east = "d4_core", northeast = "d4_fore", southeast = "d4_aft" }
+exits = {
+  east = "d4_core", northeast = "d4_fore", southeast = "d4_aft",
+  west = { to = "d4_market", locked = true, desc = "The shutter is down. You could try to raise it" },
+}
 items       = ["d4_shutter_port"]
 
 # ── Fore wing ─────────────────────────────────────────────────────────────────
@@ -154,3 +169,84 @@ coord       = [12, 15]
 light       = 2
 exits       = { south = "d4_promenade" }
 items       = ["d4_fountain", "d4_bench"]
+
+# ── Port wing: the home base ──────────────────────────────────────────────────
+
+[[room]]
+id          = "d4_market"
+name        = "Market Hall"
+description = "Three rows of wooden stalls with striped awnings, under a glass roof with nothing behind it. FLOUR, say the painted boards. EGGS. MENDING. BOOTS, SMALL. The paving has been worn into paths, all of them leading to the eggs."
+coord       = [10, 12]
+light       = 3
+exits = {
+  east  = "d4_port",
+  north = { to = "d4_kitchens", locked = true, desc = "The market is in the way. You would have to go right through the middle of them" },
+  south = { to = "d4_storage", locked = true, desc = "The market is in the way. You would have to go right through the middle of them" },
+}
+items = ["d4_stalls", "d4_coats", "d4_market_vent"]
+on_enter = [
+  { op = "if_flag", flag = "market_clear", then = [
+    { op = "if_not_flag", flag = "market_sealed", then = [
+      { op = "message", text = "The hall is empty. In the far corner the open vent breathes in, and out. (Type 'seal vent'.)" },
+    ] },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "mask_on", then = [ { op = "if_not_flag", flag = "exp_mimic", then = [
+    { op = "set_flag", flag = "exp_mimic" },
+    { op = "adjust_attr", name = "exposure", amount = 3 },
+    { op = "message", text = "Warm air rolls over you, sweet, like fruit about to turn, and all at once you are not lonely. It lasts about as long as it takes to notice." },
+  ] } ] },
+  { op = "if_flag", flag = "market_out", then = [ { op = "fail" } ] },
+  { op = "if_not_flag", flag = "market_seen", then = [
+    { op = "set_flag", flag = "market_seen" },
+    { op = "give_xp", amount = 10 },
+    { op = "message", text = "There is a market on." },
+    { op = "message", text = "There must be forty of them. They stand at the stalls in their coats with baskets on their arms, and there is a queue for the eggs. Somebody is sweeping. Nobody is talking. Forty people, and the only sound in the whole hall is the broom." },
+    { op = "if_flag", flag = "mimic_known", then = [
+      { op = "message", text = "You know what you are looking at, this time. It does not help as much as you would think." },
+    ], else = [
+      { op = "message", text = "Nobody looks around. You lift a hand to the nearest of them, and say good morning, and you see that the coat is on a pole." },
+    ] },
+    { op = "message", text = "The queue moves up." },
+  ], else = [
+    { op = "message", text = "The market is still on. The broom goes up the hall, and back down it. Nobody looks around." },
+  ] },
+  { op = "message", text = "(They take no notice of you. You could 'watch' or 'scan' them, 'fight' them, 'queue' with them, or 'clear' the hall if you have something that they do not like.)" },
+  { op = "if_status", effect = "repellent", then = [
+    { op = "message", text = "Then something does. Three of the coats have stopped, and turned toward you, and leaned away. ('clear' would do it.)" },
+  ] },
+]
+
+[[room]]
+id          = "d4_kitchens"
+name        = "Kitchens"
+description = "White tile, copper pans, a range as long as a bus. They fed four hundred at a sitting in here. One long table has been scrubbed so many times that the grain of it stands up in ridges. In the back wall is the thick steel door of a cold store."
+coord       = [10, 13]
+light       = 3
+flags       = ["no_combat"]
+exits       = { south = "d4_market" }
+spawns      = ["d4_peri"]
+items       = ["d4_range", "d4_cold_store", "d4_pans", "d4_rota"]
+on_enter = [
+  { op = "if_flag", flag = "woke_3", then = [ { op = "if_not_flag", flag = "first_supper", then = [
+    { op = "run_script_file", path = "scripts/first_supper.toml" },
+  ] } ] },
+]
+
+[[room]]
+id          = "d4_storage"
+name        = "Storage"
+description = "Steel racks to the ceiling, and most of them bare. It was built to keep flour dry, so it is dry, and it has one door, and the door is thick. Somebody has already thought of that: a dozen mattresses are laid out in a row between the racks, very straight, and never slept on."
+coord       = [10, 11]
+light       = 3
+flags       = ["town", "no_combat", "sleep"]
+exits       = { north = "d4_market" }
+items       = ["d4_crates", "d4_notice"]
+on_sleep = [ { op = "message", text = "You take the mattress nearest the door. It has been waiting nineteen years for somebody, and it might as well be you." } ]
+on_wake = [
+  { op = "if_flag", flag = "woke_1", then = [
+    { op = "message", text = "You wake to somebody trying to be quiet. It has been a long time since you were woken by anybody being considerate." },
+  ], else = [
+    { op = "message", text = "You wake, and lie listening, and hear nothing at all. It is not a bad sort of nothing." },
+  ] },
+]

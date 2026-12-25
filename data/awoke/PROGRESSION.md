@@ -95,6 +95,23 @@ shortcut back.
 **Attack 1 (5.7)** resolves when the player goes home or completes 5.8, whichever is first. PERI
 gives the advance warning at 5.6, before anything irreversible.
 
+### Side quest: Somewhere to Come Back To (built)
+
+The home base and the survivors. The main story never needs it.
+
+| ID | Objective | Completed by | Needs | Gives |
+|---|---|---|---|---|
+| B1 | Clear the Market Hall | `fight` (three, one at a time), `clear` or `queue` | `raise` the shutter, twice | market_clear |
+| B2 | Shut the way they came in | `seal vent` | market_clear | market_sealed, growth -5 |
+| B3 | See what the Kitchens and Storage have | Searching the Cold Store | market_clear | three revival doses |
+| B4 | Decide who to wake | Using the third dose, Revival Ward, Deck 6 | market_sealed, doses | woke_3 |
+| B5 | Go home | Entering the Kitchens | woke_3 | The first supper |
+
+`clear` needs repellent, so it comes after 3.6. `queue` always works with Ives's grease, and otherwise takes
+a Stealth check. Each survivor gives something at once: Priya improves one weapon, Jonah teaches Holdfast
+and practices with you, Lian makes meals last twice as long, Sam teaches Perception and points out things
+you missed.
+
 ### Final quests
 
 Step 7.6 starts one of these. Attack 3 is under way, so each opens with holding it off or calling
@@ -152,7 +169,7 @@ Row if there is none yet. Every deck has one:
 | 1 | Ready Room | 7 | Beekeeper's Hut |
 | 2 | Officers' Lounge | 8 | Filter Workshop |
 | 3 | Terminal Room | 9 | Suit Workshop |
-| 4 | Market Hall, once cleared | 10 | Break Room |
+| 4 | Storage, once the Market Hall is cleared | 10 | Break Room |
 | 5 | Treatment Ward | 11 | Old Loading Bay |
 | 6 | Warming Room | 12 | Suit Room |
 
@@ -173,6 +190,7 @@ A big open ship means players will find things out of order. In these cases the 
 | Fungus (4.3) | Scanning the intake | Scan, then go to 4.4 |
 | Heat torch (4.7) | Seeing the vault | Go to 4.8 on arrival |
 | Ice report (4.10) | Taking the regulator | Go to 5.1 when it is taken |
+| Doses found before the vent is sealed | B2 | PERI will not wake anybody yet; `seal` goes straight to B4 |
 | Mimics met without the scanner | 3.2 | Perception, or their missing breath, exposes them |
 | Alloy or heat suit (5.3, 5.5) | Repairs | Skip that step |
 | Recorder (6.4) | Scanning a cocoon | Must still scan first: silk seals the First Cocoon |
@@ -226,7 +244,7 @@ Each skill should be useful by Deck 5, so no early investment feels wasted.
 | Clearing the Pump Intake (forced) | -5 |
 | Deck 3 vents ignored | +5 |
 | Drone Nest cleared by fighting | -5 |
-| Mimics cleared from the Market Hall | -5 |
+| Market Hall cleared and its vent sealed | -5 |
 | Eggs: burn / chill / leave | -20 / 0 / +15 |
 | Fans: suppressant / clean / leave alone | -15 / 0 / +5 |
 | Extra suppressant, once each on Decks 7, 8, 10, 11 | -5 each |
@@ -349,6 +367,27 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - **Fights, from full health at level 3:** both husks together are won about half the time with a pry bar, 9
   in 10 with either the bone saw or Ives's ductwork style, and nearly always with both. One mimic is safe.
 
+**Learned while building the home base:**
+
+- **`market_sealed` is the home base flag.** Survivors: `priya_awake`, `jonah_awake`, `lian_awake`,
+  `sam_awake` (three at most). `woke_1`, `woke_2` and `woke_3` count them.
+- **Who is where:** Jonah in the Market Hall; Lian, PERI and Ives in the Kitchens; Priya and Sam in Storage.
+  The Market Hall allows fighting, so attacks can happen there. Jonah has the `spar` tag, so he can never be
+  killed in an ordinary fight. An attack that costs a life has to do it by script.
+- **At 5.7** whoever is left on the rail dies. PERI has already said so (`told_about_rail`).
+- **When a deck adds a weapon,** add it to Priya's `weapon` node. When it adds something optional, add a clue
+  to Sam's `noticed` node.
+- **Room flags cannot change during play.** Put the safe room behind the danger.
+- **Commands on scenery stay listed for good,** so hide those that only matter for a while
+  (`visible = false`) and let `on_enter` mention them.
+- Several fights in one room: each `kill_script` brings on the next (`scripts/market_next.toml`).
+- **Food:** `well_fed` is a status, +2 attack and +2 defense, from `eat` in the Kitchens.
+- Other flags later decks can use: `insight_ives` (insight 4), `ives_at_base`, `ives_asked_lian`,
+  `lian_and_ives`, `market_shopped` and the `tin_apple` it gives (the Queen should notice it),
+  `jonah_knows_baton`, `sam_knows_twins` or `sam_lied_twins`, `heard_fungus`, `heard_rationing`.
+- **Three mimics in a row, at level 3:** with a pry bar and no rest, won 9 times in 10 or better. With a rest
+  between them, always.
+
 **The dead** (every deck with aliens):
 
 - The engine hides a creature at 0 HP. To leave a body, start its `kill_script` with
@@ -369,8 +408,7 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 3. ~~Build Deck 3.~~ Done, and tested by script. It still needs a person to play it.
 4. ~~Build Deck 5, with the parts of Deck 4 the main path needs, and the lift.~~ Done, and tested by script.
    It still needs a person to play it.
-5. Add the home base and survivors: open Deck 4's port shutter (`d4_shutter_port`), then the Market Hall,
-   Kitchens and Storage, its mimics, and the revivals in Deck 6's Revival Ward.
+5. ~~Add the home base and survivors.~~ Done, and tested by script. It still needs a person to play it.
 6. Build Deck 7. Start quest 4 at the end of `mix` (`d5_synthesizer`) and remove the "not been built yet" line
    there. The starboard and aft wings of Deck 4 can wait until the story needs them.
 7. Continue deck by deck in story order, running `tools/validate.py` and

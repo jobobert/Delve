@@ -45,8 +45,8 @@ the End Cell on them, and walk into the Isolation Cells for the **scanner** (3.2
 its **scent gland** (3.4). In the Doctor's Office you read Voss's notes (*insight 2*).
 
 You ride up to the bar for **spirits** (3.5), avoiding the mimics, and return to make **repellent**
-(3.6). Then you clear the Market Hall, seal its vents, and use the three doses in Deck 6's Revival
-Ward for Priya, Lian and Jonah. Ives comes in to eat with everyone. You tell him you hear the voices
+(3.6). Then you wait your turn in the Market Hall until the market closes, seal its vent, find three doses in
+the Kitchens' cold store, and use them in Deck 6's Revival Ward for Priya, Lian and Jonah. Ives comes in to eat with everyone. You tell him you hear the voices
 too (*insight 4*).
 
 *Growth 35. Exposure 21. Power 10%.*

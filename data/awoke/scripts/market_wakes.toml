@@ -1,0 +1,7 @@
+# A fight starts in the Market Hall. Used by 'fight' and by a failed 'queue'.
+ops = [
+  { op = "set_flag", flag = "market_out" },
+  { op = "set_flag", flag = "mimic_known" },
+  { op = "spawn_npc", npc_id = "d4_mimic_customer", room_id = "d4_market" },
+  { op = "message", text = "(It is loose in the hall. You can fight it, or go east. The others are holding their places.)" },
+]

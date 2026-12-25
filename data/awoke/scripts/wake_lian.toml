@@ -1,0 +1,14 @@
+# Permanent (PROGRESSION.md section 7). Run from dialogues/d6_peri.toml.
+# She is the girl in Hydroponics whom Ives mentions (deck03_crew/dialogues/ives.toml, "alone").
+ops = [
+  { op = "take_item", item_id = "revival_dose" },
+  { op = "set_flag", flag = "lian_awake" },
+  { op = "message", text = "The rail turns over behind the wall. The pod that comes out is not like the others. The glass has been polished, inside every corner, and all down one edge there are grease pencil ticks, small and very neat, hundreds of them. In the bottom corner is a drawing of a flower. It has been drawn over and over, on the same lines, for years." },
+  { op = "message", text = "The ampoule hisses. You find a blanket. She breathes in, and coughs, and breathes in again as if she were checking it." },
+  { op = "message", text = "'That's wrong,' she says. 'That's too dry. Who's been watering the ship?'", tag = "dialogue" },
+  { op = "message", text = "Then she sees the glass. She puts one finger on the flower. 'Who did that?' she says.", tag = "dialogue" },
+  { op = "spawn_npc", npc_id = "lian", room_id = "d4_kitchens" },
+  { op = "message", text = "(Lian has gone to the Kitchens, on Deck 4. She has taken a pillowcase and says that she is going to need some soil.)" },
+  { op = "journal_entry", title = "Lian Zhou", text = "Botanist, from Hydroponics. Awake. Somebody has been polishing her pod every month for nineteen years, and drawing a flower on it. She has gone to the Kitchens." },
+  { op = "run_script_file", path = "scripts/woke_someone.toml" },
+]

@@ -1,0 +1,30 @@
+# 'study' on any of the three dead mimics in the Market Hall. All three can lie there together, so
+# this moves on to the next. They are
+# carried out to the Garden Court when the vent is sealed, so nothing here may depend on the room.
+ops = [
+  { op = "if_flag", flag = "killed_customer", then = [ { op = "if_not_flag", flag = "studied_customer", then = [
+    { op = "set_flag", flag = "studied_customer" },
+    { op = "message", text = "There is a list in the basket. It is silk, pressed flat, and it has marks on it, in lines. They are not writing. They are what writing looks like to something that has never been told what it is for." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: a list", text = "The one in the queue was carrying a shopping list, made of silk. The marks on it mean nothing. It had copied everything about the list except that." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "killed_stallholder", then = [ { op = "if_not_flag", flag = "studied_stallholder", then = [
+    { op = "set_flag", flag = "studied_stallholder" },
+    { op = "message", text = "The fingertips have been worn quite smooth. You think of the tin apples, polished down to the metal. It is a young one, four or five years old by the rings of the shell. It cannot ever have seen a shop." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: too young", text = "The stallholder was four or five years old. The market closed nineteen years ago. It knew where everything went." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "killed_sweeper", then = [ { op = "if_not_flag", flag = "studied_sweeper", then = [
+    { op = "set_flag", flag = "studied_sweeper" },
+    { op = "message", text = "You try its joints. One hip has worn to turn only one way, with a little sideways step in it, as if it were always going around something. There is nothing in that hall to go around. There is a ring on the paving, near the vent, where a barrel used to be." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: the barrel", text = "The sweeper always stepped around a barrel that is no longer there. It had not learned to sweep. It had learned one person, sweeping, on one day." },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You have learned what you can here." },
+]

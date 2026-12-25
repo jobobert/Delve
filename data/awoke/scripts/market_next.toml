@@ -1,0 +1,16 @@
+# Run by the kill_script of each mimic in the Market Hall: they come one at a time, in this order.
+ops = [
+  { op = "if_not_flag", flag = "killed_stallholder", then = [
+    { op = "spawn_npc", npc_id = "d4_mimic_stallholder", room_id = "d4_market" },
+    { op = "message", text = "Something in an apron comes around the end of the egg stall. (You can catch your breath to the east. It will wait. It is good at that.)" },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "killed_sweeper", then = [
+    { op = "spawn_npc", npc_id = "d4_mimic_sweeper", room_id = "d4_market" },
+    { op = "message", text = "Then the last of them comes down the middle of the hall, with its broom." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "market_clear" },
+  { op = "message", text = "Nothing moves. Thirty-seven coats stand about on their poles, with their backs to you, and wait for somebody to move them up." },
+  { op = "run_script_file", path = "scripts/market_cleared.toml" },
+]

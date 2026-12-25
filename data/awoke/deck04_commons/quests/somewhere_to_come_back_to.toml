@@ -1,0 +1,41 @@
+# Side quest: the home base and the survivors. Never needed by the main story.
+# Started by 'raise' at the Market Hall shutter (d4_shutter_port).
+# advance_quest step N fires when step N-1's objective is DONE.
+#
+# Things that can be done early:
+#   doses found before the vent is shut -> 'seal' goes straight to step 4
+
+id               = "somewhere_to_come_back_to"
+title            = "Somewhere to Come Back To"
+giver            = ""
+summary          = "Behind the Market Hall are kitchens, beds and one good door. It could be a home, if it were not already somebody else's."
+complete_message = "There are people here. You go out of that door now to come back to it."
+
+[[step]]
+index     = 1
+objective = "Clear the Market Hall."
+hint      = "They leave you alone until you touch them. You could 'fight' them, one at a time. You could 'clear' the hall wearing repellent, once you can make it. Or you could 'queue' with them: Ives's black grease helps."
+
+[[step]]
+index     = 2
+objective = "Shut the way that they came in."
+hint      = "Type 'seal vent' in the Market Hall."
+
+[[step]]
+index     = 3
+objective = "See what there is in the Kitchens and Storage."
+hint      = "They are north and south of the Market Hall. Search everything, the cold store above all."
+
+[[step]]
+index     = 4
+objective = "Decide who to wake. There are three doses, and four people."
+hint      = "Go to the Revival Ward, off the Port Corridor on Deck 6, and 'talk peri'. If its door is stuck, 'pry door'. Take your time. It cannot be undone."
+
+[[step]]
+index     = 5
+objective = "Go home."
+hint      = "They have gone to the Market Hall, on Deck 4. Something is cooking in the Kitchens."
+
+[[reward]]
+type   = "xp"
+amount = 50

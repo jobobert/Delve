@@ -1,0 +1,27 @@
+# Coming home after the third revival. Ends the side quest. Run by the Kitchens' on_enter.
+# Three of four are always here, so every combination has to read well.
+ops = [
+  { op = "set_flag", flag = "first_supper" },
+  { op = "message", text = "There is noise in here. You stand in the doorway and it takes you a while to understand that it is only people, talking, with their mouths full." },
+  { op = "if_flag", flag = "lian_awake", then = [
+    { op = "message", text = "Lian has put something green in the pot, and will not say what, and is watching to see who notices." },
+  ], else = [
+    { op = "message", text = "Dinner is ship's biscuit, boiled. There are three opinions about whether it wants salt." },
+  ] },
+  { op = "if_flag", flag = "priya_awake", then = [
+    { op = "message", text = "Priya has mended a second burner, and has a third in pieces on the table, and is being asked to move it." },
+  ] },
+  { op = "if_flag", flag = "jonah_awake", then = [
+    { op = "message", text = "Jonah has taken the chair that faces the door. He has not said that that is why." },
+  ] },
+  { op = "if_flag", flag = "sam_awake", then = [
+    { op = "message", text = "Sam has found a tablecloth. It is an awning. He has put out a knife and fork for you, the right way around." },
+  ] },
+  { op = "if_flag", flag = "ives_at_base", then = [
+    { op = "message", text = "And at the far end, with his back against the wall and his own mug in both hands, is Ives. Somebody passes him the salt. He holds on to it for a long time before he remembers that he is meant to pass it on." },
+  ] },
+  { op = "message", text = "They move up to make room. That is all it is. Somebody moves up, and there is a place, and you sit down in it." },
+  { op = "message", text = "After a while there is a pause, and in it everybody looks at the fourth chair, and nobody says a name." },
+  { op = "journal_entry", title = "Dinner", text = "We ate together. I had forgotten that it was a thing that people did. There was an empty chair, and we all knew whose it was." },
+  { op = "complete_quest", quest_id = "somewhere_to_come_back_to" },
+]

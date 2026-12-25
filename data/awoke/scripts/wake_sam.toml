@@ -1,0 +1,15 @@
+# Permanent (PROGRESSION.md section 7). Run from dialogues/d6_peri.toml.
+# The Okafor twins, among the twelve in North Row on Deck 6, were in his class.
+ops = [
+  { op = "take_item", item_id = "revival_dose" },
+  { op = "set_flag", flag = "sam_awake" },
+  { op = "message", text = "The rail turns over behind the wall. There is a tall man on the bed with a satchel clasped to his chest. They are not supposed to go in with luggage. Somebody must have let him. The ampoule hisses. You find a blanket." },
+  { op = "message", text = "'Are we there?' he says, with his eyes shut.", tag = "dialogue" },
+  { op = "message", text = "'No,' you say. 'I'm sorry.'", tag = "dialogue" },
+  { op = "message", text = "'Oh, good,' he says. 'I haven't finished the marking.' Then he opens his eyes, and sees you, and sees the ward, and sits up. 'Oh, my dear,' he says. 'How long have you been doing this by yourself?'", tag = "dialogue" },
+  { op = "message", text = "It takes you a moment to be able to answer that." },
+  { op = "spawn_npc", npc_id = "sam", room_id = "d4_storage" },
+  { op = "message", text = "(Sam has gone to Storage, on Deck 4. He says that he will make up the beds.)" },
+  { op = "journal_entry", title = "Sam Whitlock", text = "Teacher. Awake. He asked me how long I had been doing this by myself. He has gone to the Market Hall." },
+  { op = "run_script_file", path = "scripts/woke_someone.toml" },
+]

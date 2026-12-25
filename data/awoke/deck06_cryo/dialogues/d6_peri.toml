@@ -1,0 +1,244 @@
+# PERI in the Revival Ward: the player chooses three of four people to wake. Permanent
+# (PROGRESSION.md section 7). Each choice is confirmed, and the fate of the fourth is told first.
+# Needs a revival_dose for each (Kitchens cold store, Deck 4) and market_sealed, the home base flag.
+# Who has been woken: priya_awake, jonah_awake, lian_awake, sam_awake; how many: woke_1, woke_2, woke_3.
+
+[[node]]
+id = "root"
+lines = [
+  { text = "This is the Revival Ward, Doctor. I was always told that it was a cheerful room. I should like to see it used for something.", show_if = { not_flag = "woke_1" } },
+  { text = "Three beds slept in. I have left the lamps on over them. It uses hardly anything.", show_if = { flag = "woke_3" } },
+  { text = "Welcome back. The blankets are on the left.", show_if = { flag = "woke_1", not_flag = "woke_3" } },
+]
+
+[[response]]
+node = "root"
+condition = { not_flag = "woke_3" }
+text = "Is there anybody we could wake?"
+next = "rail"
+
+[[response]]
+node = "root"
+condition = { item = "revival_dose", flag = "market_sealed" }
+text = "I have the serum. Let's wake somebody."
+next = "choose"
+
+[[response]]
+node = "root"
+condition = { item = "revival_dose", not_flag = "market_sealed" }
+text = "I have the serum. Let's wake somebody."
+next = "not_ready"
+
+[[response]]
+node = "root"
+condition = { flag = "woke_3" }
+text = "What about the one who is still in there?"
+next = "fourth"
+
+[[response]]
+node = "root"
+text = "Not now."
+next = ""
+
+[[node]]
+id   = "rail"
+line = "Four. There is a rail behind this wall that brings the pods up from the bays. On the last night there were four of them on it, the next day's shift, and then there was no next day. The rail only goes the one way. They have been waiting on it for nineteen years."
+
+[[response]]
+node = "rail"
+condition = { not_flag = "doses_found" }
+text = "What would it take to wake them?"
+next = "need"
+
+[[response]]
+node = "rail"
+condition = { flag = "doses_found" }
+text = "I have three doses."
+next = "warning"
+
+[[response]]
+node = "rail"
+text = "I'll think about it."
+next = ""
+
+[[node]]
+id   = "need"
+line = "One dose of serum for each. I used my last on you. Dr. Voss may have had some, and it would have to have been kept very cold. And there should be somewhere to send them, with a door that shuts. I will not wake somebody up in order to frighten them to death."
+
+[[response]]
+node = "need"
+text = "I'll look."
+next = ""
+
+[[node]]
+id     = "warning"
+script = [ { op = "set_flag", flag = "told_about_rail" } ]
+line   = "I know. I have been counting it over, and it goes on being three. ...I must tell you something, and I would rather do it now than afterwards. That rail is on the old feed. It will hold, while there is only this much power. On the day that we start the reactor there will be a surge, and I cannot keep it off the rail. Whoever is still in there will die."
+
+[[response]]
+node = "warning"
+condition = { item = "revival_dose", flag = "market_sealed" }
+text = "Then tell me about them."
+next = "choose"
+
+[[response]]
+node = "warning"
+text = "I need to think."
+next = ""
+
+[[node]]
+id   = "not_ready"
+line = "Not yet, please. You would be sending them to the Market Hall, and there is still a hole in the floor of it. Shut that, Doctor, and then we will wake somebody. I should like them to have one good night."
+
+[[response]]
+node = "not_ready"
+text = "You're right."
+next = ""
+
+# told_about_rail is always set before anybody can be chosen.
+[[node]]
+id     = "choose"
+script = [ { op = "if_not_flag", flag = "told_about_rail", then = [
+  { op = "set_flag", flag = "told_about_rail" },
+  { op = "message", text = "'Before we begin,' says PERI. 'There are four of them, and you have three doses. The pods are on the old feed, and on the day that we start the reactor there will be a surge, which I cannot prevent. Whoever is still in there will die. I am sorry. I would rather that you knew it now.'", tag = "dialogue" },
+] } ]
+lines = [
+  { text = "I have read you none of their marks out of ten. I do not think that it is that kind of choice. Whom shall I tell you about?", show_if = { not_flag = "woke_1" } },
+  { text = "Whom shall I tell you about?", show_if = { flag = "woke_1" } },
+]
+
+[[response]]
+node = "choose"
+condition = { not_flag = "priya_awake" }
+text = "Priya Nair, the engineer."
+next = "priya"
+
+[[response]]
+node = "choose"
+condition = { not_flag = "jonah_awake" }
+text = "Jonah Kade, from security."
+next = "jonah"
+
+[[response]]
+node = "choose"
+condition = { not_flag = "lian_awake" }
+text = "Lian Zhou, the botanist."
+next = "lian"
+
+[[response]]
+node = "choose"
+condition = { not_flag = "sam_awake" }
+text = "Sam Whitlock, the teacher."
+next = "sam"
+
+[[response]]
+node = "choose"
+text = "I need to think."
+next = ""
+
+[[node]]
+id   = "priya"
+line = "Priya Nair. Engineer, second class. She worked under Mr. Brandt, and she is the only person he ever apologized to. She can mend very nearly anything, and we have very nearly nothing that does not want mending. If she is with us, every repair from here to the reactor will be easier than it would have been."
+
+[[response]]
+node = "priya"
+text = "Wake Priya. (Use one dose. This cannot be undone.)"
+next = "woken"
+script = [ { op = "run_script_file", path = "scripts/wake_priya.toml" } ]
+
+[[response]]
+node = "priya"
+text = "Tell me about somebody else."
+next = "choose"
+
+[[node]]
+id   = "jonah"
+line = "Jonah Kade. Ship's security. In eleven years he struck one person, and he went to see him in the infirmary every day after. I think that we shall be attacked, Doctor, before this is over. I should feel a good deal better about it with Mr. Kade in the doorway. He is also a teacher, in his way."
+
+[[response]]
+node = "jonah"
+text = "Wake Jonah. (Use one dose. This cannot be undone.)"
+next = "woken"
+script = [ { op = "run_script_file", path = "scripts/wake_jonah.toml" } ]
+
+[[response]]
+node = "jonah"
+text = "Tell me about somebody else."
+next = "choose"
+
+[[node]]
+id   = "lian"
+line = "Lian Zhou. Botanist. She had the Fungus House and the young oak, on Deck 7. She can feed us, and she knows more than anybody living about what grows where it should not. And somebody has been polishing the glass on her pod. Only on hers. Every month for nineteen years. I had it in the log as condensation."
+
+[[response]]
+node = "lian"
+text = "Wake Lian. (Use one dose. This cannot be undone.)"
+next = "woken"
+script = [ { op = "run_script_file", path = "scripts/wake_lian.toml" } ]
+
+[[response]]
+node = "lian"
+text = "Tell me about somebody else."
+next = "choose"
+
+[[node]]
+id   = "sam"
+line = "Samuel Whitlock. He taught the nines and tens. I know that it is not obvious, Doctor, a schoolmaster. But I have watched people for two hundred years, and I can tell you what happens to them when things are very bad and there is nobody like Mr. Whitlock in the room. He notices things. Chiefly he notices people."
+
+[[response]]
+node = "sam"
+text = "Wake Sam. (Use one dose. This cannot be undone.)"
+next = "woken"
+script = [ { op = "run_script_file", path = "scripts/wake_sam.toml" } ]
+
+[[response]]
+node = "sam"
+text = "Tell me about somebody else."
+next = "choose"
+
+[[node]]
+id = "woken"
+lines = [
+  { text = "Good morning. ...I beg your pardon, Doctor. I have been waiting a long time to say that to somebody and have it be true.", show_if = { not_flag = "woke_2" } },
+  { text = "Good morning. That is twice. I believe that I am getting better at it.", show_if = { flag = "woke_2", not_flag = "woke_3" } },
+  { text = "Good morning. ...That is all of them that we can. Go home, Doctor. They will have started without you.", show_if = { flag = "woke_3" } },
+]
+
+[[response]]
+node = "woken"
+condition = { item = "revival_dose" }
+text = "Let's wake somebody else."
+next = "choose"
+
+[[response]]
+node = "woken"
+text = "Thank you, PERI."
+next = ""
+
+[[node]]
+id = "fourth"
+lines = [
+  { text = "Priya Nair. She is dreaming, I think. The numbers go up and down. I read to her a little at night, out of the parts catalogue.", show_if = { not_flag = "priya_awake" } },
+  { text = "Jonah Kade. His heart is very slow, and quite steady. I tell him that it is all quiet. It is what he used to say to me.", show_if = { not_flag = "jonah_awake" } },
+  { text = "Lian Zhou. The glass was done again last night. I turned the lamp up a little, so that he could see.", show_if = { not_flag = "lian_awake" } },
+  { text = "Samuel Whitlock. I read him the homework. He had marked it all as far as the Okafors, and I have been doing my best with the rest.", show_if = { not_flag = "sam_awake" } },
+]
+
+[[response]]
+node = "fourth"
+text = "Is there really nothing else we can do?"
+next = "fourth_2"
+
+[[response]]
+node = "fourth"
+text = "Good night, PERI."
+next = ""
+
+[[node]]
+id   = "fourth_2"
+line = "The laboratory could make another dose, if it had half the ship's power. And we shall have that on the day that we start the reactor, and not one minute before. I have been over it and over it, Doctor. I am very good at sums."
+
+[[response]]
+node = "fourth_2"
+text = "I know you are."
+next = ""

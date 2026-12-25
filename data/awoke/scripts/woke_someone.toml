@@ -1,0 +1,11 @@
+# After each revival (scripts/wake_*.toml): counts them as woke_1, woke_2 and woke_3.
+ops = [
+  { op = "give_xp", amount = 20 },
+  { op = "if_flag", flag = "woke_2", then = [
+    { op = "set_flag", flag = "woke_3" },
+    { op = "message", text = "The felt sleeves are empty. On the board over the rail, three lamps have gone out and one is still lit. 'I will keep them company,' says PERI." },
+    { op = "advance_quest", quest_id = "somewhere_to_come_back_to", step = 5 },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "woke_1", then = [ { op = "set_flag", flag = "woke_2" } ], else = [ { op = "set_flag", flag = "woke_1" } ] },
+]

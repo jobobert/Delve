@@ -695,8 +695,8 @@ display_prefix = "On the wall"
 [[item]]
 id             = "d6_revival_console"
 name           = "Revival Console"
-desc_short     = "Dark."
-desc_long      = "This is what should have woken you. With power, and a dose of revival serum for each person, it could wake others. You have neither."
+desc_short     = "This is what should have woken you."
+desc_long      = "There is a slot for an ampoule, and a card in a frame: ONE DOSE, ONE PERSON. SOMETHING HOT. A BLANKET. SAY THEIR NAME. With power, and a dose of revival serum for each of them, it could wake other people."
 slot           = ""
 scenery        = true
 display_prefix = "Here"

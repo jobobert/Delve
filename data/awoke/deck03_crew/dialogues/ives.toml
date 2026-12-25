@@ -11,6 +11,10 @@
 #   ives_told       you told PERI about him
 #   ives_afraid     you broke in. Permanent, and nothing else changes it
 #
+# Later, and only after ives_friend:
+#   ives_at_base    he has moved to the Kitchens on Deck 4 ("invite")
+#   insight_ives    insight 4: the voices are real ("voices")
+#
 # To test two flags in one condition, use a list: [ { flag = "a" }, { flag = "b" } ].
 
 # ── The first thing he says ───────────────────────────────────────────────────
@@ -24,8 +28,10 @@ lines = [
   { text = "Yes, I know. I'm telling them now. ...What? Nothing. What did you want?", show_if = { flag = "ives_calm" } },
   { text = "I'd forgotten they were yellow. All this time I've been remembering them white.", show_if = { flag = "ives_lights" } },
   { text = "It asked you, didn't it? And you said nobody. I heard. I was in the wall with my hand over my mouth.", show_if = { flag = "ives_kept" } },
-  { text = "Put the kettle on. I always wanted to say that to somebody.", show_if = { flag = "ives_friend" } },
-  { text = "I had the soup on again. I made two. I've had to stop myself making two for nineteen years.", show_if = { flag = "ives_friend" } },
+  { text = "Put the kettle on. I always wanted to say that to somebody.", show_if = { flag = "ives_friend", not_flag = "ives_at_base" } },
+  { text = "I had the soup on again. I made two. I've had to stop myself making two for nineteen years.", show_if = { flag = "ives_friend", not_flag = "ives_at_base" } },
+  { text = "They keep saying good morning. All of them. Every morning.", show_if = { flag = "ives_at_base" } },
+  { text = "I've got a chair. That's my chair. Somebody asked if it was anybody's, and somebody else said, that's Ives's.", show_if = { flag = "ives_at_base" } },
   { text = "It said good evening. Through the wall, right by my head. 'Good evening, Mr. Ives.' I only asked you for one thing.", show_if = { flag = "ives_told" } },
   { text = "Take it. Take what you want. I won't stop you.", show_if = { flag = "ives_afraid" } },
 ]
@@ -104,6 +110,18 @@ node = "root"
 condition = { flag = "ives_heard", not_flag = "learned_ductwork" }
 text = "How have you stayed alive, if they get in?"
 next = "teach"
+
+[[response]]
+node = "root"
+condition = [ { flag = "ives_friend" }, { flag = "woke_1", not_flag = "ives_at_base" } ]
+text = "There are people on Deck 4. There's a chair for you."
+next = "invite"
+
+[[response]]
+node = "root"
+condition = [ { flag = "ives_at_base" }, { flag = "exposure_revealed", not_flag = "insight_ives" } ]
+text = "That tune. Is it to drown something out?"
+next = "voices"
 
 [[response]]
 node = "root"
@@ -646,3 +664,144 @@ line   = "No. ...No, you shouldn't have."
 node = "afraid_sorry"
 text = "I know."
 next = ""
+
+# ── The home base ─────────────────────────────────────────────────────────────
+# Lian Zhou is the girl in Hydroponics from "alone". He has been polishing the glass on her pod.
+# PERI has a screen in the Kitchens, and he does not trust it. If you kept his secret, PERI still
+# only says what it said then: it does not let on.
+
+[[node]]
+id = "invite"
+lines = [
+  { text = "People. ...What, awake? How many? No, don't. Is one of them. Is there a Zhou?", show_if = { not_flag = "lian_awake" } },
+  { text = "People. ...I know. I went to do her glass, and there wasn't any glass. It was just a gap on the rail. She's awake, then. She's up and about.", show_if = { flag = "lian_awake" } },
+]
+
+[[response]]
+node = "invite"
+condition = [ { not_flag = "lian_awake" }, { not_flag = "woke_3" } ]
+text = "Not yet. She's still on the rail."
+next = "invite_not_yet"
+
+[[response]]
+node = "invite"
+condition = [ { flag = "woke_3" }, { not_flag = "lian_awake" } ]
+text = "No. There were only three doses."
+next = "invite_no"
+
+[[response]]
+node = "invite"
+condition = { flag = "lian_awake" }
+text = "She asked who drew the flower."
+next = "invite_lian"
+
+[[node]]
+id = "invite_not_yet"
+script = [
+  { op = "set_flag", flag = "ives_asked_lian" },
+]
+line = "Second along. I do her glass. It fogs. ...It's not for me to say. You've got to pick who's useful. I'm only telling you that it fogs."
+
+[[response]]
+node = "invite_not_yet"
+text = "Come and eat with us, Ives."
+next = "invite_2"
+
+[[node]]
+id = "invite_no"
+script = [
+  { op = "set_flag", flag = "ives_asked_lian" },
+  { op = "message", text = "He has picked up a cloth from the bench, and folded it in four, and put it in his pocket." },
+]
+line = "No. No, that's. Three into four. ...I'll go down and do her glass, after. She'll want it doing. It fogs, you see. ...What were you saying? Something about a chair."
+
+[[response]]
+node = "invite_no"
+text = "Come and eat with us, Ives."
+next = "invite_2"
+
+[[node]]
+id = "invite_lian"
+line = "What did you say? You didn't say. ...I'm forty-five. I've got four teeth out. She'll be exactly the same, and I'm like something out of a drain. I was going to ask her about the pictures. They had pictures, at the Theater, on a Friday. I'd got as far as the valve."
+
+[[response]]
+node = "invite_lian"
+text = "Come and eat with us, Ives."
+next = "invite_2"
+
+[[node]]
+id = "invite_2"
+line = "It's in there, though. The computer. It's in the kitchen. I looked through the grating, and it's got a screen over the hatch."
+
+[[response]]
+node = "invite_2"
+text = "It's only a screen. I'll sit between you."
+next = "invite_3"
+
+[[response]]
+node = "invite_2"
+text = "You don't have to. But there's a chair."
+next = "invite_3"
+
+[[node]]
+id = "invite_3"
+line = "...Do I need to bring anything? You bring something. When you go to people's. I haven't got anything. I've got a mug."
+
+[[response]]
+node = "invite_3"
+text = "A mug's perfect."
+next = ""
+script = [
+  { op = "set_flag", flag = "ives_at_base" },
+  { op = "move_npc", npc_id = "ives", to_room = "d4_kitchens" },
+  { op = "message", text = "He goes ahead of you, through the walls. By the time that you have taken the lift he has been standing outside the Kitchens for ten minutes, with his hair wet, holding a mug." },
+  { op = "message", text = "The screen over the hatch flickers as he comes in, and he stops dead. ORDERS UP, it says. ONE SOUP. NO NAME TAKEN." },
+  { op = "message", text = "He reads it twice. Then he goes and sits down, at the far end, with his back to the wall." },
+  { op = "give_xp", amount = 25 },
+  { op = "journal_entry", title = "One soup", text = "I asked Ives to come and eat with us, and he came. He brought his own mug. PERI put up an order for one soup, no name taken, and did not say another word all evening." },
+  { op = "message", text = "(Ives has moved to the Kitchens on Deck 4.)" },
+]
+
+[[response]]
+node = "invite_3"
+text = "Another time, then."
+next = ""
+
+[[node]]
+id = "voices"
+line = "Who's been. ...No. It passes the time. I told you, it. ...What do you mean, something?"
+
+[[response]]
+node = "voices"
+text = "The scan says that it's in my head as well. It's real, Ives. You aren't going mad."
+next = "voices_2"
+
+[[response]]
+node = "voices"
+text = "Never mind."
+next = ""
+
+[[node]]
+id = "voices_2"
+script = [
+  { op = "message", text = "He puts the mug down. It takes him two goes to find the table." },
+]
+line = "...It's my mum's voice. She's been dead since I was twelve, and she says that she's cold. Every night. She says come here, come close, she's cold. And I've been telling her to shut up. Nineteen years, I've sung over the top of my own mum. I thought it was me. I thought that I'd just gone, on my own in there, and nobody'd ever told me."
+
+[[response]]
+node = "voices_2"
+text = "It isn't her, and it isn't you. It's them. They use whatever voice you've got."
+next = "voices_3"
+
+[[node]]
+id = "voices_3"
+line = "Them. ...Then they're not saying it to be cruel. They're just saying it. ...They're cold?"
+
+[[response]]
+node = "voices_3"
+text = "I think so. I think that's all they've ever said."
+next = ""
+script = [
+  { op = "if_not_flag", flag = "insight_ives", then = [ { op = "set_flag", flag = "insight_ives" }, { op = "give_xp", amount = 40 }, { op = "skill_grow", skill = "alienbiology", amount = 3 }, { op = "journal_entry", title = "Insight: the voices are real", text = "Ives has heard them for nineteen years. He thought that he was mad. He hears his mother, saying that she is cold, come close. I hear myself. The words are ours. What is being said is theirs. It is not a threat." } ] },
+  { op = "message", text = "He sits there for a while. Then you notice that it is quiet, and that he is not humming, and that he has noticed it as well. He tilts his head, very slightly, like a man listening for somebody in another room." },
+]

@@ -1,4 +1,4 @@
-# What PERI says over the wrist unit about the main story: one line for each step of quest 3.
+# What PERI says over the wrist unit: one line for each step of quest 3, then the home base.
 ops = [
   { op = "if_quest", quest_id = "know_your_enemy", step = 1, then = [
     { op = "message", text = "'Your laboratory is on Deck 5, off the Starboard Corridor. You kept a scanner there, and I think we shall need it. The lift is running.'", tag = "dialogue" },
@@ -20,5 +20,24 @@ ops = [
   ] },
   { op = "if_quest_complete", quest_id = "know_your_enemy", then = [
     { op = "message", text = "'The regulator is on Deck 7, past the nest. I am trying to get the door open.'", tag = "dialogue" },
+  ] },
+  # The home base: a side quest, so it comes after the main one.
+  { op = "if_not_flag", flag = "market_open", then = [ { op = "if_flag", flag = "saw_deck4", then = [
+    { op = "message", text = "'There is still the Market Hall, off the Port Street on Deck 4. It could be somewhere to live, if it were emptied.'", tag = "dialogue" },
+  ] } ] },
+  { op = "if_quest", quest_id = "somewhere_to_come_back_to", step = 1, then = [
+    { op = "message", text = "'They are still at it in the Market Hall. I do not believe that they know you are there. You might fight them, or frighten them, or you might simply wait your turn.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "somewhere_to_come_back_to", step = 2, then = [
+    { op = "message", text = "'The vent in the Market Hall is still open. I can feel the draft.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "somewhere_to_come_back_to", step = 3, then = [
+    { op = "message", text = "'The Kitchens have a cold store that never warmed up. I should look in that.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "somewhere_to_come_back_to", step = 4, then = [
+    { op = "message", text = "'There are four people on the rail behind the Revival Ward, on Deck 6. Come and talk to me there.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "somewhere_to_come_back_to", step = 5, then = [
+    { op = "message", text = "'They are in the Kitchens, on Deck 4. They have laid a place for you.'", tag = "dialogue" },
   ] },
 ]

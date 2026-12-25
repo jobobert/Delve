@@ -1,0 +1,17 @@
+# Permanent (PROGRESSION.md section 7). Run from dialogues/d6_peri.toml.
+ops = [
+  { op = "take_item", item_id = "revival_dose" },
+  { op = "set_flag", flag = "jonah_awake" },
+  { op = "message", text = "The rail turns over behind the wall. The bed that slides out has been let down at the end, to make room for his feet. The ampoule hisses. You find a blanket, and it covers about half of him." },
+  { op = "message", text = "He wakes all at once, and has you by the wrist, and then he sees your face, and lets go one finger at a time." },
+  { op = "message", text = "'Sorry,' he says. 'Sorry. How bad?'", tag = "dialogue" },
+  { op = "message", text = "You tell him. He asks two questions, how many of us and how many doors, and then he puts his boots on.", tag = "system" },
+  { op = "if_item", item_id = "shock_baton", then = [
+    { op = "message", text = "At the door he stops, and looks at the baton in your belt. 'That's mine,' he says, and puts out his hand, and turns it over, and reads the label on the cell. NORTH ROW, 489-500. He reads it for a long time. Then he gives it back to you. 'You'd better hang on to that,' he says.", tag = "dialogue" },
+    { op = "set_flag", flag = "jonah_knows_baton" },
+  ] },
+  { op = "spawn_npc", npc_id = "jonah", room_id = "d4_market" },
+  { op = "message", text = "(Jonah has gone to the Market Hall, on Deck 4, to look at the doors.)" },
+  { op = "journal_entry", title = "Jonah Kade", text = "Security. Awake. He asked me how many of us there are, and how many doors. He has gone to the Market Hall." },
+  { op = "run_script_file", path = "scripts/woke_someone.toml" },
+]

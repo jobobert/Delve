@@ -1,0 +1,160 @@
+# Jonah Kade, ship's security. In the Market Hall once revived. Kind, watchful, and calm.
+# Teaches the Holdfast style. 'attack jonah' is a practice bout: he can't be killed ("spar" tag).
+# He will defend the base in the attacks to come (jonah_awake).
+
+[[node]]
+id = "root"
+lines = [
+  "All quiet.",
+  "One door, one vent, and the vent's bolted. I've had worse.",
+  "You walk like somebody who's been hit from the left.",
+]
+
+[[response]]
+node = "root"
+text = "What do you make of this place?"
+next = "place"
+
+[[response]]
+node = "root"
+condition = { not_flag = "learned_holdfast" }
+text = "Can you teach me to fight?"
+next = "teach"
+
+[[response]]
+node = "root"
+condition = { flag = "learned_holdfast" }
+text = "Can we practice?"
+next = "practice"
+
+[[response]]
+node = "root"
+condition = { flag = "jonah_knows_baton" }
+text = "You said that this was yours."
+next = "baton"
+
+[[response]]
+node = "root"
+text = "What are we going to do if they come here?"
+next = "attack"
+
+[[response]]
+node = "root"
+text = "PERI says that you once hit a man."
+next = "hit"
+
+[[response]]
+node = "root"
+text = "There was a market in here."
+next = "market"
+
+[[response]]
+node = "root"
+text = "Carry on."
+next = ""
+
+[[node]]
+id = "place"
+line = "It's good. I'd have picked it. One way in from the street, and the shutter comes down in four seconds. I've timed it. High roof, so you can see them if they climb. I don't like the glass, but I don't like anything that I can't put my back against."
+
+[[response]]
+node = "place"
+text = "What do you need?"
+next = "place_2"
+
+[[node]]
+id = "place_2"
+line = "People. Two more, and I could sleep. ...Don't worry about it. I had twenty years."
+
+[[response]]
+node = "place_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "teach"
+script = [
+  { op = "if_not_flag", flag = "learned_holdfast", then = [ { op = "set_flag", flag = "learned_holdfast" }, { op = "message", text = "You mind a good deal, to begin with. After an hour he is leaning on you with his whole weight, and talking about his mother, and you have not moved, and neither of you has mentioned it." }, { op = "teach_style", style_id = "holdfast" }, { op = "message", text = "(Type 'style set holdfast' to fight this way. It likes a shield.)" }, { op = "give_xp", amount = 15 } ] },
+]
+line = "No. But I can teach you to stand still, and that's most of it. Everybody thinks that it's about hitting. Come here. Put your feet there. Now I'm going to lean on you, and you're not going to mind."
+
+[[response]]
+node = "teach"
+text = "Thank you."
+next = "root"
+
+[[node]]
+id = "practice"
+line = "Whenever you like. I'll hit you back, mind. You don't learn anything from somebody who's being nice. (Type 'attack jonah' for a practice bout. He stops when one of you has had enough, but he does not pull his punches, so do not start it hurt.)"
+
+[[response]]
+node = "practice"
+text = "I'll remember."
+next = ""
+
+[[node]]
+id = "baton"
+line = "It was. It's a good baton. ...I read the label. Somebody had to choose, and you were by yourself in the dark, and you'd been awake for an hour. I'm not going to tell you that it was right. I'm telling you that I've stood where you were, near enough. It doesn't go away. You carry it, and you get used to the weight."
+
+[[response]]
+node = "baton"
+text = "Did you?"
+next = "baton_2"
+
+[[node]]
+id = "baton_2"
+line = "Ask me another day."
+
+[[response]]
+node = "baton_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "attack"
+line = "Shutter down, everybody in the back, me in the gap. If it's something that I can't hold, then I'll slow it, and you'll be out through the kitchens with the rest of them. I'd like it if there was a second way out of the kitchens. See to that, will you, if you think of it?"
+
+[[response]]
+node = "attack"
+text = "You'll be all right?"
+next = "attack_2"
+
+[[node]]
+id = "attack_2"
+line = "I'm big, Doctor. It's not a talent, but there's a lot of it."
+
+[[response]]
+node = "attack_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "hit"
+line = "Once. He'd shut a door on some people, down on Eight, because he was frightened. I'd have shut it, too. That's what I couldn't stand. ...I took him some grapes."
+
+[[response]]
+node = "hit"
+text = "What people?"
+next = "hit_2"
+
+[[node]]
+id = "hit_2"
+line = "First ones that got sick. Before we knew that it wasn't catching. It isn't, is it? ...No. Good. I've thought about that one a lot."
+
+[[response]]
+node = "hit_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "market"
+lines = [
+  { text = "I heard. You stood in line and you bought an apple. ...That's the best thing that anybody's told me since I woke up. I'd have gone in swinging, and I'd have been wrong, and I'd never have known.", show_if = { flag = "market_shopped" } },
+  { text = "You ran them off, and nobody bled. That's the job, done properly. People think that the job's the other thing.", show_if = [ { flag = "market_clear", not_flag = "killed_customer" }, { not_flag = "market_shopped" } ] },
+  { text = "I know. I've seen them, out under the trees. You'd laid them straight, and done their coats up. ...That's all right, that is. You'd be surprised how many people don't.", show_if = { flag = "killed_customer" } },
+]
+
+[[response]]
+node = "market"
+text = "Something else."
+next = "root"

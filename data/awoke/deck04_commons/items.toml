@@ -104,11 +104,44 @@ display_prefix = "Across the street"
 [[item]]
 id             = "d4_shutter_port"
 name           = "Fire Shutter"
-desc_short     = "MARKET HALL. Down, and locked. It is warm."
-desc_long      = "You put your ear to it. It is a big hall, by the sound of it. Somebody is breathing in there, slow and even, the way people do when they are fast asleep. A good many somebodies. You find that you would very much like to go in and be with them. You take your ear away."
+desc_short     = "MARKET HALL, in letters as high as your knee."
+desc_long      = "It is as thick as your hand is wide. There are scratches along the bottom edge, on this side, where somebody got their fingers under it and pulled it down in a hurry."
 slot           = ""
 scenery        = true
 display_prefix = "Across the street"
+
+[[item.commands]]
+verb    = "listen"
+visible = true
+ops = [
+  { op = "if_flag", flag = "market_sealed", then = [
+    { op = "message", text = "Nothing is breathing in there now but people." },
+    { op = "fail" },
+  ] },
+  { op = "message", text = "Something in there is breathing, slow and even, the way people do when they are fast asleep. A good many people. You find that you would very much like to go in and be with them. You take a step back." },
+]
+
+# The first try is a warning; the second opens it. Starts the side quest.
+[[item.commands]]
+verb    = "raise"
+visible = true
+ops = [
+  { op = "if_flag", flag = "market_open", then = [
+    { op = "message", text = "It is up as far as it goes. You can walk under it." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "market_warned", then = [
+    { op = "set_flag", flag = "market_warned" },
+    { op = "message", text = "'That one is not locked, Doctor,' says PERI. 'It was pulled down from your side, by hand, and nobody has asked me to lift it since. There are three of something in there. They have not stopped moving in all the time that I have been awake. They go up and down.'", tag = "dialogue" },
+    { op = "message", text = "'I would not ask it of you. But there are kitchens behind that hall, and beds, and one good door. If ever there are to be more than two of you, it is where I would put them.'", tag = "dialogue" },
+    { op = "message", text = "(Type 'raise shutter' again to open it. There are drones inside. They will not come out after you.)" },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "market_open" },
+  { op = "unlock_exit", room_id = "d4_port", direction = "west" },
+  { op = "message", text = "You get your fingers under the edge and heave. Somewhere overhead a motor wakes up and helps. The shutter goes up with a noise like a train, and stops at the height of your chin, and warm air comes out around your knees. (West is open.)" },
+  { op = "advance_quest", quest_id = "somewhere_to_come_back_to", step = 1 },
+]
 
 # ── Scenery: fore wing ────────────────────────────────────────────────────────
 
@@ -357,3 +390,392 @@ ops = [
     { op = "journal_entry", title = "Field notes: a portrait", text = "The mimic's face had a scar through one eyebrow. It was not pretending to be a person. It was pretending to be somebody." },
   ] },
 ]
+
+[[item]]
+id         = "d4_body_customer"
+name       = "Dead Customer"
+desc_short = "A brown coat, with a basket still over one arm."
+desc_long  = "There is no food in the basket. There never was. There is only a scrap of something pale, folded in half."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops     = [ { op = "run_script_file", path = "scripts/study_market.toml" } ]
+
+[[item]]
+id         = "d4_body_stallholder"
+name       = "Dead Stallholder"
+desc_short = "An apron, tied at the back in a bow."
+desc_long  = "Without the apron it would be any drone at all. It is quite a small one."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops     = [ { op = "run_script_file", path = "scripts/study_market.toml" } ]
+
+[[item]]
+id         = "d4_body_sweeper"
+name       = "Dead Sweeper"
+desc_short = "It is lying along its broom."
+desc_long  = "The broom has no bristles. They must have worn away years ago."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops     = [ { op = "run_script_file", path = "scripts/study_market.toml" } ]
+
+# ── The Market Hall ───────────────────────────────────────────────────────────
+
+[[item]]
+id         = "tin_apple"
+name       = "Tin Apple"
+desc_short = "A toy, or a sample. The paint has been polished off it."
+desc_long  = "It weighs nothing. Somebody has handled it so often, for so many years, that it is worn as smooth as an egg. It was handed to you over a counter, and you have no idea what you paid for it."
+slot       = ""
+weight     = 0
+tags       = ["keepsake"]
+respawn    = false
+no_drop    = true
+
+# What 'look' says must be true with the market on, and after it has closed. The commands are hidden
+# for the same reason: the room's on_enter tells the player about them while they matter.
+[[item]]
+id             = "d4_stalls"
+name           = "Stalls"
+desc_short     = "Flour, eggs, mending, boots. The counters are very clean."
+desc_long      = "There has been nothing to sell in here for nineteen years. On the egg stall are four tin apples, from a toy grocer's set, laid out in a square. They have been polished down to the metal."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "watch"
+ops = [
+  { op = "if_flag", flag = "market_clear", then = [
+    { op = "message", text = "There is nothing to watch. You catch yourself listening for the broom." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "market_out", then = [
+    { op = "message", text = "You had better watch the one in front of you." },
+    { op = "fail" },
+  ] },
+  { op = "message", text = "You stand by the shutter and you watch. The broom goes up the hall. When it gets to the end, a brown coat in the queue takes hold of the coat in front of it, pole and all, and moves it up one place. Then the next, and the next. It takes a while. Then it goes back to its own place, and waits." },
+  { op = "message", text = "Behind the egg stall something in an apron picks up a tin apple and turns it over, and holds it out to a coat on a pole. It waits. It puts the apple down again, exactly where it was." },
+  { op = "if_not_flag", flag = "watched_market", then = [
+    { op = "set_flag", flag = "watched_market" },
+    { op = "set_flag", flag = "mimic_known" },
+    { op = "message", text = "Three of them. Three, doing all of it, for all of these." },
+    { op = "skill_grow", skill = "perception", amount = 2 },
+    { op = "give_xp", amount = 10 },
+  ] },
+]
+
+[[item.commands]]
+verb    = "scan"
+ops = [
+  { op = "if_item", item_id = "scanner", else = [
+    { op = "message", text = "You need your scanner." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "market_clear", then = [
+    { op = "message", text = "Pine, tin and paint." },
+    { op = "fail" },
+  ] },
+  { op = "message", text = "Thirty-seven coats on poles. Three drones: one in the queue, one behind the eggs, one with a broom. They are talking the whole time. The scanner cannot tell you what they say, but it can tell you that it is always the same, in the same order, and that when it gets to the end it starts again." },
+  { op = "if_not_flag", flag = "scanned_market", then = [
+    { op = "set_flag", flag = "scanned_market" },
+    { op = "set_flag", flag = "mimic_known" },
+    { op = "message", text = "You time it. Two hours and ten minutes. It is one market day. They have got one market day, and they have been doing it over and over again for nineteen years." },
+    { op = "skill_grow", skill = "alienbiology", amount = 2 },
+    { op = "give_xp", amount = 15 },
+    { op = "journal_entry", title = "Market day", text = "Three drones in coats, on Deck 4, are putting on a market for thirty-seven empty ones. It is always the same day. They never saw it, or not these three: they are too young. Who told them?" },
+  ] },
+]
+
+# The way without a fight. Ives's grease does it for certain; otherwise it takes a steady nerve.
+[[item.commands]]
+verb    = "queue"
+ops = [
+  { op = "if_flag", flag = "market_clear", then = [
+    { op = "message", text = "There is no queue." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "market_out", then = [
+    { op = "message", text = "It is too late to be polite." },
+    { op = "fail" },
+  ] },
+  { op = "if_status", effect = "repellent", then = [
+    { op = "message", text = "You take a place at the end. The whole queue leans away from you. Whatever it is that you smell of, nobody will stand next to it. ('clear' would send them off for good.)" },
+    { op = "fail" },
+  ] },
+  { op = "message", text = "You find a basket, and you put it on your arm, and you go and stand at the end of the queue for the eggs." },
+  { op = "if_status", effect = "greased", then = [
+    { op = "message", text = "Something in a brown coat turns its head. It smells the grease on you. As far as it is concerned you are only somebody who has come late." },
+  ], else = [
+    { op = "skill_check", skill = "stealth", dc = 12, on_pass = [
+      { op = "message", text = "Something in a brown coat turns what it has for a face. You are the only warm thing in the row. You look straight ahead, like anybody in a queue. After a very long time it does the same." },
+      { op = "skill_grow", skill = "stealth", amount = 3 },
+    ], on_fail = [
+      { op = "message", text = "Something in a brown coat turns what it has for a face. You are the only warm thing in the row. You step back, and it was the wrong thing to do, and your basket goes over." },
+      { op = "damage", amount = 10, message = "It has you by the sleeve. The broom has stopped." },
+      { op = "skill_grow", skill = "stealth", amount = 1 },
+      { op = "run_script_file", path = "scripts/market_wakes.toml" },
+      { op = "fail" },
+    ] },
+  ] },
+  { op = "run_script_file", path = "scripts/market_closes.toml" },
+]
+
+[[item.commands]]
+verb    = "clear"
+ops = [
+  { op = "if_flag", flag = "market_clear", then = [
+    { op = "message", text = "The hall is clear." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "market_out", then = [
+    { op = "message", text = "This one is past being told. You will have to fight it." },
+    { op = "fail" },
+  ] },
+  { op = "if_status", effect = "repellent", else = [
+    { op = "message", text = "You clap your hands, and shout, and feel ridiculous. The queue moves up. They are not deaf. They just have no reason to think that you mean it. (If you had a way to tell them, in their own words, that this is not a good place to be...)" },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "market_clear" },
+  { op = "message", text = "You walk up the middle of the hall. NOT HERE, you say, without opening your mouth. NOT HERE." },
+  { op = "message", text = "The broom stops. The apron comes out from behind its stall. For a moment three of them stand there in their coats, close together, and it is only the shape of the coats, but you would swear that they look around the hall as people look around a house. Then they go to the vent and down it, one after another. The last one goes back for an apple." },
+  { op = "message", text = "It is quiet. You did not think that it would feel like this." },
+  { op = "give_xp", amount = 25 },
+  { op = "skill_grow", skill = "alienbiology", amount = 1 },
+  { op = "run_script_file", path = "scripts/market_cleared.toml" },
+]
+
+[[item.commands]]
+verb    = "fight"
+ops = [
+  { op = "if_flag", flag = "market_clear", then = [
+    { op = "message", text = "There is nobody here to fight." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "market_out", then = [
+    { op = "message", text = "It is right in front of you. (Type 'attack' and what it is.)" },
+    { op = "fail" },
+  ] },
+  { op = "message", text = "You go to the end of the queue and put a hand on the last of them, and turn it around. This one is not on a pole." },
+  { op = "run_script_file", path = "scripts/market_wakes.toml" },
+]
+
+[[item]]
+id             = "d4_coats"
+name           = "Coats"
+desc_short     = "Dozens of them, winter weight, in every size."
+desc_long      = "They have come from hooks all over the ship, and there are name tapes in the collars. They have been brushed. You think about that for some time. Every one of them has been brushed, and quite recently."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d4_market_vent"
+name           = "Floor Vent"
+desc_short     = "As big as a cellar door, in the corner behind the last stall."
+desc_long      = "It goes down behind the walls of every deck there is. It has a hinged steel cover, and four good bolts. Type 'seal vent'."
+slot           = ""
+scenery        = true
+display_prefix = "In the far corner"
+
+[[item.commands]]
+verb    = "seal"
+visible = true
+ops = [
+  { op = "if_flag", flag = "market_sealed", then = [
+    { op = "message", text = "The bolts are tight. You check them anyway." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "market_clear", then = [
+    { op = "message", text = "It is on the far side of the market. You cannot get to it without going through them, and you would only be shutting them in with you." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "market_sealed" },
+  { op = "adjust_attr", name = "growth", amount = -5 },
+  { op = "message", text = "This is what has been breathing. Warm air comes up out of it, slowly, and then goes down again, as if the whole ship had one lung. You swing the cover over. It is heavier than you are. The bolts go home, one, two, three, four, and the breathing stops." },
+  { op = "message", text = "Overhead, with a tick, and then a great many ticks, a string of colored lamps comes on from one end of the hall to the other." },
+  { op = "set_room_light", room_id = "d4_market", value = 6 },
+  { op = "message", text = "'I had those down as a fire risk,' says PERI. 'I do not think that I shall mention it.'", tag = "dialogue" },
+  { op = "if_flag", flag = "killed_customer", then = [
+    { op = "message", text = "You take the three of them out to the Garden Court, one at a time, and lay them under a tree. You do up their coats. Nobody told you to." },
+    { op = "move_item", item_id = "d4_body_customer", from_room = "d4_market", to_room = "d4_garden" },
+    { op = "move_item", item_id = "d4_body_stallholder", from_room = "d4_market", to_room = "d4_garden" },
+    { op = "move_item", item_id = "d4_body_sweeper", from_room = "d4_market", to_room = "d4_garden" },
+  ] },
+  { op = "message", text = "You take the coats down off their poles, all of them, and carry them through to Storage, where the mattresses are. They will do for blankets." },
+  { op = "move_item", item_id = "d4_coats", from_room = "d4_market", to_room = "d4_storage" },
+  { op = "give_xp", amount = 25 },
+  { op = "journal_entry", title = "The Market Hall", text = "It has a kitchen, a row of beds, one good door and no way in from below. It is the first place on this ship that I have made safer than I found it. It is far too big for one." },
+  { op = "if_flag", flag = "doses_found", then = [
+    { op = "advance_quest", quest_id = "somewhere_to_come_back_to", step = 4 },
+  ], else = [
+    { op = "advance_quest", quest_id = "somewhere_to_come_back_to", step = 3 },
+  ] },
+]
+
+# ── The Kitchens ──────────────────────────────────────────────────────────────
+
+[[item]]
+id          = "stockpot_lid"
+name        = "Stockpot Lid"
+desc_short  = "Half a meter of dented copper, with a good handle."
+desc_long   = "It came off a pot that you could have a bath in. Type 'equip lid' and hold it in front of you."
+slot        = "shield"
+weight      = 3
+tags        = ["tool"]
+armor_tags  = ["shield"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "defense", amount = 2 }]
+
+# Three of these. Each wakes one person: see dialogues/d6_peri.toml on Deck 6.
+[[item]]
+id         = "revival_dose"
+name       = "Revival Serum"
+desc_short = "A glass ampoule in a felt sleeve, so cold that it sticks to your fingers."
+desc_long  = "ONE DOSE, ONE PERSON. KEEP COLD. It is the same stuff that PERI used on you. Take it to the Revival Ward, off the Port Corridor on Deck 6, and talk to PERI there."
+slot       = ""
+weight     = 0
+tags       = ["medicine"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "message", text = "You are already awake. As awake as you will ever be." },
+  { op = "fail" },
+]
+
+[[item]]
+id             = "d4_range"
+name           = "Range"
+desc_short     = "Twenty burners, and one of them lights."
+desc_long      = "A pan is keeping warm at the back. There is always something in it. Type 'eat' before you go anywhere that you would rather not."
+slot           = ""
+scenery        = true
+display_prefix = "Along one wall"
+
+[[item.commands]]
+verb    = "eat"
+visible = true
+ops = [
+  { op = "if_status", effect = "well_fed", then = [
+    { op = "message", text = "You could not manage another thing." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "lian_awake", then = [
+    { op = "message", text = "There is something green in it. It is a leaf, an actual leaf. You eat it last, and you do not talk while you do it." },
+    { op = "heal", amount = 40 },
+    { op = "apply_status", effect = "well_fed", duration = 200 },
+  ], else = [
+    { op = "message", text = "Ship's biscuit, boiled until it gives up. It is hot. You eat it standing, with the spoon." },
+    { op = "heal", amount = 20 },
+    { op = "apply_status", effect = "well_fed", duration = 100 },
+  ] },
+]
+
+[[item]]
+id             = "d4_cold_store"
+name           = "Cold Store"
+desc_short     = "The hand of the dial is still in the blue."
+desc_long      = "It has kept its temperature for nineteen years with the power off. They built it into the outside wall of the ship, and there is nothing colder than that. Type 'search store'."
+slot           = ""
+scenery        = true
+display_prefix = "In the back wall"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "doses_found", then = [
+    { op = "message", text = "Frost, and empty shelves, and a hook with nothing on it." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "doses_found" },
+  { op = "message", text = "Bare shelves, furred with frost. Right at the back, behind a sack that turns out to be more frost, is a box with a red cross on the lid. There are twelve little felt sleeves in it. Nine of them are empty." },
+  { op = "give_item", item_id = "revival_dose" },
+  { op = "give_item", item_id = "revival_dose" },
+  { op = "give_item", item_id = "revival_dose" },
+  { op = "message", text = "Inside the lid, in a hand that you know: 'Moved here from the Ward when its refrigerator went. Three left. I had meant them for the next shift, and then it seemed kinder to let them sleep. Whoever finds these must be the judge of whether it is kinder now. -A.V.'" },
+  { op = "message", text = "'Three,' says PERI. 'I had none on my list. Oh, well done, Dr. Voss. ...Doctor, when you are ready, there is somebody I should like you to meet. There are four of them, in fact. Come and talk to me in the Revival Ward, on Deck 6.'", tag = "dialogue" },
+  { op = "give_xp", amount = 20 },
+  { op = "journal_entry", title = "Three doses", text = "Dr. Voss hid the last three doses of revival serum in the Kitchens' cold store on Deck 4. One dose, one person. PERI says that there are four people. It will be the Revival Ward, on Deck 6." },
+  { op = "if_flag", flag = "market_sealed", then = [
+    { op = "advance_quest", quest_id = "somewhere_to_come_back_to", step = 4 },
+  ] },
+]
+
+[[item]]
+id             = "d4_pans"
+name           = "Copper Pans"
+desc_short     = "Hung by size, from an eggcup to a bathtub."
+desc_long      = "The biggest has a lid that you could shelter under. You find that you are thinking of it as a shield. Type 'borrow lid'."
+slot           = ""
+scenery        = true
+display_prefix = "On hooks"
+
+[[item.commands]]
+verb    = "borrow"
+visible = true
+ops = [
+  { op = "if_flag", flag = "took_lid", then = [
+    { op = "message", text = "You have already had the lid. The rest are too small to hide behind." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "took_lid" },
+  { op = "message", text = "You unhook the lid of the biggest pan, and try it on your arm. It will do." },
+  { op = "give_item", item_id = "stockpot_lid" },
+  { op = "message", text = "(Type 'equip lid' to use it.)" },
+]
+
+[[item]]
+id             = "d4_rota"
+name           = "Washing-Up Rota"
+desc_short     = "Chalk, on a slate by the sink."
+desc_long      = "It has got as far as a Thursday. BRANDT, it says, and somebody has added: AGAIN. HE BROKE THE GOOD JUG. There is plenty of room underneath."
+slot           = ""
+scenery        = true
+display_prefix = "By the sink"
+
+# ── Storage ───────────────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d4_crates"
+name           = "Crates"
+desc_short     = "A few, at the back, that nobody got around to."
+desc_long      = "STALL FITTINGS. AWNINGS, SPARE. And one that only says MISC, which is always the one."
+slot           = ""
+scenery        = true
+display_prefix = "On the racks"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "crates_searched", then = [
+    { op = "message", text = "Awnings. A great many awnings." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "crates_searched" },
+  { op = "message", text = "Hooks, twine, a box of price tickets. Under them is the market's own first aid tin, with its seal unbroken. It must have been a very careful market." },
+  { op = "give_item", item_id = "medigel" },
+  { op = "give_item", item_id = "medigel" },
+  { op = "give_item", item_id = "antivenin" },
+]
+
+[[item]]
+id             = "d4_notice"
+name           = "Notice"
+desc_short     = "Pinned inside the door, in block capitals."
+desc_long      = "IF YOU ARE READING THIS WE HAVE GONE UP TO DECK 3 WITH THE OTHERS. BEDS ARE MADE UP. SHUT THE DOOR BEHIND YOU. IT IS A GOOD DOOR. And then, smaller: whoever you are, well done."
+slot           = ""
+scenery        = true
+display_prefix = "On the door"

@@ -1,0 +1,18 @@
+# The peaceful way: the player stood in the queue to the end. It hints that they repeat what the hive
+# remembers (insight 5, on Deck 11) and that a warm hand matters to them. It explains neither.
+ops = [
+  { op = "set_flag", flag = "market_clear" },
+  { op = "set_flag", flag = "market_shopped" },
+  { op = "set_flag", flag = "mimic_known" },
+  { op = "message", text = "The queue moves up. You move up. In front of you a brown coat shifts from foot to foot, the way that people do. It has six of them to get through." },
+  { op = "message", text = "It takes nearly an hour. Then there is nobody in front of you, and you are at the counter, and something in an apron is looking at you with a face like a thumbprint. It picks up a tin apple. It turns it over. It holds it out." },
+  { op = "message", text = "You take it. It waits. You have no money. You have not had any for two hundred years. So you hold out your empty hand, and it puts its own into it, cold and jointed and very light, and closes it. It holds on for a little longer than a shopkeeper would." },
+  { op = "give_item", item_id = "tin_apple" },
+  { op = "message", text = "'Thank you,' you say." },
+  { op = "message", text = "The broom gets to the end of the hall. It turns around, and it does not start again. That seems to be what they were all waiting for. The three of them take off their coats, and hang them up on three bare poles, and do up the top buttons. What was inside the coats is only drones. They go to the vent and climb down, one after another, like anybody going home." },
+  { op = "message", text = "You think that perhaps it was never able to finish before. Perhaps there has to be a customer." },
+  { op = "skill_grow", skill = "alienbiology", amount = 3 },
+  { op = "give_xp", amount = 40 },
+  { op = "journal_entry", title = "Market day, closing time", text = "I stood in the queue, and I was served, and they shut up shop and went home. I have a tin apple. I came down here to find out what they want. One of them wanted to sell me an apple, and to hold my hand." },
+  { op = "run_script_file", path = "scripts/market_cleared.toml" },
+]

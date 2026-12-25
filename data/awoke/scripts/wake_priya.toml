@@ -1,0 +1,13 @@
+# Permanent (PROGRESSION.md section 7). Run from dialogues/d6_peri.toml.
+ops = [
+  { op = "take_item", item_id = "revival_dose" },
+  { op = "set_flag", flag = "priya_awake" },
+  { op = "message", text = "The rail turns over behind the wall. A bed slides out with a small woman on it, and the ampoule goes into the arm of the machine, and hisses. You find a blanket. You know now why there is supposed to be a blanket." },
+  { op = "message", text = "Her eyes are open for some time before she says anything. She is looking at the ceiling." },
+  { op = "message", text = "'That lamp's buzzing,' she says. 'Has it been doing that long?'", tag = "dialogue" },
+  { op = "message", text = "'Nineteen years,' you say. You had meant to lead up to it. She thinks it over. She holds out her hand, not to be helped up, but, it turns out, for something to stand on.", tag = "dialogue" },
+  { op = "spawn_npc", npc_id = "priya", room_id = "d4_storage" },
+  { op = "message", text = "(Priya has gone to Storage, on Deck 4, with the lamp.)" },
+  { op = "journal_entry", title = "Priya Nair", text = "Engineer. Awake. I told her what year it was and she mended a lamp. She has gone to the Market Hall." },
+  { op = "run_script_file", path = "scripts/woke_someone.toml" },
+]

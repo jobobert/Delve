@@ -1,0 +1,7 @@
+# The market is over, one way or another. market_clear is already set.
+ops = [
+  { op = "unlock_exit", room_id = "d4_market", direction = "north" },
+  { op = "unlock_exit", room_id = "d4_market", direction = "south" },
+  { op = "message", text = "(North and south are open. The vent in the corner is, too: 'seal vent'.)" },
+  { op = "advance_quest", quest_id = "somewhere_to_come_back_to", step = 2 },
+]

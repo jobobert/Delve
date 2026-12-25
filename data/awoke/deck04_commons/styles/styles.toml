@@ -1,0 +1,24 @@
+# Taught by Jonah (dialogues/jonah.toml).
+
+[[style]]
+id                = "holdfast"
+name              = "Holdfast"
+desc_short        = "Pick a doorway. Be in it."
+desc_long         = "Ship's security were taught to hold a corridor against people whom they did not want to hurt. You give no ground, you let them tire, and you hit them when they lean. It is at its best with something on your arm to hide behind, and against anything that relies on being quick."
+strong_vs         = ["fast"]
+weak_vs           = ["large"]
+strong_multiplier = 1.1
+weak_multiplier   = 0.8
+attack_bonus      = 0
+defense_bonus     = 2
+difficulty        = 1.0
+preferred_weapon_tags = ["blunt", "shock"]
+preferred_armor_tags  = ["shield"]
+weapon_bonus      = 0.05
+armor_bonus       = 0.15
+learned_from      = "jonah"
+learned_at        = 0
+passives = [
+  { ability = "brace", threshold = 5, trigger = "defend", chance = 0.12, chance_scaling = 0.12, message = "You set your feet, and {npc} breaks on you like water.", on_activate = [{ op = "reduce_damage", percent = 60 }] },
+  { ability = "lean", threshold = 30, trigger = "defend", chance = 0.08, chance_scaling = 0.10, message = "{npc} leans too far, and you help it.", on_activate = [{ op = "counter_damage", multiplier = 0.6 }] },
+]

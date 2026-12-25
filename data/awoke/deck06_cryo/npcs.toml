@@ -180,3 +180,22 @@ kill_script = [
     { op = "message", text = "The nest is quiet. Along the walls the grey threads are already going slack." },
   ] } ] },
 ]
+
+# Placed by the Revival Ward's on_enter once there is power. It has its own conversation, because
+# this is where the player chooses whom to wake.
+[[npc]]
+id          = "d6_peri"
+name        = "PERI Terminal"
+desc_short  = "A small screen over the console, with a small brass plate: PERI."
+desc_long   = "GOOD MORNING, says the screen, in a round and friendly typeface. The banner that fell down says the same."
+tags        = ["machine", "prestige_neutral"]
+style       = "brawl"
+style_prof  = 0
+hp          = 100
+max_hp      = 100
+attack      = 0
+defense     = 10
+xp_reward   = 0
+gold_reward = 0
+hostile     = false
+dialogue    = "..."

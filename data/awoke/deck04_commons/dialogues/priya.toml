@@ -1,0 +1,215 @@
+# Priya Nair, engineer. In Storage once revived. She worked under Brandt, and knows how he hid things.
+# She went to sleep in year 192, during the sickness, so she remembers Water Day but not the last night.
+# Gives: +3 attack to one weapon of the player's choice, for good (priya_weapon).
+# LATER: when a deck adds a weapon, add it to "weapon". Easier repairs on Decks 9 and 10.
+# She must not say why the water ran short: Deck 10 tells that ("How the guilt is lifted").
+
+[[node]]
+id = "root"
+lines = [
+  "Mind that, it's live. ...No, it isn't. Sorry. Habit.",
+  "Everything in this room was built by somebody who hated whoever would have to mend it.",
+  "There you are. Hold this. Not there. There.",
+]
+
+[[response]]
+node = "root"
+condition = { not_flag = "priya_weapon" }
+text = "Can you do anything with my weapon?"
+next = "weapon"
+
+[[response]]
+node = "root"
+text = "What was Mr. Brandt like?"
+next = "brandt"
+
+[[response]]
+node = "root"
+text = "What will it take to start the reactor?"
+next = "reactor"
+
+[[response]]
+node = "root"
+text = "What's the last thing that you remember?"
+next = "last"
+
+[[response]]
+node = "root"
+text = "How are you finding it?"
+next = "finding"
+
+[[response]]
+node = "root"
+condition = { flag = "repellent_made" }
+text = "The scanner says there's a word in this bottle."
+next = "bottle"
+
+[[response]]
+node = "root"
+text = "I'll let you get on."
+next = ""
+
+[[node]]
+id = "weapon"
+line = "One. I've only the one good strip of steel, so make it one that you mean to keep. Which?"
+
+[[response]]
+node = "weapon"
+condition = { item = "shock_baton" }
+text = "(The shock baton.)"
+next = "weapon_done"
+script = [
+  { op = "adjust_item_stat", item_id = "shock_baton", stat = "attack", amount = 3 },
+  { op = "set_flag", flag = "priya_weapon" },
+  { op = "message", text = "She has it in pieces before you can say anything, and then it is not in pieces, and she is handing it back. (Your shock baton: +3 attack, for good.)" },
+]
+
+[[response]]
+node = "weapon"
+condition = { item = "bone_saw" }
+text = "(The bone saw.)"
+next = "weapon_done"
+script = [
+  { op = "adjust_item_stat", item_id = "bone_saw", stat = "attack", amount = 3 },
+  { op = "set_flag", flag = "priya_weapon" },
+  { op = "message", text = "She has it in pieces before you can say anything, and then it is not in pieces, and she is handing it back. (Your bone saw: +3 attack, for good.)" },
+]
+
+[[response]]
+node = "weapon"
+condition = { item = "galley_cleaver" }
+text = "(The galley cleaver.)"
+next = "weapon_done"
+script = [
+  { op = "adjust_item_stat", item_id = "galley_cleaver", stat = "attack", amount = 3 },
+  { op = "set_flag", flag = "priya_weapon" },
+  { op = "message", text = "She has it in pieces before you can say anything, and then it is not in pieces, and she is handing it back. (Your galley cleaver: +3 attack, for good.)" },
+]
+
+[[response]]
+node = "weapon"
+condition = { item = "pry_bar" }
+text = "(The pry bar.)"
+next = "weapon_done"
+script = [
+  { op = "adjust_item_stat", item_id = "pry_bar", stat = "attack", amount = 3 },
+  { op = "set_flag", flag = "priya_weapon" },
+  { op = "message", text = "She has it in pieces before you can say anything, and then it is not in pieces, and she is handing it back. (Your pry bar: +3 attack, for good.)" },
+]
+
+[[response]]
+node = "weapon"
+text = "Another time."
+next = ""
+
+[[node]]
+id = "weapon_done"
+line = "There. Oh, it was a poor thing, who balanced that? I've moved the weight up to the business end, and wrapped the grip. It'll still jar your wrist, but now it'll be for a reason."
+
+[[response]]
+node = "weapon_done"
+text = "Thank you, Priya."
+next = ""
+
+[[node]]
+id = "brandt"
+line = "Chief? He broke things that he liked, and then he couldn't bear it. He'd hide them until they were mended. Cups. A clock. He had half a turbine under his bunk, once. You learned to look wherever he'd be able to sit on it."
+
+[[response]]
+node = "brandt"
+text = "He hid a power cell under his floor."
+next = "brandt_2"
+
+[[response]]
+node = "brandt"
+text = "He hid the coolant regulator, too, I think."
+next = "brandt_3"
+
+[[node]]
+id = "brandt_2"
+line = "There you go. That's him all over. That's for the breaker, that'll have been for whoever came after. He'd never have said. He'd just have made sure that it was there."
+
+[[response]]
+node = "brandt_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "brandt_3"
+script = [
+  { op = "message", text = "She turns the screwdriver over, and does not say anything for a moment." },
+]
+line = "Then he didn't lose it, and nobody took it. If the Chief hid that regulator, he'll have been sat on it. ...I don't think that he'd have got up, either."
+
+[[response]]
+node = "brandt_3"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "reactor"
+line = "The regulator, and then nerve. You can't start it cold. Mind you, it isn't cold, is it? It's been sat down there idling for nineteen years, with nobody watching the temperature. When you've got the regulator, you bring it to me before you go putting it in anything. He'll have dropped it."
+
+[[response]]
+node = "reactor"
+text = "I will."
+next = "root"
+
+[[node]]
+id = "last"
+lines = [
+  { text = "Queueing to be put under. Half the crew was poorly, and they were sending down anybody who wasn't. I was cross. I'd left the pumps running in the hydroponics loop, and they were making a noise. ...They'll have stopped by now, I suppose.", show_if = { flag = "priya_awake" } },
+]
+
+[[response]]
+node = "last"
+condition = { flag = "saw_fountain" }
+text = "Do you remember Water Day?"
+next = "last_2"
+
+[[response]]
+node = "last"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "last_2"
+script = [
+  { op = "if_not_flag", flag = "heard_rationing", then = [ { op = "set_flag", flag = "heard_rationing" }, { op = "give_xp", amount = 10 }, { op = "journal_entry", title = "A cup a day", text = "Priya remembers Water Day. Before it they had been on a cup of water a day for six weeks, and were never told why. Then the captain found some more. Nobody asked where." } ] },
+]
+line = "I was sick on Water Day. In a good way. You've no idea what it's like, a bath, when you've washed in a cup for six weeks. They never told us why. The Chief went about with a face like a shut door. And then the captain came up with some from somewhere, and nobody asked. You don't, do you? You just drink it."
+
+[[response]]
+node = "last_2"
+text = "From somewhere."
+next = "last_3"
+
+[[node]]
+id = "last_3"
+line = "I'd ask now."
+
+[[response]]
+node = "last_3"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "finding"
+lines = [
+  { text = "I've been asleep for twenty years and the first thing that I've been asked to do is some mending. It's lovely. Please don't make me stop.", show_if = { flag = "priya_awake" } },
+  { text = "There's a man who comes in at night, and does the wiring behind me. He thinks that I don't know. He's very good. He's got no training and he's better than I am.", show_if = { flag = "ives_at_base" } },
+]
+
+[[response]]
+node = "finding"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "bottle"
+line = "A what? ...You're telling me that they've got words. Right. ...I always say please to the pumps. I'm only mentioning it."
+
+[[response]]
+node = "bottle"
+text = "Something else."
+next = "root"

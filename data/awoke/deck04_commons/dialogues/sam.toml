@@ -1,0 +1,174 @@
+# Sam Whitlock, teacher. In Storage once revived. Hope, and clues: "noticed" points at things on
+# Decks 3 to 6 that the player has not found yet. When a deck is added, add its loose ends there.
+# Two of the twelve on Deck 6, the Okafor twins, were in his class.
+
+[[node]]
+id = "root"
+lines = [
+  "Come in, come in. Have you eaten? You've the look of somebody who's had a biscuit.",
+  "I've been marking. I know. But somebody did the work.",
+  "I've made up your bed. The one by the door. I noticed that you always look at the door.",
+]
+
+[[response]]
+node = "root"
+text = "Have you noticed anything?"
+next = "noticed"
+
+[[response]]
+node = "root"
+condition = { not_flag = "sam_lesson" }
+text = "Can you teach me to notice things?"
+next = "teach"
+
+[[response]]
+node = "root"
+text = "How are the others?"
+next = "others"
+
+[[response]]
+node = "root"
+condition = { flag = "twelve_saved", not_flag = "sam_twins" }
+text = "There were twins, in North Row. Okafor."
+next = "twins_saved"
+
+[[response]]
+node = "root"
+condition = { flag = "twelve_lost", not_flag = "sam_twins" }
+text = "There were twins, in North Row. Okafor."
+next = "twins_lost"
+
+[[response]]
+node = "root"
+text = "What are you marking?"
+next = "marking"
+
+[[response]]
+node = "root"
+text = "Good night, Sam."
+next = ""
+
+[[node]]
+id = "noticed"
+cycle = true
+lines = [
+  { text = "I went and read the fountain, in the Garden Court. Have you? There's a plate. People will tell you anything, if you let them carve it.", show_if = { not_flag = "saw_fountain" } },
+  { text = "That fountain's got a date on it. If I had a date, and wanted to know what happened next, I'd find a book with a column of dates in it. Hospitals are very good for that. The front desk.", show_if = [ { flag = "saw_fountain" }, { not_flag = "read_register" } ] },
+  { text = "You have the look of somebody with a headache that they haven't mentioned. There's a couch in the Treatment Ward that takes pictures. I should let it.", show_if = { not_flag = "exposure_revealed" } },
+  { text = "If you want to know what a doctor really thought, don't read the reports. Read whatever's in the desk. Dr. Voss's office is behind the Morgue.", show_if = { not_flag = "insight_voss" } },
+  { text = "All that silk, down in Bay C. We used to raise silkworms with the nines. Has anybody taken a piece and just asked what it's for?", show_if = { not_flag = "insight_silk" } },
+  { text = "There are still some open vents on Deck 3, I'm told. I shouldn't like to have to explain that to Mr. Ives. Or to whoever it is that nobody's telling me about.", show_if = { not_flag = "vents_sealed" } },
+  { text = "Somebody leaves a pan of soup outside the shutter every night, still hot, and knocks once, and runs. I've started leaving the pan out for him, washed. I should ask him to dinner, if I were you.", show_if = { flag = "ives_friend", not_flag = "ives_at_base" } },
+  { text = "Now that you ask, no. I think that you've looked at everything there is to look at. I'd give you a star, but somebody has eaten the stars.", show_if = [ { flag = "saw_fountain" }, { flag = "read_register" }, { flag = "exposure_revealed" }, { flag = "insight_voss" }, { flag = "insight_silk" }, { flag = "vents_sealed" } ] },
+]
+
+[[response]]
+node = "noticed"
+text = "What else?"
+next = "noticed"
+
+[[response]]
+node = "noticed"
+text = "Thank you."
+next = "root"
+
+[[node]]
+id = "teach"
+script = [
+  { op = "if_not_flag", flag = "sam_lesson", then = [ { op = "set_flag", flag = "sam_lesson" }, { op = "message", text = "It takes a long time. There is a drip that you had not heard. One of the racks has been moved, and moved back. Somebody has slept on the third mattress after all, for one night, years ago, curled up very small." }, { op = "skill_grow", skill = "perception", amount = 5 }, { op = "give_xp", amount = 10 } ] },
+]
+line = "I can teach you what I teach the nines. Shut your eyes. Now tell me about this room. ...No, you've told me what it's for. Tell me what's in it."
+
+[[response]]
+node = "teach"
+text = "(Try again.)"
+next = "root"
+
+[[node]]
+id = "others"
+cycle = true
+lines = [
+  { text = "Miss Nair hasn't slept. She says that she's had enough. I've put a blanket over her twice, and she's mended it.", show_if = { flag = "priya_awake" } },
+  { text = "Mr. Kade tells everybody that it's all quiet. He's told me nine times. I think that somebody ought to tell him.", show_if = { flag = "jonah_awake" } },
+  { text = "Miss Zhou sings to the beans. When she thinks that anybody's listening, she pretends that she was counting.", show_if = { flag = "lian_awake" } },
+  { text = "Mr. Ives has sat in the same place three nights running. Tonight he took his back off the wall. I didn't say anything. I nearly cheered.", show_if = { flag = "ives_at_base" } },
+]
+
+[[response]]
+node = "others"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "twins_saved"
+line = "Yes! J. and M. She does the talking and he does the sums. Are they. ...They're all right? You're sure? ...Would you mind very much if I sat down?"
+
+[[response]]
+node = "twins_saved"
+text = "They're green. They'll hold until there's power."
+next = "twins_saved_2"
+
+[[node]]
+id = "twins_saved_2"
+script = [
+  { op = "if_not_flag", flag = "sam_twins", then = [ { op = "set_flag", flag = "sam_twins" }, { op = "give_xp", amount = 15 } ] },
+]
+line = "Then I'd better finish the marking, hadn't I? They'll want to know what they got. ...Thank you. I don't suppose that anybody's said it to you nearly enough. Thank you."
+
+[[response]]
+node = "twins_saved_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "twins_lost"
+line = "Yes. J. and M. She does the talking and he does the. ...Oh. You've said 'were'."
+
+[[response]]
+node = "twins_lost"
+text = "The battery that kept them alive. I took it."
+next = "twins_truth"
+
+[[response]]
+node = "twins_lost"
+text = "Their row lost power."
+next = "twins_lie"
+
+[[node]]
+id = "twins_truth"
+script = [
+  { op = "set_flag", flag = "sam_twins" },
+  { op = "set_flag", flag = "sam_knows_twins" },
+  { op = "message", text = "He takes two sheets of paper out of the satchel. He looks at them. He writes something at the bottom of each, and you see that it is a mark, and that it is full marks, and he puts them back." },
+]
+line = "...Thank you. No, I mean it. That can't have been easy to say to a schoolteacher. I'm going to go and sit down for a bit, and I'm going to be angry with you, and then I'm going to come and eat my dinner next to you. I'd like you to be there. Will you be there?"
+
+[[response]]
+node = "twins_truth"
+text = "Yes."
+next = "root"
+
+[[node]]
+id = "twins_lie"
+script = [
+  { op = "set_flag", flag = "sam_twins" },
+  { op = "set_flag", flag = "sam_lied_twins" },
+  { op = "message", text = "He looks at you for a moment longer than you would like. He has been lied to by experts, every day, for years, and they were nine. He does not say anything. He only pats your arm." },
+]
+line = "I see. ...I see. Well. These things."
+
+[[response]]
+node = "twins_lie"
+text = "I'm sorry, Sam."
+next = "root"
+
+[[node]]
+id = "marking"
+lines = [
+  { text = "'What I will do on the Planet.' Thirty-one of them. They'd none of them have lived to see it, you know. They knew that. Not one of them has mentioned it. One of them is going to have a dog.", show_if = { flag = "sam_awake" } },
+]
+
+[[response]]
+node = "marking"
+text = "Something else."
+next = "root"

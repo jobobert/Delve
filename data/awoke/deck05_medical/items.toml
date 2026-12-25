@@ -505,6 +505,9 @@ ops = [
   { op = "message", text = "'Then you can go through the nest,' says PERI. 'The regulator is on the other side of it. ...Doctor, I have been thinking about what you have made. If they have a word for danger, then they must have had something to be afraid of. I hope very much that it was not us.'", tag = "dialogue" },
   # Remove this line once Deck 7 exists. Start quest 4 here instead.
   { op = "message", text = "(Deck 7 has not been built yet, so the main story stops here for now. You can still finish anything left on Decks 3 to 6.)" },
+  { op = "if_not_flag", flag = "market_sealed", then = [
+    { op = "message", text = "(The Market Hall, on Deck 4, is one of those things. What you have just made might be of use there.)" },
+  ] },
 ]
 
 # ── Scenery: quarantine ───────────────────────────────────────────────────────

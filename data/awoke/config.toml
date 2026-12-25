@@ -93,6 +93,16 @@ combat_atk = 0
 combat_def = 0
 damage_per_move = 0
 
+# From the Kitchens on Deck 4. Longer if Lian is awake (deck04_commons/items.toml, d4_range).
+[[status_effect]]
+id = "well_fed"
+label = "Well Fed"
+apply_msg = "You had forgotten that you were hungry. (+2 attack and +2 defense for a while.)"
+expiry_msg = "You could eat again."
+combat_atk = 2
+combat_def = 2
+damage_per_move = 0
+
 # The Doctor never dies: see STORY_BIBLE.md, "Cocooned".
 [defeat]
 title = "IT GOES DARK, AND WARM"

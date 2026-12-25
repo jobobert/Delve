@@ -1,0 +1,148 @@
+# Lian Zhou, botanist. In the Kitchens once revived. Quick, practical, homesick for Hydroponics.
+# She is the girl whom Ives remembers. To her it was last week; he is nineteen years older.
+# Better meals (d4_range). Hints for Deck 7: the Fungus House, and what the roots do.
+# LATER: suppressant recipes, and Growth is easier to hold down while lian_awake.
+
+[[node]]
+id = "root"
+lines = [
+  "Careful, those are beans. They don't look like beans. They will.",
+  "It's too dry in here. I've been spitting on them.",
+  "I keep listening for the pumps. Isn't that stupid? You stop hearing them, and then you can't stop.",
+]
+
+[[response]]
+node = "root"
+text = "What is Hydroponics like?"
+next = "hydro"
+
+[[response]]
+node = "root"
+text = "What would grow over a whole deck?"
+next = "fungus"
+
+[[response]]
+node = "root"
+text = "Who drew the flower on your pod?"
+next = "flower"
+
+[[response]]
+node = "root"
+text = "Do you remember what happened?"
+next = "last"
+
+[[response]]
+node = "root"
+text = "Is there anything to eat?"
+next = "eat"
+
+[[response]]
+node = "root"
+text = "I'll leave you to it."
+next = ""
+
+[[node]]
+id = "hydro"
+line = "It's the only place on the ship where you can't see the other side because there's something in the way. There's a wood. A stream. I planted an oak. It'll be twenty years old. ...It'll be older than my little brother was."
+
+[[response]]
+node = "hydro"
+text = "There's a nest there now."
+next = "hydro_2"
+
+[[node]]
+id = "hydro_2"
+line = "Where it's warm and wet, and somebody's already dug the beds? I'd live there. ...If you go, go through the crops, not the wood. And don't step on anything that you can't name."
+
+[[response]]
+node = "hydro_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "fungus"
+script = [
+  { op = "if_not_flag", flag = "heard_fungus", then = [ { op = "set_flag", flag = "heard_fungus" }, { op = "give_xp", amount = 10 }, { op = "journal_entry", title = "A jar marked JAM", text = "Lian says that a grey mold in the Fungus House on Deck 7 eats silk. She kept some, on the third shelf, in a jar that says JAM." } ] },
+]
+line = "Nothing of ours. But I'll tell you what would eat it. We'd a grey mold in the Fungus House that got into the silk screens, the ones we grew the mushrooms on. It went through forty meters in a night. I got a warning for it. I kept some, of course. Third shelf, in the dark, in a jar that says JAM."
+
+[[response]]
+node = "fungus"
+text = "Jam?"
+next = "fungus_2"
+
+[[node]]
+id = "fungus_2"
+line = "Well, nobody steals mold."
+
+[[response]]
+node = "fungus_2"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "flower"
+lines = [
+  { text = "I don't know. It's a bindweed. Nobody draws a bindweed, it's a weed. I said once that I liked them. I said it to one person. ...No. It couldn't be. He'd be old.", show_if = { not_flag = "ives_at_base" } },
+  { text = "You know who. He's sat over there, looking at his soup. He used to come up about a valve. There was nothing wrong with the valve. I was waiting for him to get around to it.", show_if = { flag = "ives_at_base" } },
+]
+
+[[response]]
+node = "flower"
+condition = { not_flag = "ives_at_base" }
+text = "There's a man called Ives."
+next = "flower_name"
+
+[[response]]
+node = "flower"
+condition = { flag = "ives_at_base" }
+text = "Have you talked to him?"
+next = "flower_talk"
+
+[[response]]
+node = "flower"
+text = "Something else."
+next = "root"
+
+[[node]]
+id = "flower_name"
+script = [
+  { op = "set_flag", flag = "lian_knows_ives" },
+  { op = "message", text = "She has gone back to the beans. She has planted the same one twice." },
+]
+line = "He's alive? ...What, all of it? On his own? But that's. He was going to be twenty-seven in the spring. I'd got him a card."
+
+[[response]]
+node = "flower_name"
+text = "I'll tell him that you asked."
+next = "root"
+
+[[node]]
+id = "flower_talk"
+script = [
+  { op = "if_not_flag", flag = "lian_and_ives", then = [ { op = "set_flag", flag = "lian_and_ives" }, { op = "give_xp", amount = 10 } ] },
+]
+line = "I said hello. He said hello. He said that I hadn't changed, and then he looked as if he wanted to climb into the oven. He was twenty-six on Thursday. ...I'm going to sit next to him. I'm not going to say anything. I'm just going to sit there until it's ordinary."
+
+[[response]]
+node = "flower_talk"
+text = "That sounds right."
+next = "root"
+
+[[node]]
+id = "last"
+line = "They said that it was a week. 'Go under for a week, Lian, until it's blown over.' I left a cup of tea."
+
+[[response]]
+node = "last"
+text = "I'm sorry."
+next = "root"
+
+[[node]]
+id = "eat"
+line = "There's what's in the pan, and there's what's in my head. Ask me in a month. ...There's some green in it already, though. Go on. I grew that in a drawer. (Type 'eat'. It keeps you going for twice as long now.)"
+
+[[response]]
+node = "eat"
+text = "Something else."
+next = "root"

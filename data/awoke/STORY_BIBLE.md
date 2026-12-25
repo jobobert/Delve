@@ -5,9 +5,9 @@ The agreed story, characters, ship and endings. This is the source of truth for
 [PROGRESSION.md](PROGRESSION.md). Three complete runs are in [WALKTHROUGH.md](WALKTHROUGH.md).
 Contains full spoilers.
 
-**Status:** Decks 6, 3 and 5 and the front third of Deck 4 are built and playable (`deck06_cryo/`,
-`deck03_crew/`, `deck05_medical/`, `deck04_commons/`). The rest of Deck 4 and the other eight decks are
-design only.
+**Status:** Decks 6, 3 and 5 are built and playable, and so are 12 of Deck 4's 20 rooms, with the home
+base and the survivors (`deck06_cryo/`, `deck03_crew/`, `deck05_medical/`, `deck04_commons/`). The rest of
+Deck 4 and the other eight decks are design only.
 Changes made along the way are listed in section 10.
 
 ---
@@ -102,6 +102,18 @@ restarts, and PERI says so beforehand:
 | Jonah Kade, security | Defends the base, trains you | Attacks cost more |
 | Lian Zhou, botanist | Food, suppressant recipes | Growth is harder to control |
 | Sam Whitlock, teacher | Hope, clues | More people give up or leave |
+
+The four were the next day's shift. When the crew went dark their pods were already on the revival
+rail, which only goes one way and still runs off the old feed. The reactor's surge will kill whoever is
+left on it, and PERI says so before the player chooses.
+
+- **Priya** worked under Brandt. *"He'd hide them until they were mended. You learned to look wherever
+  he'd be able to sit on it."*
+- **Jonah** owned the shock baton. If you powered it with the twelve's battery he reads the label on the
+  cell, and gives it back to you.
+- **Lian is the girl in Hydroponics whom Ives remembers.** He has polished the glass on her pod every month
+  for nineteen years. To her it was last week. PERI hints at it before you choose.
+- **Sam** taught the Okafor twins, who are two of the twelve. If they died, you can tell him or lie.
 
 **The twelve:** a failing pod row in Bay B, including Tomas Reyes, a nurse. If
 saved, they stay in their pods until 50% power, when the lab can make more revival doses. Then
@@ -423,6 +435,22 @@ Found while building Decks 5 and 4:
 33. The mimic's face is a portrait of somebody, not a disguise. It leads toward insight 5, that the hive
     remembers its dead.
 34. Ives did not know about the husks, but he heard them walking for years, and hoped it was a person.
+
+Found while building the home base:
+
+35. The Market Hall's mimics are not lying in wait. Three drones in coats have put on the same market day,
+    over and over, for thirty-seven empty coats on poles. They are too young to have seen it. This leads
+    toward insight 5. The player can fight them, drive them out with repellent, or stand in the queue
+    until the market closes and they go home.
+36. The three doses needed a hiding place: Dr. Voss moved them to the Kitchens' cold store when the Ward's
+    refrigerator failed. So nobody can be revived without a base to go to.
+37. Why only four can be revived, and why the fourth dies: the revival rail (section 4).
+38. Lian is the girl in Hydroponics whom Ives remembers (section 4).
+39. A room cannot become safe during play, so Deck 4's safe room is Storage, behind the Market Hall.
+40. If you kept Ives's secret, PERI still pretends not to know when he comes to dinner. Its order screen
+    says: ONE SOUP. NO NAME TAKEN.
+41. Survivors remember that water was rationed before Water Day, but were never told why. Only Deck 10 may
+    say that the reservoir split.
 
 ## 11. Decisions
 

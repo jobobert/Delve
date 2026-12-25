@@ -1,6 +1,7 @@
 # Deck 4 aliens. Mimics are drones that sit very still and look like somebody asleep.
-# This one is spawned by scripts/mimic_wakes.toml. More of them are in the Market Hall, which is
-# not built yet: clearing those is worth -5 growth (PROGRESSION.md section 8). This one is not.
+# This one is spawned by scripts/mimic_wakes.toml. The three in the Market Hall come one at a time
+# (scripts/market_wakes.toml and market_next.toml). Shutting the hall's vent once they are gone is
+# worth -5 growth (PROGRESSION.md section 8). This one is not.
 
 [[npc]]
 id          = "d4_mimic"
@@ -23,3 +24,166 @@ kill_script = [
   { op = "set_flag", flag = "killed_mimic" },
   { op = "message", text = "It lets go of the shape all at once, like a hand opening. The coat stays standing for a second longer." },
 ]
+
+[[npc]]
+id          = "d4_mimic_customer"
+name        = "Customer"
+desc_short  = "It has a basket over one arm. It has not thought to put it down."
+desc_long   = "A brown winter coat, a hat, and between them a face spun out of silk, with the expression of somebody next in line. It is all legs below the hem."
+tags        = ["beast", "fast"]
+style       = "brawl"
+style_prof  = 10
+hp          = 38
+max_hp      = 38
+attack      = 18
+defense     = 2
+xp_reward   = 20
+gold_reward = 0
+hostile     = true
+dialogue    = "It holds out the basket. Then it seems to remember that it is angry."
+kill_script = [
+  { op = "spawn_item", item_id = "d4_body_customer" },
+  { op = "set_flag", flag = "killed_customer" },
+  { op = "message", text = "It folds up on top of its basket. There is a pause. Then, behind you, the queue moves up." },
+  { op = "run_script_file", path = "scripts/market_next.toml" },
+]
+
+[[npc]]
+id          = "d4_mimic_stallholder"
+name        = "Stallholder"
+desc_short  = "It has come out from behind the eggs, in its apron."
+desc_long   = "The apron is clean, and tied in a bow at the back. It must have seen a bow, or been told about one. It is bigger than the other, and it is guarding the stall."
+tags        = ["beast", "fast"]
+style       = "brawl"
+style_prof  = 12
+hp          = 44
+max_hp      = 44
+attack      = 19
+defense     = 3
+xp_reward   = 25
+gold_reward = 0
+hostile     = true
+dialogue    = "It waits to hear what you would like."
+kill_script = [
+  { op = "spawn_item", item_id = "d4_body_stallholder" },
+  { op = "set_flag", flag = "killed_stallholder" },
+  { op = "message", text = "It goes down behind its own counter, slowly, and takes the price ticket with it. The broom has stopped. You had not noticed how much you were relying on the broom." },
+  { op = "run_script_file", path = "scripts/market_next.toml" },
+]
+
+[[npc]]
+id          = "d4_mimic_sweeper"
+name        = "Sweeper"
+desc_short  = "It is holding the broom across itself in four hands."
+desc_long   = "It has the oldest coat, worn through at the elbows, and it has more elbows than the coat was made for. It keeps glancing at the floor. You have made a mess."
+tags        = ["beast", "fast"]
+style       = "brawl"
+style_prof  = 12
+hp          = 40
+max_hp      = 40
+attack      = 18
+defense     = 2
+xp_reward   = 25
+gold_reward = 0
+hostile     = true
+dialogue    = "It sweeps, once, at your feet."
+kill_script = [
+  { op = "spawn_item", item_id = "d4_body_sweeper" },
+  { op = "set_flag", flag = "killed_sweeper" },
+  { op = "message", text = "The broom falls over. It is a small noise, and it seems to go on for a long time." },
+  { op = "run_script_file", path = "scripts/market_next.toml" },
+]
+
+# ── People ────────────────────────────────────────────────────────────────────
+# The four who can be revived are placed by scripts/wake_*.toml. Jonah stands in the Market Hall,
+# where fighting is possible, so he has the "spar" tag and can never be killed.
+# Ives comes here too, if he trusts the player (deck03_crew/dialogues/ives.toml, "invite").
+
+[[npc]]
+id            = "d4_peri"
+name          = "PERI Terminal"
+desc_short    = "The order screen over the serving hatch, and a small brass plate: PERI."
+desc_long     = "ORDERS UP, it says, in letters made of light bulbs. Below that it says: GOOD MORNING, DOCTOR. IT IS ONLY BISCUIT, I AM AFRAID."
+tags          = ["machine", "prestige_neutral"]
+style         = "brawl"
+style_prof    = 0
+hp            = 100
+max_hp        = 100
+attack        = 0
+defense       = 10
+xp_reward     = 0
+gold_reward   = 0
+hostile       = false
+dialogue      = "..."
+dialogue_file = "shared/peri.toml"
+
+[[npc]]
+id          = "priya"
+name        = "Priya Nair"
+desc_short  = "A small woman in a boiler suit, taking something apart."
+desc_long   = "She has a screwdriver behind each ear and has forgotten about both of them. She talks to whatever she is mending, very politely. She talks to people as if they might be mended."
+tags        = ["humanoid", "prestige_neutral"]
+style       = "brawl"
+style_prof  = 10
+hp          = 60
+max_hp      = 60
+attack      = 8
+defense     = 2
+xp_reward   = 0
+gold_reward = 0
+hostile     = false
+dialogue    = "Hm? Pass me that. No, the other that."
+
+[[npc]]
+id          = "jonah"
+name        = "Jonah Kade"
+desc_short  = "A big man standing where he can see both the shutter and the vent."
+desc_long   = "He has a broken nose, a careful voice, and a way of putting himself between you and the door that he does not seem to know about. He has already moved two of the stalls to make a barrier. He has left a gap in it exactly as wide as he is."
+tags        = ["humanoid", "prestige_neutral", "spar"]
+style       = "holdfast"
+style_prof  = 40
+hp          = 110
+max_hp      = 110
+attack      = 14
+defense     = 7
+xp_reward   = 0
+gold_reward = 0
+hostile     = false
+dialogue    = "All quiet."
+kill_script = [
+  { op = "message", text = "'That'll do,' says Jonah. He is grinning, and there is some blood in it. 'Right. That's how you do it. Now go and sit down.'", tag = "dialogue" },
+]
+
+[[npc]]
+id          = "lian"
+name        = "Lian Zhou"
+desc_short  = "A young woman with her sleeves rolled up, and earth under her nails already."
+desc_long   = "She has filled every pan that nobody was using with something she says is soil. You have not asked where it came from. She cannot be more than twenty-six, and when she thinks that nobody is looking she goes and stands with her hand flat against the wall, as if it might have a pulse."
+tags        = ["humanoid", "prestige_neutral"]
+style       = "brawl"
+style_prof  = 5
+hp          = 60
+max_hp      = 60
+attack      = 7
+defense     = 1
+xp_reward   = 0
+gold_reward = 0
+hostile     = false
+dialogue    = "Mind the seedlings."
+
+[[npc]]
+id          = "sam"
+name        = "Sam Whitlock"
+desc_short  = "A tall man in a cardigan, with a satchel full of other people's homework."
+desc_long   = "He has read every notice in the place, and straightened most of them. He listens with his whole face. You find that you have told him rather more than you meant to."
+tags        = ["humanoid", "prestige_neutral"]
+style       = "brawl"
+style_prof  = 5
+hp          = 60
+max_hp      = 60
+attack      = 6
+defense     = 1
+xp_reward   = 0
+gold_reward = 0
+hostile     = false
+dialogue    = "Sit down, sit down. You look done in."
