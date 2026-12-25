@@ -1,0 +1,9 @@
+# data/awoke/deck05_medical/zone.toml
+id         = "deck05_medical"
+name       = "Deck 5 - Medical and Labs"
+desc_short = "The hospital, the laboratories and the morgue. Very clean, and very quiet."
+desc_long  = """
+Wards forward, laboratories to starboard, quarantine aft, and the morgue to port, where people
+did not have to look at it. Nobody has been here since year 193. Someone put up signs asking for
+quiet, and they were not being polite.
+"""

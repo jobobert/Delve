@@ -257,10 +257,31 @@ ops = [
 id             = "d6_lift_doors"
 name           = "Lift Doors"
 desc_short     = "Two lifts, side by side."
-desc_long      = "A brass panel has a button for every deck, one to twelve. Through the crack between the doors you can feel the size of the shaft. The lift will not run without power."
+desc_long      = "A brass panel has a button for every deck, one to twelve. Through the crack between the doors you can feel the size of the shaft. The lift will not move without power. Type 'ride' to try it."
 slot           = ""
 scenery        = true
 display_prefix = "Here"
+
+[[item.commands]]
+verb    = "ride"
+visible = true
+ops = [ { op = "run_script_file", path = "scripts/lift_panel.toml" } ]
+
+[[item.commands]]
+verb = "3"
+ops  = [ { op = "run_script_file", path = "scripts/lift_3.toml" } ]
+
+[[item.commands]]
+verb = "4"
+ops  = [ { op = "run_script_file", path = "scripts/lift_4.toml" } ]
+
+[[item.commands]]
+verb = "5"
+ops  = [ { op = "run_script_file", path = "scripts/lift_5.toml" } ]
+
+[[item.commands]]
+verb = "6"
+ops  = [ { op = "message", text = "You are on Deck 6. The doors do not open. They can see no reason to." } ]
 
 [[item]]
 id             = "d6_directory"

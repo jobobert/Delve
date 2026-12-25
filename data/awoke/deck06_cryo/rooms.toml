@@ -35,11 +35,15 @@ coord       = [0, 0]
 light       = 3
 exits = {
   north = "d6_fore", east = "d6_starboard", south = "d6_aft", west = "d6_port",
-  up = { to = "d3_core", show_if = { op = "has_flag", flag = "stairs_open" }, on_exit = [
+  # One landing up is Deck 5. Until PERI unlocks it the climb goes on up to Deck 3.
+  up = { to = "d5_core", show_if = { op = "has_flag", flag = "stairs_open" }, on_exit = [
     { op = "if_not_flag", flag = "climbed_stairs", then = [
       { op = "set_flag", flag = "climbed_stairs" },
       { op = "message", text = "You climb. One landing up is a door marked DECK 5 - MEDICAL AND LABS, and its lock is dead. One more, and it is DECK 4 - COMMONS, the same. You stop there to get your breath. Two hundred years asleep, and your legs know it." },
       { op = "message", text = "The door to Deck 3 is open. Somebody has made sure of it." },
+    ] },
+    { op = "if_not_flag", flag = "deck5_open", then = [
+      { op = "teleport_player", room_id = "d3_core" },
     ] },
   ] },
 }
@@ -303,11 +307,11 @@ light       = 0
 exits       = { east = "d6_torn_row", south = "d6_nest" }
 items       = ["d6_silk"]
 on_enter = [
-  { op = "if_not_flag", flag = "exp_silk_row", then = [
+  { op = "if_not_flag", flag = "mask_on", then = [ { op = "if_not_flag", flag = "exp_silk_row", then = [
     { op = "set_flag", flag = "exp_silk_row" },
     { op = "adjust_attr", name = "exposure", amount = 3 },
     { op = "message", text = "Dust lifts from the silk and hangs in your lamplight. You breathe it in before you think not to. For a moment, absurdly, you feel warm." },
-  ] },
+  ] } ] },
 ]
 
 [[room]]
@@ -320,13 +324,16 @@ exits       = { north = "d6_silk_row", east = "d6_breach" }
 spawns      = ["nest_drone_scarred", "nest_drone_pale", "nest_drone_huge"]
 items       = ["hand_crank", "d6_warm_pipe"]
 on_enter = [
-  { op = "if_not_flag", flag = "exp_nest", then = [
-    { op = "set_flag", flag = "exp_nest" },
-    { op = "adjust_attr", name = "exposure", amount = 4 },
+  { op = "if_not_flag", flag = "saw_nest", then = [
+    { op = "set_flag", flag = "saw_nest" },
     { op = "if_not_flag", flag = "nest_cleared", then = [
       { op = "message", text = "Three of them, in a knot around the pipe. As you step in, all three heads turn. Not toward your lamp, and not toward the noise you made. Toward the warmth of you. Then, one at a time, they settle again. For now the pipe is warmer than you are." },
     ] },
   ] },
+  { op = "if_not_flag", flag = "mask_on", then = [ { op = "if_not_flag", flag = "exp_nest", then = [
+    { op = "set_flag", flag = "exp_nest" },
+    { op = "adjust_attr", name = "exposure", amount = 4 },
+  ] } ] },
 ]
 
 [[room]]

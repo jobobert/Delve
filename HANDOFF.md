@@ -15,12 +15,15 @@ A terminal MUD engine with zero external dependencies. Two core principles:
 2. **Engine/frontend decoupled** — the engine never calls `print()`. All output
    is `Msg(tag, text)` objects on an `EventBus`. The CLI subscribes and renders.
 
-**Two worlds currently exist:**
+**Three worlds currently exist:**
 - `first_world` — original dev/test world (57 rooms · 6 zones · 69 NPCs · 123
   items · 7 styles · 34 dialogue trees · 12 quests · 9 crafting commissions · 3
   companions). Zones: millhaven, training, greenhollow, millbrook, ashwood, blackfen.
 - `sixfold_realms` — new world under active construction. See
   `data/sixfold_realms/world_overview.md` for full backstory and design.
+- `awoke` — waking from cryosleep on a ship overrun by aliens; the world being built now.
+  Decks 6, 3 and 5 and part of Deck 4 are playable. Read `data/awoke/STORY_BIBLE.md` for the
+  story and `data/awoke/PROGRESSION.md` for what unlocks what, lessons learned and the build order.
 
 ---
 

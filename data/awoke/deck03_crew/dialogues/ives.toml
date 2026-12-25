@@ -442,6 +442,30 @@ next = "humming"
 
 [[response]]
 node = "ask"
+condition = { flag = "husks_known" }
+text = "There are two on Deck 5 that can't feel heat. They listen."
+next = "husks"
+
+[[response]]
+node = "ask"
+condition = { flag = "husks_lured" }
+text = "I heard the choir. It's the tune you hum."
+next = "choir"
+
+[[response]]
+node = "ask"
+condition = { flag = "scanner_found" }
+text = "Did you know Dr. Voss?"
+next = "voss"
+
+[[response]]
+node = "ask"
+condition = { flag = "knowledge_1" }
+text = "I know why your grease works."
+next = "grease"
+
+[[response]]
+node = "ask"
 text = "Never mind."
 next = ""
 
@@ -522,6 +546,66 @@ line   = "Better than quiet."
 [[response]]
 node = "humming_2"
 text = "Something else."
+next = "ask"
+
+# ── After Decks 4 and 5 ───────────────────────────────────────────────────────
+# He has not been to Deck 5 since the lights went out, and did not know about the husks.
+
+[[node]]
+id     = "husks"
+script = [ { op = "message", text = "It takes him a while to say anything." } ]
+line   = "That's what that was. I used to hear them in the pipes. Up and back, up and back. I thought it was somebody. I thought, there's another one, there's somebody else got through it. So I tapped. And it stopped walking. ...I tapped for a week."
+
+[[response]]
+node = "husks"
+text = "I'm sorry, Ives."
+next = "ask"
+
+[[node]]
+id     = "choir"
+script = [ { op = "message", text = "He stops with his hand halfway to a hook. He is not humming, and in the quiet you can hear how much he usually is." } ]
+line   = "Second tenor. Tuesdays and Fridays. ...There's a recording? With all of them on it?"
+
+[[response]]
+node = "choir"
+text = "All four verses. I left it playing."
+next = "choir_2"
+
+[[node]]
+id   = "choir_2"
+line = "I'd lost the third. I've been doing the second one twice. Don't tell me how it goes. I want to get it back on my own."
+
+[[response]]
+node = "choir_2"
+text = "All right."
+next = "ask"
+
+[[node]]
+id   = "voss"
+line = "Voss did my knee. Told me it would never be right, and it isn't. When everybody else was running about, Voss would be sat there with a pencil, writing down what time it was. ...Is that where the coat went? Always had a good coat."
+
+[[response]]
+node = "voss"
+text = "Still has it."
+next = "ask"
+
+[[node]]
+id   = "grease"
+line = "Scent? It's pump grease. It's been stood open since the lights went off, is all, so it's had time to go funny. ...What do you mean, scent? What have I been putting on my face?"
+
+[[response]]
+node = "grease"
+text = "It has soaked up theirs. You smell like one of them."
+next = "grease_2"
+
+[[node]]
+id     = "grease_2"
+script = [ { op = "message", text = "He looks at his hands for some time. Then, very slowly, he wipes them down the front of his overalls, and looks at them again." } ]
+line   = "Nineteen years. ...Well. No wonder nobody came to dinner."
+
+[[response]]
+node = "grease_2"
+text = "It has kept you alive."
 next = "ask"
 
 # ── After PERI ────────────────────────────────────────────────────────────────

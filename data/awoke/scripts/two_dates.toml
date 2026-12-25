@@ -1,0 +1,8 @@
+# Runs once, when the player has seen both the fountain on Deck 4 and the register on Deck 5.
+# A hint, and only a hint: Deck 8 tells the rest.
+ops = [
+  { op = "message", text = "You put two dates side by side. Water Day. Then, nine days after it, the first line of the patient register. It is only two dates. You write them down one under the other, and you do not like the look of them." },
+  { op = "give_xp", amount = 15 },
+  { op = "skill_grow", skill = "perception", amount = 2 },
+  { op = "journal_entry", title = "Two dates", text = "Water Day, the last of the third month. The first patient, the ninth of the fourth. Nine days. Where did the new water come from?" },
+]

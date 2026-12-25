@@ -1,0 +1,107 @@
+# Deck 5 aliens, and PERI's terminal.
+#
+# The husks are drones that Dr. Voss tried the cure on. It burned out their heat pits. They have
+# been pacing in the cold for nineteen years and hear everything. Meant to be avoided: together
+# they are the hardest fight so far.
+
+[[npc]]
+id            = "d5_peri"
+name          = "PERI Terminal"
+desc_short    = "A screen set into the reception desk, with a speaker grille and a small brass plate: PERI."
+desc_long     = "Somebody has stuck a paper heart to one corner of the screen. The tape has gone brown."
+tags          = ["machine", "prestige_neutral"]
+style         = "brawl"
+style_prof    = 0
+hp            = 100
+max_hp        = 100
+attack        = 0
+defense       = 10
+xp_reward     = 0
+gold_reward   = 0
+hostile       = false
+dialogue      = "..."
+dialogue_file = "shared/peri.toml"
+
+[[npc]]
+id          = "d5_stitched_drone"
+name        = "Stitched Drone"
+desc_short  = "It is lying on its back under the lamp, with a row of neat black stitches down its belly."
+desc_long   = "Someone cut it open, and found something out, and sewed it up again with great care. It has been picking at the last stitch. It pays you no attention at all."
+tags        = ["beast", "slow"]
+style       = "brawl"
+style_prof  = 5
+hp          = 26
+max_hp      = 26
+attack      = 14
+defense     = 2
+xp_reward   = 15
+gold_reward = 0
+hostile     = false
+dialogue    = "It turns over, so that the lamp can get at the other side."
+kill_script = [
+  { op = "spawn_item", item_id = "d5_body_stitched" },
+  { op = "set_flag", flag = "killed_stitched" },
+  { op = "message", text = "It tries to get back to the lamp. The lamp goes on burning." },
+]
+
+[[npc]]
+id          = "d5_husk_tall"
+name        = "Tall Husk"
+desc_short  = "Dry and grey, all leg. It holds its head on one side, like someone at a keyhole."
+desc_long   = "The row of pits on its head has healed over, smooth and white. Its shell has split along every seam and gapes a little. When you breathe in, all the gaps close at once. When you breathe out, they open."
+tags        = ["beast", "armored"]
+style       = "brawl"
+style_prof  = 20
+hp          = 46
+max_hp      = 46
+attack      = 20
+defense     = 4
+xp_reward   = 40
+gold_reward = 0
+hostile     = false
+dialogue    = "That was a mistake. It heard you."
+round_script = [
+  { op = "if_combat_round", min = 3, then = [ { op = "if_not_flag", flag = "killed_worn", then = [
+    { op = "damage", amount = 5, message = "The other one follows the noise straight to you." },
+  ] } ] },
+]
+kill_script = [
+  { op = "spawn_item", item_id = "d5_body_tall" },
+  { op = "set_flag", flag = "killed_tall" },
+  { op = "if_flag", flag = "killed_worn", then = [
+    { op = "set_flag", flag = "both_husks_dead" },
+    { op = "set_flag", flag = "cells_quiet" },
+    { op = "message", text = "The corridor is silent. It is some time before you notice that you are breathing out loud." },
+  ] },
+]
+
+[[npc]]
+id          = "d5_husk_worn"
+name        = "Worn Husk"
+desc_short  = "Low and broad. One whole side of it has been rubbed smooth."
+desc_long   = "It walks with its left side against the padding, always the left. The shell there is as thin as paper and you can see the works moving behind it. Nothing in there looks as if it has eaten."
+tags        = ["beast", "armored"]
+style       = "brawl"
+style_prof  = 20
+hp          = 50
+max_hp      = 50
+attack      = 19
+defense     = 4
+xp_reward   = 40
+gold_reward = 0
+hostile     = false
+dialogue    = "That was a mistake. It heard you."
+round_script = [
+  { op = "if_combat_round", min = 3, then = [ { op = "if_not_flag", flag = "killed_tall", then = [
+    { op = "damage", amount = 5, message = "The other one follows the noise straight to you." },
+  ] } ] },
+]
+kill_script = [
+  { op = "spawn_item", item_id = "d5_body_worn" },
+  { op = "set_flag", flag = "killed_worn" },
+  { op = "if_flag", flag = "killed_tall", then = [
+    { op = "set_flag", flag = "both_husks_dead" },
+    { op = "set_flag", flag = "cells_quiet" },
+    { op = "message", text = "The corridor is silent. It is some time before you notice that you are breathing out loud." },
+  ] },
+]

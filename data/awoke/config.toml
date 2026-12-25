@@ -82,6 +82,17 @@ combat_atk = 0
 combat_def = 0
 damage_per_move = 0
 
+# Made on Deck 5 from a drone's own scent. Scripts check for it with if_status, as with the grease.
+# Drones keep away from it; husks take no notice.
+[[status_effect]]
+id = "repellent"
+label = "Repellent"
+apply_msg = "You put it on your throat and wrists, like perfume. You smell of nothing. It is a nothing with a hard edge to it."
+expiry_msg = "The repellent has faded. The air around you feels closer than it did."
+combat_atk = 0
+combat_def = 0
+damage_per_move = 0
+
 # The Doctor never dies: see STORY_BIBLE.md, "Cocooned".
 [defeat]
 title = "IT GOES DARK, AND WARM"

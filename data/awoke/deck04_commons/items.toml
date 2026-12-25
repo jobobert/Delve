@@ -1,0 +1,359 @@
+# Deck 4 items. See the note on verbs at the top of deck03_crew/items.toml.
+
+# ── Quest items ───────────────────────────────────────────────────────────────
+
+[[item]]
+id         = "spirits"
+name       = "Grain Spirits"
+desc_short = "A square bottle of something perfectly clear."
+desc_long  = "DISTILLED ABOARD. NOT FOR SALE TO ANYONE SENSIBLE. It would dissolve a gland, or start a fire, or an argument."
+slot       = ""
+weight     = 0
+tags       = ["solvent", "fuel"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "message", text = "You take one swallow, for medicinal purposes. When you can see again you put the stopper back. The rest is for the synthesizer. (Go to the Synthesis Room on Deck 5 and type 'mix'.)" },
+  { op = "fail" },
+]
+
+# ── Gear ──────────────────────────────────────────────────────────────────────
+
+[[item]]
+id          = "landfall_pack"
+name        = "Landfall Pack"
+desc_short  = "Canvas and brass, stiff with newness."
+desc_long   = "FOR THE FIRST HUNDRED MILES, says the tag. It has never been any miles at all. Type 'equip pack' to carry more."
+slot        = "pack"
+weight      = 1
+tags        = ["clothing"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "carry_capacity", amount = 10 }]
+
+[[item]]
+id          = "sun_hat"
+name        = "Sun Hat"
+desc_short  = "Wide brim, waxed, with a chin strap."
+desc_long   = "It was made to a pattern two hundred years old, by someone who had to look up what the brim was for. It will turn a claw as well as it would the sun. Type 'equip hat'."
+slot        = "head"
+weight      = 1
+tags        = ["clothing"]
+armor_tags  = ["light"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "defense", amount = 1 }]
+
+# ── Scenery: the frame ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d4_lift_doors"
+name           = "Lift Doors"
+desc_short     = "Two lifts, side by side."
+desc_long      = "A brass panel has a button for every deck, one to twelve. The one for this deck has a star scratched next to it. Type 'ride'."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "ride"
+visible = true
+ops = [ { op = "run_script_file", path = "scripts/lift_panel.toml" } ]
+
+[[item.commands]]
+verb = "3"
+ops  = [ { op = "run_script_file", path = "scripts/lift_3.toml" } ]
+
+[[item.commands]]
+verb = "4"
+ops  = [ { op = "message", text = "You are on Deck 4. The doors open, find you there, and shut again." } ]
+
+[[item.commands]]
+verb = "5"
+ops  = [ { op = "run_script_file", path = "scripts/lift_5.toml" } ]
+
+[[item.commands]]
+verb = "6"
+ops  = [ { op = "run_script_file", path = "scripts/lift_6.toml" } ]
+
+[[item]]
+id             = "d4_directory"
+name           = "Deck Directory"
+desc_short     = "A big enameled map with a YOU ARE HERE."
+desc_long      = "DECK 4 - COMMONS. Fore: Promenade, Shops, The Long Night, Garden Court. Starboard: School, Playroom, Library, Chapel. Aft: Theater, Gym, Baths. Port: Market Hall, Kitchens, Storage. The YOU ARE HERE has been rubbed right through to the metal."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d4_shutter_starboard"
+name           = "Fire Shutter"
+desc_short     = "SCHOOL. LIBRARY. CHAPEL. Down, and locked."
+desc_long      = "It is as thick as your hand is wide. There is a drawing taped to it at knee height: a fish, or a cloud."
+slot           = ""
+scenery        = true
+display_prefix = "Across the street"
+
+[[item]]
+id             = "d4_shutter_aft"
+name           = "Fire Shutter"
+desc_short     = "THEATER. GYM. BATHS. Down, and locked."
+desc_long      = "It has come down in front of a queue. There is a line of folding chairs along the wall, and someone's knitting."
+slot           = ""
+scenery        = true
+display_prefix = "Across the street"
+
+[[item]]
+id             = "d4_shutter_port"
+name           = "Fire Shutter"
+desc_short     = "MARKET HALL. Down, and locked. It is warm."
+desc_long      = "You put your ear to it. It is a big hall, by the sound of it. Somebody is breathing in there, slow and even, the way people do when they are fast asleep. A good many somebodies. You find that you would very much like to go in and be with them. You take your ear away."
+slot           = ""
+scenery        = true
+display_prefix = "Across the street"
+
+# ── Scenery: fore wing ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d4_banner"
+name           = "Banner"
+desc_short     = "Forty meters of painted bedsheet."
+desc_long      = "WATER DAY! it says, and under it: LAST OF THE THIRD MONTH, 191. ALL WELCOME. BRING A CUP. It has been signed by about a thousand people."
+slot           = ""
+scenery        = true
+display_prefix = "Overhead"
+
+[[item]]
+id             = "d4_clock"
+name           = "Street Clock"
+desc_short     = "Four faces, all of them stopped."
+desc_long      = "Four minutes past seven, on every side. It is not broken. Somebody opened the case and stopped it, and took the key, and shut the case again. You suppose it was the night that they turned everything off."
+slot           = ""
+scenery        = true
+display_prefix = "On an iron post"
+
+[[item]]
+id             = "d4_mannequins"
+name           = "Mannequins"
+desc_short     = "In the window, dressed for a planet."
+desc_long      = "You count them, because you are that sort of person, and because they make you uneasy. Seven mannequins. Eight stands. The dust is disturbed around the eighth, and the coat rail behind it is short by five coats."
+slot           = ""
+scenery        = true
+display_prefix = "In the window"
+
+[[item]]
+id             = "d4_shelves"
+name           = "Shelves"
+desc_short     = "Boots, rope, tents, tin plates."
+desc_long      = "Every box has a name on it, and a date to be collected, a hundred years from now."
+slot           = ""
+scenery        = true
+display_prefix = "Along the wall"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "shops_searched", then = [
+    { op = "message", text = "Boots, rope and tents. You leave the rest for whoever gets there." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "shops_searched" },
+  { op = "message", text = "You find a pack with no name on it, and a hat. You leave a note on the counter to say what you have taken. It seems to be what people do here." },
+  { op = "give_item", item_id = "landfall_pack" },
+  { op = "give_item", item_id = "sun_hat" },
+  { op = "message", text = "(Type 'equip pack' and 'equip hat' to use them.)" },
+]
+
+# What 'look' says must be true with the mimic sitting here, and after it has gone.
+[[item]]
+id             = "d4_corner_table"
+name           = "Corner Table"
+desc_short     = "Coats, folded sleeves, and glasses gone dry."
+desc_long      = "Winter coats, all from the same shop, with the price tags still on them. The glasses have been dry for nineteen years. The room is so cold that every breath shows."
+slot           = ""
+scenery        = true
+display_prefix = "In the corner"
+
+[[item.commands]]
+verb    = "watch"
+visible = true
+ops = [
+  { op = "if_flag", flag = "killed_mimic", then = [
+    { op = "message", text = "Four coats. You did watch them for a while. You are not proud of it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mimic_out", then = [
+    { op = "message", text = "It is not at the table any more." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mimic_known", then = [
+    { op = "message", text = "Four coats, and something with its head down. A fold in its sleeve has moved since you last looked. It is waiting for you to come and see if it is all right." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "mimic_known" },
+  { op = "message", text = "You stand where you are and you watch them. Your breath goes up in front of you and thins out. In, and out. In, and out. It is a full minute before you understand that you have been waiting for one of them to do the same." },
+  { op = "message", text = "Four of them are empty coats, sat up on chairs with the sleeves arranged. You cannot tell about the fifth. You can tell that it is not a person." },
+  { op = "skill_grow", skill = "perception", amount = 2 },
+  { op = "give_xp", amount = 10 },
+]
+
+[[item.commands]]
+verb    = "scan"
+visible = true
+ops = [
+  { op = "if_item", item_id = "scanner", else = [
+    { op = "message", text = "You need your scanner." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "killed_mimic", then = [
+    { op = "message", text = "Wool, wool, wool and wool." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mimic_out", then = [
+    { op = "message", text = "It will not hold still for you now." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "scanned_mimic", then = [
+    { op = "message", text = "Four coats and a drone. It has been sitting there practicing." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "scanned_mimic" },
+  { op = "set_flag", flag = "mimic_known" },
+  { op = "message", text = "Four of the five have nothing inside them at all. The fifth is a drone. It is sitting on a chair with its legs folded up to make shoulders, inside a coat, and it has silk where its hair ought to be." },
+  { op = "message", text = "It took the coats from the shop next door and sat them up around it. You have been thinking of it as bait. But nobody baits a trap with four empty coats. You wonder how long it was sitting here by itself before it thought of them." },
+  { op = "skill_grow", skill = "alienbiology", amount = 2 },
+  { op = "give_xp", amount = 15 },
+  { op = "journal_entry", title = "Mimic", text = "One of the sleepers in The Long Night is a drone in a coat. The other four are only coats. It put them there. It must have seen people sit like that, and remembered." },
+]
+
+[[item.commands]]
+verb    = "wake"
+visible = true
+ops = [
+  { op = "if_flag", flag = "killed_mimic", then = [
+    { op = "message", text = "They are coats." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mimic_out", then = [
+    { op = "message", text = "It is awake." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mimic_known", then = [
+    { op = "message", text = "You know what it is, so you do it with something heavy, from as far off as you can reach. It comes up out of the coat like a jack-in-the-box." },
+  ], else = [
+    { op = "message", text = "'Hello,' you say. 'It's all right. I'm the Doctor.' You put your hand on the nearest shoulder. The coat goes flat. There is nobody in it. You are still looking at that when the one beside it lifts its head, and it does not have a face." },
+    { op = "damage", amount = 18, message = "It has hold of your arm, and it is terribly strong, and it is pulling you in against its chest." },
+  ] },
+  { op = "run_script_file", path = "scripts/mimic_wakes.toml" },
+]
+
+# 'get spirits' matches this shelf by name. One at a time, but it never runs out, so there is
+# always a spare for later (the eggs on Deck 7).
+[[item]]
+id             = "d4_bottles"
+name           = "Shelf of Spirits"
+desc_short     = "Square bottles, perfectly clear, from end to end."
+desc_long      = "Everything with a flavor went years ago. What is left is what they made in the engine room. You would have to go right past the corner table and around the end of the bar. Type 'get spirits'."
+slot           = ""
+scenery        = true
+display_prefix = "Behind the bar"
+on_get = [
+  { op = "if_item", item_id = "spirits", then = [
+    { op = "message", text = "You already have a bottle. Nobody needs two." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "killed_mimic", then = [
+    { op = "message", text = "You go around the end of the bar and help yourself. You can see the whole room in the mirror. You watch it all the same." },
+  ], else = [ { op = "if_status", effect = "repellent", then = [
+    { op = "message", text = "As you pass the corner there is a scrape of chairs. It has gone up the wall and into the angle of the ceiling, as far from you as it can get, with its coat on." },
+  ], else = [ { op = "if_flag", flag = "mimic_out", then = [
+    { op = "damage", amount = 8, message = "It gets one good rake in as you go over the bar." },
+  ], else = [ { op = "if_flag", flag = "mimic_known", then = [
+    { op = "message", text = "You go the long way, with the bar between you and the corner table, and you do not take your eyes off the mirror." },
+    { op = "skill_check", skill = "stealth", dc = 10, on_pass = [
+      { op = "message", text = "It does not lift its head. You could almost believe in it." },
+      { op = "skill_grow", skill = "stealth", amount = 3 },
+    ], on_fail = [
+      { op = "message", text = "The bottle clinks. In the mirror, one of the sleepers sits up." },
+      { op = "damage", amount = 10, message = "It comes along the bar, scattering glasses." },
+      { op = "skill_grow", skill = "stealth", amount = 1 },
+      { op = "run_script_file", path = "scripts/mimic_wakes.toml" },
+    ] },
+  ], else = [
+    { op = "message", text = "You go by on tiptoe, so as not to wake them. A hand closes on your sleeve. 'Sorry,' you say, 'I didn't mean to,' and then you look at the hand." },
+    { op = "damage", amount = 18, message = "It has hold of your arm, and it is terribly strong, and it is pulling you in against its chest. You get to the bar with one sleeve less than you had." },
+    { op = "run_script_file", path = "scripts/mimic_wakes.toml" },
+  ] } ] } ] } ] },
+  { op = "give_item", item_id = "spirits" },
+  { op = "if_not_flag", flag = "spirits_found", then = [
+    { op = "set_flag", flag = "spirits_found" },
+    { op = "give_xp", amount = 15 },
+    { op = "if_quest", quest_id = "know_your_enemy", step = 5, then = [
+      { op = "advance_quest", quest_id = "know_your_enemy", step = 6 },
+    ] },
+  ] },
+]
+
+[[item]]
+id             = "d4_slate"
+name           = "Slate"
+desc_short     = "LAST ORDERS WHENEVER YOU LIKE."
+desc_long      = "Under that is a tally of who owes what. On the last night somebody drew a line through the whole of it, and wrote: WE'RE ALL SQUARE."
+slot           = ""
+scenery        = true
+display_prefix = "Over the bar"
+
+[[item]]
+id             = "d4_fountain"
+name           = "Fountain"
+desc_short     = "Dry, with a ring of paper cups around the rim."
+desc_long      = "Hundreds of cups, some with names on them. There is a brass plate let into the stone. You could read it."
+slot           = ""
+scenery        = true
+display_prefix = "In the middle"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "message", text = "TURNED ON AGAIN BY CAPT. M. ODUYA, WATER DAY, LAST OF THE THIRD MONTH, 191. NO MORE COUNTING CUPS. DRINK UP. Below it, scratched with a nail: sorry about the taste, its only new." },
+  { op = "if_not_flag", flag = "saw_fountain", then = [
+    { op = "set_flag", flag = "saw_fountain" },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "Water Day", text = "They ran short of water, and then they found some. On the last day of the third month of year 191 the captain turned the fountain on, and the whole crew stood around it and drank." },
+    { op = "if_flag", flag = "read_register", then = [ { op = "run_script_file", path = "scripts/two_dates.toml" } ] },
+  ] },
+]
+
+[[item]]
+id             = "d4_bench"
+name           = "Bench"
+desc_short     = "Facing the biggest of the dead trees."
+desc_long      = "IN MEMORY OF THE OAK, WHICH DID ITS BEST. There is a young one in Hydroponics, says a smaller plate, that was grown from it. You sit for a minute. Nobody comes. It is nearly pleasant."
+slot           = ""
+scenery        = true
+display_prefix = "Under a tree"
+
+# ── The dead ──────────────────────────────────────────────────────────────────
+
+[[item]]
+id         = "d4_body_mimic"
+name       = "Dead Mimic"
+desc_short = "A coat, with something in it."
+desc_long  = "The legs have come unfolded. With the coat closed over them, you could still make the mistake."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_mimic", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_mimic" },
+    { op = "message", text = "The face is spun, one thread at a time, over nothing. Up close it is not bad at all. There is a parting in the hair, and a notch in one ear, and a small raised scar through the left eyebrow. You look at that for some time. Nobody would make up a scar. It is a portrait." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: a portrait", text = "The mimic's face had a scar through one eyebrow. It was not pretending to be a person. It was pretending to be somebody." },
+  ] },
+]

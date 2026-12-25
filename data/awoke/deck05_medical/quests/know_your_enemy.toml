@@ -1,0 +1,47 @@
+# Quest 3: Know Your Enemy. Steps 3.1 to 3.6 in PROGRESSION.md.
+# advance_quest step N fires when step N-1's objective is DONE.
+# Started by scripts/start_know_your_enemy.toml.
+#
+# Things that can be done early (PROGRESSION.md section 4):
+#   scanner taken before the lab   -> straight to step 3
+#   spirits taken before the gland -> step 5 is skipped
+
+id               = "know_your_enemy"
+title            = "Know Your Enemy"
+giver            = ""
+summary          = "There is a nest between you and the regulator. Before you walk into it, find out what they are."
+complete_message = "It is only one word, in a language with no sounds in it. But you have said something to them, and they will understand."
+
+[[step]]
+index     = 1
+objective = "Get the scanner from your lab."
+hint      = "Your lab is on Deck 5, off the Starboard Corridor. Take the lift (go to any Core and type 'ride') or the stairs."
+
+[[step]]
+index     = 2
+objective = "Get the scanner back from Quarantine."
+hint      = "Quarantine is off the Aft Corridor. Look through the window in Observation before you go into the cells."
+
+[[step]]
+index     = 3
+objective = "Scan a drone, one that will hold still."
+hint      = "Dr. Voss cut one up in the Morgue, off the Port Corridor. Type 'scan' when you find it."
+
+[[step]]
+index     = 4
+objective = "Take a scent gland from the dead drone."
+hint      = "You need something very sharp. There is a scalpel in the Morgue. Then type 'cut gland'."
+
+[[step]]
+index     = 5
+objective = "Find strong alcohol to dissolve the gland in."
+hint      = "Everything on Deck 5 was used up long ago. There was a bar on Deck 4, The Long Night, off the Promenade."
+
+[[step]]
+index     = 6
+objective = "Make the repellent."
+hint      = "Take the gland and the spirits to the Synthesis Room, south of your lab on Deck 5, and type 'mix'."
+
+[[reward]]
+type   = "xp"
+amount = 60

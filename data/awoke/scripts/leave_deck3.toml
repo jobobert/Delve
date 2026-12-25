@@ -1,0 +1,11 @@
+# Every way off Deck 3 runs this: the stairs, the lift and Ives's ladder.
+# Leaving with vents still open lets more drones settle there, once (PROGRESSION.md section 8).
+ops = [
+  { op = "process_stop", process_id = "d3_walls" },
+  { op = "process_stop", process_id = "d3_tapping" },
+  { op = "if_flag", flag = "power_10", then = [ { op = "if_not_flag", flag = "vents_sealed", then = [ { op = "if_not_flag", flag = "vents_ignored", then = [
+    { op = "set_flag", flag = "vents_ignored" },
+    { op = "adjust_attr", name = "growth", amount = 5 },
+    { op = "message", text = "Behind you, something drops out of a vent, and then something else. Nobody is there to stop them. They are moving in." },
+  ] } ] } ] },
+]

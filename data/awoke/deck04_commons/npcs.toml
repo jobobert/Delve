@@ -1,0 +1,25 @@
+# Deck 4 aliens. Mimics are drones that sit very still and look like somebody asleep.
+# This one is spawned by scripts/mimic_wakes.toml. More of them are in the Market Hall, which is
+# not built yet: clearing those is worth -5 growth (PROGRESSION.md section 8). This one is not.
+
+[[npc]]
+id          = "d4_mimic"
+name        = "Mimic"
+desc_short  = "It is still wearing the coat."
+desc_long   = "It has a face, in the way that a coat on a door has a face at three in the morning. The hair is silk. It has been combed. Below the collar it stops trying, and there are far too many legs."
+tags        = ["beast", "fast"]
+style       = "brawl"
+style_prof  = 15
+hp          = 52
+max_hp      = 52
+attack      = 21
+defense     = 3
+xp_reward   = 35
+gold_reward = 0
+hostile     = true
+dialogue    = "It opens the place where the mouth would be. That is all it does with it."
+kill_script = [
+  { op = "spawn_item", item_id = "d4_body_mimic" },
+  { op = "set_flag", flag = "killed_mimic" },
+  { op = "message", text = "It lets go of the shape all at once, like a hand opening. The coat stays standing for a second longer." },
+]

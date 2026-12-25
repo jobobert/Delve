@@ -1,0 +1,834 @@
+# Deck 5 items.
+#
+# Quest items have no_drop = true and weight = 0, so they can never be lost or left behind.
+# Scenery holds the verbs that only make sense in one room. A verb runs on the first match,
+# carried items first, so the scanner must not have 'scan' and the scalpel must not have 'cut':
+# things worth scanning and cutting carry those themselves, and check for the tool.
+
+# ── Quest items ───────────────────────────────────────────────────────────────
+
+[[item]]
+id             = "scanner"
+name           = "Bio-Scanner"
+desc_short     = "Yours. A grey box the size of a book, with your teeth marks on the corner."
+desc_long      = "It sees through shells, and draws what it finds. When you come across something worth knowing about, type 'scan'. There is a message waiting on it. Type 'listen' to play it."
+slot           = ""
+weight         = 0
+tags           = ["tool"]
+respawn        = false
+no_drop        = true
+display_prefix = "Behind a closed glass door, in a dead hand"
+on_use = [
+  { op = "message", text = "Find something worth knowing about, then type 'scan'." },
+  { op = "fail" },
+]
+on_get = [
+  { op = "set_flag", flag = "scanner_found" },
+  { op = "give_xp", amount = 20 },
+  { op = "message", text = "The glass door is not locked. It was only pulled to. Dr. Voss is sitting on the bunk in a white coat and bare feet, and has been dead for nineteen years. The cold has been kind. You take your scanner back one finger at a time." },
+  { op = "message", text = "It feels your hand, and wakes up, and does what you once set it to do because you were forever losing it. It beeps." },
+  { op = "if_flag", flag = "cells_quiet", then = [
+    { op = "message", text = "It sounds like a fire alarm. You stand there with your shoulders up around your ears. Nothing comes." },
+  ], else = [
+    { op = "skill_check", skill = "stealth", dc = 14, on_pass = [
+      { op = "message", text = "You have it inside your clothes and crushed against your stomach before the second beep. Out in the corridor two heads come up. You stay there, bent over it, next to Voss, for a very long time." },
+      { op = "skill_grow", skill = "stealth", amount = 3 },
+    ], on_fail = [
+      { op = "damage", amount = 24, message = "They come through the glass. You get the bunk between you, and then you do not, and then you are out in the corridor on your back, holding the scanner over your head like a plate, and it has stopped beeping, and they have stopped too." },
+      { op = "skill_grow", skill = "stealth", amount = 1 },
+    ] },
+  ] },
+  { op = "message", text = "(There is a message on it. Somewhere quieter, type 'listen'.)" },
+  { op = "advance_quest", quest_id = "know_your_enemy", step = 3 },
+]
+
+[[item.commands]]
+verb    = "listen"
+visible = true
+ops = [
+  { op = "message", text = "You hold it against your ear. The voice is hardly more than breath." },
+  { op = "message", text = "'Doctor. This is Voss. We met once. You won't remember it, people never do.'", tag = "dialogue" },
+  { op = "message", text = "'I took your scanner. I kept telling myself I would put it back. The cure doesn't work. I gave it to two of the drones first, and you'll have seen what it did to them. It burns out the part that feels heat. Then I gave it to myself, because one ought to. That was on Tuesday. I stopped feeling cold on Thursday, and I was so pleased, you know, for about a minute.'", tag = "dialogue" },
+  { op = "message", text = "'It's getting very loud in here. I can hear them turn round at the end. I could hear my watch, so I've put it away.'", tag = "dialogue" },
+  { op = "message", text = "'If it has woken you, then it must be bad up there. My notes are in my office. Read the one about Patient 31. I should have done something about it, and I didn't have the nerve. ...Be quiet on your way out.'", tag = "dialogue" },
+  { op = "if_not_flag", flag = "heard_voss", then = [
+    { op = "set_flag", flag = "heard_voss" },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "Voss", text = "Dr. Voss tried the cure on two drones and then took it too. It kills the sense of heat and does nothing else. Voss's office notes have something about a Patient 31. And Voss said that we had met. When?" },
+  ] },
+]
+
+[[item]]
+id             = "scalpel"
+name           = "Scalpel"
+desc_short     = "Voss's. Still sharp enough to frighten you."
+desc_long      = "A fine blade on a steel handle, with a turn of tape where the thumb goes. It is for taking things out without spoiling them. When you find something worth taking, type 'cut'."
+slot           = ""
+weight         = 0
+tags           = ["tool"]
+respawn        = false
+no_drop        = true
+display_prefix = "In a steel tray"
+on_use = [
+  { op = "message", text = "Find something worth taking out, then type 'cut'." },
+  { op = "fail" },
+]
+
+[[item]]
+id         = "scent_gland"
+name       = "Scent Gland"
+desc_short = "The size of an almond, in a jar."
+desc_long  = "Pearl grey, and folded like an ear. It is what they talk with. It needs strong alcohol, and then the synthesizer beside your lab."
+slot       = ""
+weight     = 0
+tags       = ["specimen"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "message", text = "It belongs in the synthesizer, south of your lab. Go there and type 'mix'." },
+  { op = "fail" },
+]
+
+# Never runs out: the synthesizer makes more (PROGRESSION.md section 5).
+[[item]]
+id         = "repellent"
+name       = "Repellent"
+desc_short = "A small brown bottle with a spray top. You have written NOT HERE on the label."
+desc_long  = "You cannot smell it, but the back of your neck can. Drones will keep well away from anyone wearing it. It does nothing to a husk. Type 'use repellent'."
+slot       = ""
+weight     = 0
+tags       = ["scent"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "apply_status", effect = "repellent", duration = 60 },
+]
+
+# Put on and taken off with 'use mask', which sets or clears the flag mask_on. Every place that
+# raises exposure by breathing checks it. Nothing else does.
+[[item]]
+id         = "breathing_mask"
+name       = "Breathing Mask"
+desc_short = "Rubber and glass, with a filter on each cheek."
+desc_long  = "NOTHING GETS PAST THIS, says the strap, BUT IT CAN'T HELP WITH WHAT YOU'VE ALREADY BREATHED. Type 'use mask' to put it on, and again to take it off."
+slot       = ""
+weight     = 0
+tags       = ["tool"]
+respawn    = false
+no_drop    = true
+on_use = [
+  { op = "if_flag", flag = "mask_on", then = [
+    { op = "clear_flag", flag = "mask_on" },
+    { op = "message", text = "You pull the mask off. The ship comes back all at once: dust, metal, disinfectant, and a sweetness under it." },
+  ], else = [
+    { op = "set_flag", flag = "mask_on" },
+    { op = "message", text = "You pull the straps tight. The air tastes of rubber and nothing else at all. (You are wearing the mask. Type 'use mask' again to take it off.)" },
+  ] },
+  { op = "fail" },
+]
+
+# ── Gear and supplies ─────────────────────────────────────────────────────────
+
+[[item]]
+id          = "bone_saw"
+name        = "Bone Saw"
+desc_short  = "Exactly what it sounds like."
+desc_long   = "Heavy, short, and made to go through things quickly while somebody held them down. Type 'equip saw'."
+slot        = "weapon"
+weight      = 2
+tags        = ["tool"]
+weapon_tags = ["blade"]
+respawn     = false
+effects = [
+  { type = "stat_bonus", stat = "attack", amount = 7 },
+  { type = "on_hit", ability = "bleed", chance = 0.25, magnitude = 1 },
+]
+
+[[item]]
+id          = "ward_apron"
+name        = "Lead Apron"
+desc_short  = "For whoever had to hold the patient still under the arch."
+desc_long   = "Rubber over lead, from the collar to the knee. It ties behind and there is nobody to tie it, so you do your best. Type 'equip apron'."
+slot        = "chest"
+weight      = 3
+tags        = ["clothing"]
+armor_tags  = ["heavy"]
+respawn     = false
+effects     = [{ type = "stat_bonus", stat = "defense", amount = 4 }]
+
+# ── Scenery: the frame ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d5_lift_doors"
+name           = "Lift Doors"
+desc_short     = "Two lifts, side by side."
+desc_long      = "A brass panel has a button for every deck, one to twelve. These doors are wider than the ones on other decks, so that you could get a bed through. Type 'ride'."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "ride"
+visible = true
+ops = [ { op = "run_script_file", path = "scripts/lift_panel.toml" } ]
+
+[[item.commands]]
+verb = "3"
+ops  = [ { op = "run_script_file", path = "scripts/lift_3.toml" } ]
+
+[[item.commands]]
+verb = "4"
+ops  = [ { op = "run_script_file", path = "scripts/lift_4.toml" } ]
+
+[[item.commands]]
+verb = "5"
+ops  = [ { op = "message", text = "You are on Deck 5. The doors open, find you there, and shut again." } ]
+
+[[item.commands]]
+verb = "6"
+ops  = [ { op = "run_script_file", path = "scripts/lift_6.toml" } ]
+
+[[item]]
+id             = "d5_directory"
+name           = "Deck Directory"
+desc_short     = "A framed plan of Deck 5."
+desc_long      = "DECK 5 - MEDICAL AND LABS. Fore, green line: Reception, Treatment, Surgery. Starboard, blue line: Laboratories. Aft, red line: Quarantine. Port has a black line and no words. Beside the red one, in ink, all angles: NOT WITHOUT A REASON. THEN QUIETLY."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item]]
+id             = "d5_trolleys"
+name           = "Trolleys"
+desc_short     = "Made up, and ready, and never needed."
+desc_long      = "You turn over a clipboard. NAME, it says. TEMPERATURE ON ARRIVAL. TEMPERATURE NOW. The lines are blank. They set these out for the next hundred people, and there were no more people to come."
+slot           = ""
+scenery        = true
+display_prefix = "Along the wall"
+
+[[item]]
+id             = "d5_quiet_sign"
+name           = "Quiet Sign"
+desc_short     = "QUIET PLEASE, printed. Then, by hand, a good deal more."
+desc_long      = "QUIET PLEASE. The PLEASE has been crossed out. Under it, in ink, all angles: SHOES OFF. NO WATCHES. NO KEYS. IF YOU HAVE A COUGH GO HOME. THEY CAN'T FEEL YOU, BUT THEY CAN HEAR YOU SWALLOW."
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+
+# ── Scenery: fore wing ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d5_register"
+name           = "Patient Register"
+desc_short     = "A heavy book, chained to the desk."
+desc_long      = "Four hundred and twelve lines, each with a name, a date and a temperature. The handwriting is very neat on the first page."
+slot           = ""
+scenery        = true
+display_prefix = "On the desk"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "message", text = "Number 1 is a teacher, on the ninth day of the fourth month, year 191. TIRED. FEELS THE COLD. 36.1. She is back a week later, 35.4. And again, 34.8. By then there are thirty more. They get colder, all of them, half a degree at a time, and nothing warms them up." },
+  { op = "message", text = "Next to some of the names, toward the end, there is no last temperature. There is only a word, in red: TAKEN." },
+  { op = "if_not_flag", flag = "read_register", then = [
+    { op = "set_flag", flag = "read_register" },
+    { op = "give_xp", amount = 10 },
+    { op = "journal_entry", title = "The sickness", text = "Year 191. They got cold, half a degree at a time, and nothing would warm them. It began with one teacher, on day nine of month four. Four hundred and twelve in the book. Some of them were not marked dead. They were marked TAKEN." },
+    { op = "if_flag", flag = "saw_fountain", then = [ { op = "run_script_file", path = "scripts/two_dates.toml" } ] },
+  ] },
+]
+
+# The scan reveals the Exposure bar (hidden_until in config.toml). It must stay on this deck.
+[[item]]
+id             = "d5_couch"
+name           = "Medical Couch"
+desc_short     = "A padded couch that slides under a white arch."
+desc_long      = "DIAGNOSE AND TREAT, says the arch. It will scan you, close what is open, and clean your blood. A label on the side, in ink: RUNNING ON WHAT'S LEFT IN THE TANKS. IT WILL PATCH YOU. IT WON'T CURE YOU. SLEEP DOES MORE. Type 'treat'."
+slot           = ""
+scenery        = true
+display_prefix = "In the middle of the ward"
+
+[[item.commands]]
+verb    = "treat"
+visible = true
+ops = [
+  { op = "if_flag", flag = "exposure_revealed", then = [
+    { op = "message", text = "The couch slides under the arch. Something hums its way up you, from the feet, and stops wherever it hurts." },
+    { op = "heal", amount = 50 },
+    { op = "if_status", effect = "poisoned", then = [ { op = "clear_status", effect = "poisoned" } ] },
+    { op = "if_status", effect = "disoriented", then = [ { op = "clear_status", effect = "disoriented" } ] },
+    { op = "if_attr", name = "exposure", min = 25, then = [
+      { op = "message", text = "On the screen, in the picture of your head, the grey has spread. There are branches in it now." },
+    ], else = [
+      { op = "message", text = "On the screen, in the picture of your head, there is the same small patch of grey." },
+    ] },
+    { op = "fail" },
+  ] },
+  { op = "message", text = "You lie down. The couch slides under the arch, and a thin green light goes over you from your feet to your hair. It goes back. It does your head again, more slowly." },
+  { op = "message", text = "A picture of you comes up on the screen. You read it the way you would read anybody's. Two cracked ribs, old ones. Lungs, fair. And behind the nose, up where the nerves come through from the brain, a patch of fine grey threads, like the first breath of frost on a window." },
+  { op = "message", text = "'Doctor,' says PERI, 'that is not an injury. It is something growing. It is in your nose, and it has found the nerve. It is not making you ill. The crew were ill. This is something else.'", tag = "dialogue" },
+  { op = "message", text = "The machine offers to remove it, considers what it would have to remove along with it, and withdraws the offer." },
+  { op = "set_flag", flag = "exposure_revealed" },
+  { op = "heal", amount = 50 },
+  { op = "give_xp", amount = 15 },
+  { op = "skill_grow", skill = "alienbiology", amount = 1 },
+  { op = "journal_entry", title = "What I have been breathing", text = "Something of theirs is growing in my nose, along the nerve that does smells. I have been breathing it in since I woke. It does not make me ill, and it cannot be taken out. There are masks in the Quarantine Airlock, if I want no more of it." },
+  { op = "message", text = "(Exposure now shows in your 'stats'.)" },
+]
+
+[[item]]
+id             = "d5_ward_cabinet"
+name           = "Ward Cabinet"
+desc_short     = "White, glass-fronted, mostly bare."
+desc_long      = "There are rows of rings in the dust where bottles were. ONE EACH, says a card, and then, ONE BETWEEN TWO, and then the card has been turned to the wall."
+slot           = ""
+scenery        = true
+display_prefix = "Against the wall"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "ward_searched", then = [
+    { op = "message", text = "Bare shelves. You turn the card back around, for no reason you could give." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "ward_searched" },
+  { op = "message", text = "Two tubes of medigel, pushed right to the back, behind a jar of cotton wool. A lead apron on a hook inside the door." },
+  { op = "give_item", item_id = "medigel" },
+  { op = "give_item", item_id = "medigel" },
+  { op = "give_item", item_id = "ward_apron" },
+]
+
+[[item]]
+id             = "d5_table"
+name           = "Operating Table"
+desc_short     = "Steel, tilted toward the lamp."
+desc_long      = "The straps have been cut through, neatly, with something sharp. There is an old stain at one end, more brown than red, and a pair of spectacles folded on the edge."
+slot           = ""
+scenery        = true
+display_prefix = "Under the lamp"
+
+[[item.commands]]
+verb    = "scan"
+visible = true
+ops = [
+  { op = "if_item", item_id = "scanner", else = [
+    { op = "message", text = "Your own eyes will not get you through a shell. You need your scanner." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "killed_stitched", then = [
+    { op = "message", text = "The scanner draws a flat line, and holds it." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "scanned_stitched", then = [
+    { op = "message", text = "Four beats a minute, and content. You could stand here all day." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "scanned_stitched" },
+  { op = "message", text = "Four heartbeats a minute. The cut goes right through the shell and one layer of muscle, and stops. Voss opened it up, and found it was alive, and closed it again, and cut the straps." },
+  { op = "message", text = "Behind the jaw something small is working like a bellows. The scanner draws what comes out of it as a mist. You take a step nearer, and the mist changes color. You step back, and it changes again. It is not looking at you. It is remarking on you." },
+  { op = "skill_grow", skill = "alienbiology", amount = 2 },
+  { op = "give_xp", amount = 15 },
+  { op = "journal_entry", title = "The one that lived", text = "Voss cut into a drone, found that it was only asleep, and sewed it up. It puffs scent from a gland behind the jaw, and the scent changes when I move. It is saying something about me. To whom?" },
+]
+
+[[item]]
+id             = "d5_instruments"
+name           = "Instrument Cabinet"
+desc_short     = "Everything in its own groove."
+desc_long      = "Clamps, saws, mirrors on sticks. One of the grooves is empty: SCALPEL, FINE. A tag hangs there: IN THE MORGUE. AV."
+slot           = ""
+scenery        = true
+display_prefix = "Against the wall"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "instruments_searched", then = [
+    { op = "message", text = "Clamps, and mirrors on sticks. You have what you came for." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "instruments_searched" },
+  { op = "message", text = "You are a doctor of a sort. You stand and look at the saws for a while. Then you take the big one, and a sealed injector from the drawer below." },
+  { op = "give_item", item_id = "bone_saw" },
+  { op = "give_item", item_id = "antivenin" },
+]
+
+# ── Scenery: laboratories ─────────────────────────────────────────────────────
+
+[[item]]
+id             = "d5_cradle"
+name           = "Scanner Cradle"
+desc_short     = "Empty, with a note taped across it."
+desc_long      = "'Borrowed your scanner. It is the only one aboard that can see what is in them. I am in Quarantine. Knock QUIETLY. -Voss.' People on this ship are forever borrowing things and leaving notes. You would like to meet one who came back."
+slot           = ""
+scenery        = true
+display_prefix = "On the bench"
+
+# The first sign that the Doctor was awake in year 187. Do not explain it here: Deck 8 does.
+[[item]]
+id             = "d5_logbook"
+name           = "Lab Logbook"
+desc_short     = "Yours. Green cloth, ink stains."
+desc_long      = "It stops where you remember stopping, the week before launch. There ought to be nothing after that but blank paper."
+slot           = ""
+scenery        = true
+display_prefix = "On the bench"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "message", text = "You turn the last page you remember writing. The one after it is gone. It has been cut out, close to the spine, with a blade and a ruler." },
+  { op = "if_flag", flag = "saw_missing_page", then = [
+    { op = "message", text = "On the blank sheet below, if you tilt it, is the ghost of a date in your own writing. Year 187." },
+    { op = "fail" },
+  ] },
+  { op = "skill_check", skill = "perception", dc = 11, on_pass = [
+    { op = "set_flag", flag = "saw_missing_page" },
+    { op = "message", text = "The sheet below it is blank. You tilt it to the lamp, because something about it bothers you, and the light catches in the dents. Whoever wrote on the missing page pressed hard. Most of it is a mess of lines. The top corner is not. It is a date: year 187." },
+    { op = "message", text = "It is your handwriting. In year 187 you were asleep." },
+    { op = "skill_grow", skill = "perception", amount = 3 },
+    { op = "give_xp", amount = 15 },
+    { op = "journal_entry", title = "Year 187", text = "A page has been cut out of my logbook. The dents it left are in my handwriting, and the date is year 187. I was asleep in year 187. I was asleep for all of it." },
+  ], on_fail = [
+    { op = "message", text = "The sheet below it is blank. You look at it for longer than a blank sheet deserves. (You could read it again.)" },
+    { op = "skill_grow", skill = "perception", amount = 1 },
+  ] },
+]
+
+[[item]]
+id             = "d5_mug"
+name           = "Coffee Mug"
+desc_short     = "WORLD'S OKAYEST XENOBIOLOGIST."
+desc_long      = "A present from somebody whose face you can nearly get. There is a dry brown ring in the bottom. You are quite certain that you washed it before you went to sleep. You always wash it."
+slot           = ""
+scenery        = true
+display_prefix = "On the bench"
+
+[[item]]
+id             = "d5_desk"
+name           = "Desk"
+desc_short     = "Yours, with the drawer that sticks."
+desc_long      = "The drawer sticks. You know exactly where to hit it."
+slot           = ""
+scenery        = true
+display_prefix = "Under the bad lamp"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "desk_searched", then = [
+    { op = "message", text = "Pencils, string, a spoon." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "desk_searched" },
+  { op = "message", text = "You hit it, and it opens. Pencils, string, a spoon. An emergency tin that you hid from yourself. And a folded paper crown, from somebody's birthday, that you do not remember, in a color you do not like." },
+  { op = "give_item", item_id = "ration_tin" },
+  { op = "give_item", item_id = "medigel" },
+]
+
+[[item]]
+id             = "d5_vials"
+name           = "Rack of Vials"
+desc_short     = "Four stoppered vials, labeled by hand, all angles."
+desc_long      = "Voss drew these off living drones and wrote on each one what the others did when it was opened. THEY COME. THEY CURL UP. THEY LEAVE. The fourth label is longer. Type 'sniff' if you are that sort of scientist."
+slot           = ""
+scenery        = true
+display_prefix = "In an open drawer"
+
+[[item.commands]]
+verb    = "sniff"
+visible = true
+ops = [
+  { op = "if_flag", flag = "sniffed_vials", then = [
+    { op = "message", text = "Once was enough. You check that the fourth stopper is tight, and then you check it again." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mask_on", then = [
+    { op = "message", text = "Through the mask they smell of rubber, all four of them. You would have to take it off." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "sniffed_vials" },
+  { op = "message", text = "THEY COME smells of nothing. All the same you find that you have leaned closer. THEY CURL UP is nothing too, and it is only the cold in here that makes you want to sit down. THEY LEAVE is nothing, and you are at the door with your hand on the frame before you have thought about it." },
+  { op = "message", text = "The fourth label says: ALL OF THEM STOPPED AND LOOKED AT ME. DID NOT REPEAT. You put your thumb on the stopper. Some time later you notice that you are still holding it, and that your fingers have gone white, and you set it back in the rack." },
+  { op = "skill_grow", skill = "alienbiology", amount = 2 },
+  { op = "give_xp", amount = 15 },
+  { op = "journal_entry", title = "Voss's vials", text = "Voss bottled what the drones give off, and labeled each by what the others did. THEY COME. THEY CURL UP. THEY LEAVE. I cannot smell any of them. They work on me anyway, a little." },
+]
+
+[[item]]
+id             = "d5_synthesizer"
+name           = "Synthesizer"
+desc_short     = "Put something in at the top, and get more of it out at the bottom."
+desc_long      = "The dial on the solvent tank says EMPTY. It has a long memory, though: anything it has made once it can make again, for as long as there is solvent to make it in. Type 'mix'."
+slot           = ""
+scenery        = true
+display_prefix = "Here"
+
+[[item.commands]]
+verb    = "mix"
+visible = true
+ops = [
+  { op = "if_flag", flag = "repellent_made", then = [
+    { op = "if_item", item_id = "repellent", then = [
+      { op = "message", text = "You already have a full bottle. The machine has the pattern, and will wait." },
+    ], else = [
+      { op = "message", text = "The machine remembers. It clears its throat, and fills another bottle, and you write NOT HERE on it." },
+      { op = "give_item", item_id = "repellent" },
+    ] },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "scent_gland", else = [
+    { op = "message", text = "The hopper is empty, and you have nothing to put in it. It can copy anything, but it needs a pattern to copy." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "spirits", else = [
+    { op = "message", text = "You have the pattern. You have nothing to dissolve it in. The tank has been dry for nineteen years, and it wants alcohol, the stronger the better. There was a bar on Deck 4." },
+    { op = "fail" },
+  ] },
+  { op = "take_item", item_id = "scent_gland" },
+  { op = "take_item", item_id = "spirits" },
+  { op = "set_flag", flag = "repellent_made" },
+  { op = "message", text = "You pour the bottle into the tank, all of it, and drop the gland into the hopper. The coils fill, one after another, with something the color of weak tea. The scanner sits on the lid and watches for the three lines that you want, out of the hundred that you do not." },
+  { op = "message", text = "It takes an hour. You find that you are humming. When the tap finally drips, you hold the bottle up to the light, and you cannot smell a thing, and every hair on your arms is standing up." },
+  { op = "give_item", item_id = "repellent" },
+  { op = "message", text = "You look for a label. What does one call it? It is not a poison. It is not even an insult. As far as you can tell it is something one of them says to another, at the mouth of a tunnel that is not safe. You write it down in pencil: NOT HERE." },
+  { op = "skill_grow", skill = "alienbiology", amount = 2 },
+  { op = "journal_entry", title = "One word", text = "I have made a repellent out of their own scent. It is not a weapon. It is a word, and the word is something like: not here. The machine can make more whenever I need it." },
+  { op = "complete_quest", quest_id = "know_your_enemy" },
+  { op = "message", text = "'Then you can go through the nest,' says PERI. 'The regulator is on the other side of it. ...Doctor, I have been thinking about what you have made. If they have a word for danger, then they must have had something to be afraid of. I hope very much that it was not us.'", tag = "dialogue" },
+  # Remove this line once Deck 7 exists. Start quest 4 here instead.
+  { op = "message", text = "(Deck 7 has not been built yet, so the main story stops here for now. You can still finish anything left on Decks 3 to 6.)" },
+]
+
+# ── Scenery: quarantine ───────────────────────────────────────────────────────
+
+# 'get mask' matches this rack by name, like the heat packs on Deck 6.
+[[item]]
+id             = "d5_mask_rack"
+name           = "Mask Rack"
+desc_short     = "Forty hooks, and a breathing mask on each."
+desc_long      = "FULL SEAL BEFORE INNER DOOR. Every one of them has a name on it. You find a blank one. Type 'get mask'."
+slot           = ""
+scenery        = true
+display_prefix = "By the inner door"
+on_get = [
+  { op = "if_item", item_id = "breathing_mask", then = [
+    { op = "message", text = "You have one. Type 'use mask' to put it on or take it off." },
+  ], else = [
+    { op = "give_item", item_id = "breathing_mask" },
+    { op = "message", text = "(Type 'use mask' to put it on, and again to take it off. It keeps out whatever they put in the air.)" },
+  ] },
+]
+
+[[item]]
+id             = "d5_rules"
+name           = "Airlock Rules"
+desc_short     = "Printed, framed, and corrected."
+desc_long      = "1. SEAL MASK. 2. CLOSE OUTER DOOR. 3. SOUND BUZZER BEFORE ENTERING. Rule 2 has been crossed out. Rule 3 has been crossed out so hard that the pen went through the paper."
+slot           = ""
+scenery        = true
+display_prefix = "On the wall"
+
+[[item]]
+id             = "d5_window"
+name           = "Window"
+desc_short     = "Thick glass, the length of the room."
+desc_long      = "You can see the whole corridor of cells from here, and nothing in it can hear you. You could stay a while and watch. Type 'watch'."
+slot           = ""
+scenery        = true
+display_prefix = "Down one side"
+
+[[item.commands]]
+verb    = "watch"
+visible = true
+ops = [
+  { op = "if_flag", flag = "both_husks_dead", then = [
+    { op = "message", text = "Nothing is moving on the other side of the glass." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "husks_lured", then = [
+    { op = "message", text = "They are in the end cell with their heads pressed to the ceiling, where the speaker is. They have been like that since the first verse. You would have said, if you were asked, that they were listening." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "watched_husks", then = [
+    { op = "message", text = "Up, and turn, and back, and turn. There has to be some sound they would sooner go to than you." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "watched_husks" },
+  { op = "set_flag", flag = "husks_known" },
+  { op = "message", text = "You sit in Voss's chair. Up the corridor, and turn, and back. They were drones once. They walk past the one warm pipe in there without a glance, and their feet are numb with frost, and they do not seem to know it." },
+  { op = "message", text = "After an hour a flake of paint comes off the ceiling. You do not hear it land. They do. Both of them are on it before it has finished rocking." },
+  { op = "message", text = "Heat is no use, then, and nor is grease. But they will go to a sound. You look at the row of switches on the desk." },
+  { op = "skill_grow", skill = "alienbiology", amount = 2 },
+  { op = "give_xp", amount = 10 },
+  { op = "journal_entry", title = "Husks", text = "The things in Quarantine cannot feel heat. They hunt by ear, and they are very good at it. Heat packs and grease will do nothing. Go softly, or give them something better to listen to." },
+]
+
+[[item]]
+id             = "d5_console"
+name           = "Speaker Desk"
+desc_short     = "A microphone, a tape machine, and a switch for every cell."
+desc_long      = "SPEAKER, says one row of switches. DOOR, says the other. There is a tape in the machine: CHOIR, MESS HALL, YR 190. ALL FOUR VERSES. Type 'play' to run it in the end cell. Type 'shut' to close the end cell's door."
+slot           = ""
+scenery        = true
+display_prefix = "Under the window"
+
+[[item.commands]]
+verb    = "play"
+visible = true
+ops = [
+  { op = "if_flag", flag = "both_husks_dead", then = [
+    { op = "message", text = "You let it play for a while, to nobody. Then you switch it off." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "husks_lured", then = [
+    { op = "message", text = "It is still playing. It has come around to the first verse again." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "husks_lured" },
+  { op = "set_flag", flag = "cells_quiet" },
+  { op = "message", text = "You press the switch for the end cell. There is a hiss, and a cough, and a chair being moved in a room full of people, twenty-two years ago. Then somebody hums a note, and forty of them come in on it together." },
+  { op = "message", text = "You know the tune. It takes you a moment. It is the one Ives hums." },
+  { op = "message", text = "On the other side of the glass the husks have gone rigid. Then they run. They go down the corridor like dogs to a door and into the end cell, and climb the padding, and press their heads against the speaker. And there they stay. They do not tear at it. They hold still." },
+  { op = "move_npc", npc_id = "d5_husk_tall", to_room = "d5_end_cell" },
+  { op = "move_npc", npc_id = "d5_husk_worn", to_room = "d5_end_cell" },
+  { op = "skill_grow", skill = "alienbiology", amount = 1 },
+  { op = "give_xp", amount = 20 },
+  { op = "message", text = "(The cells are safe while the tape runs, and it goes around and around. You could also shut the door on them.)" },
+]
+
+[[item.commands]]
+verb    = "shut"
+visible = true
+ops = [
+  { op = "if_flag", flag = "husks_shut", then = [
+    { op = "message", text = "It is shut. You let them keep the music." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "both_husks_dead", then = [
+    { op = "message", text = "There is nobody left to shut in." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "husks_lured", then = [
+    { op = "message", text = "The end cell is empty. There is no use shutting the door on an empty room, and they would hear it." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "husks_shut" },
+  { op = "lock_exit", room_id = "d5_cells", direction = "south" },
+  { op = "message", text = "You wait for the loud part of the third verse, and press the switch. The door slides across. Neither of them turns around." },
+  { op = "give_xp", amount = 10 },
+  { op = "journal_entry", title = "The end cell", text = "I shut the husks in with the choir. I left it playing. I could tell you it was to keep them quiet." },
+]
+
+[[item]]
+id             = "d5_trial_log"
+name           = "Trial Log"
+desc_short     = "A school exercise book, all angles."
+desc_long      = "Two columns: WHAT I DID, and WHAT THEY DID. You could read it."
+slot           = ""
+scenery        = true
+display_prefix = "On the desk"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "message", text = "HEAT LAMP: nothing. HOT WATER: nothing. HOT WATER, ON THEM: nothing. I STOPPED. SCENT, FROM A HEALTHY ONE: nothing. DROPPED A PEN: on it in two seconds. SAID GOOD EVENING: both at the glass." },
+  { op = "message", text = "And at the bottom of the page: THEY WERE NOT LIKE THIS. I DID THIS. IT DOES NOT CURE ANYTHING. IT ONLY TAKES AWAY THE WARM. Then, much later, in pencil: they like the choir." },
+]
+
+[[item]]
+id             = "d5_voss"
+name           = "Dr. Voss"
+desc_short     = "Behind the glass door that is pulled shut, on the edge of the bunk."
+desc_long      = "White coat, bare feet, chin on chest. There is frost in the eyelashes. There is no blanket, though one lies folded within reach. It does not look like someone who was cold. That is the thing you keep looking at."
+slot           = ""
+scenery        = true
+display_prefix = "Halfway along"
+
+# ── Scenery: port wing ────────────────────────────────────────────────────────
+
+[[item]]
+id             = "d5_open_drone"
+name           = "Opened Drone"
+desc_short     = "Pinned out on the table like a page."
+desc_long      = "This one is truly dead. It has been taken apart, with a label on every piece, and the pieces weighed. SPECIMEN 1, says a card. FOUND FROZEN, DECK 9. The part behind the jaw has a question mark on it instead of a name."
+slot           = ""
+scenery        = true
+display_prefix = "On the table"
+
+[[item.commands]]
+verb    = "scan"
+visible = true
+ops = [
+  { op = "if_item", item_id = "scanner", else = [
+    { op = "message", text = "You bend over it with your hands behind your back. You can see everything, and you do not know what any of it is for. You need your scanner." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "knowledge_1", then = [
+    { op = "message", text = "A hundred thin lines, coming and going. You could spend a life on it. (The gland is behind the jaw.)" },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "knowledge_1" },
+  { op = "message", text = "The scanner goes along it from tail to head, drawing as it goes. Gut, very small. Heart, a long tube. No lungs to speak of. No voice. No ears. You have known deaf animals and dumb animals, but never both in a thing that lives in a crowd." },
+  { op = "message", text = "Then it gets to the part with the question mark, and draws a hundred thin lines, all different, one after another, and goes on drawing." },
+  { op = "if_flag", flag = "sniffed_vials", then = [
+    { op = "message", text = "You have seen three of those lines before. They were on a vial in your own vault, and Voss had written THEY LEAVE on it." },
+  ], else = [
+    { op = "message", text = "Scents, dozens of them, kept apart in folds like the pages of a book. You touch the folds in turn and the scanner tells you what is on each. One of them makes you step back from the table before you have read it." },
+  ] },
+  { op = "message", text = "Heat tells them where you are. This tells them what you are. It is how they say so to each other. It is a mouth, and that is a vocabulary." },
+  { op = "message", text = "And if one of those words means 'go away', then you could say it. You would need the gland, whole." },
+  { op = "skill_grow", skill = "alienbiology", amount = 4 },
+  { op = "give_xp", amount = 25 },
+  { op = "journal_entry", title = "Knowledge: they speak in scent", text = "They are deaf and dumb and blind, and they never stop talking. There is a gland behind the jaw with dozens of scents in it, and each one means something. If I can copy the right one, I can tell them to keep away." },
+  { op = "advance_quest", quest_id = "know_your_enemy", step = 4 },
+]
+
+[[item.commands]]
+verb    = "cut"
+visible = true
+ops = [
+  { op = "if_flag", flag = "gland_taken", then = [
+    { op = "message", text = "You have the gland. The rest of it has given enough." },
+    { op = "fail" },
+  ] },
+  { op = "if_item", item_id = "scalpel", else = [
+    { op = "message", text = "You would only make a mess of it. There is a scalpel in the tray." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "knowledge_1", then = [
+    { op = "message", text = "You have the blade in your hand, and no idea what you are looking for. Scan it first." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "gland_taken" },
+  { op = "message", text = "Behind the jaw, under a flap no thicker than paper. You used to do this with frogs. It comes away whole, grey as a pearl, and you have it in a jar before you let yourself breathe." },
+  { op = "give_item", item_id = "scent_gland" },
+  { op = "give_xp", amount = 15 },
+  { op = "skill_grow", skill = "alienbiology", amount = 1 },
+  { op = "if_item", item_id = "spirits", then = [
+    { op = "message", text = "It will not dissolve in water. It wants alcohol, and you have a bottle of the strongest on the ship." },
+    { op = "advance_quest", quest_id = "know_your_enemy", step = 6 },
+  ], else = [
+    { op = "message", text = "It will not dissolve in water. It wants alcohol, the stronger the better, and there is not a drop left on this deck. They must have used it all in the first month." },
+    { op = "advance_quest", quest_id = "know_your_enemy", step = 5 },
+  ] },
+]
+
+[[item]]
+id             = "d5_empty_drawer"
+name           = "Open Drawer"
+desc_short     = "SPECIMEN 2. DECEASED. It is empty."
+desc_long      = "The lock has not been forced. The whole front of the drawer has been pushed out, from the inside, a little at a time. The wet prints on the tiles are still wet. They were made after you turned the heat on."
+slot           = ""
+scenery        = true
+display_prefix = "In the wall"
+
+[[item]]
+id             = "d5_voss_notes"
+name           = "Voss's Notes"
+desc_short     = "Hundreds of sheets, all angles."
+desc_long      = "Charts, mostly: temperatures, going down. One sheet has been pinned over the pillow, where a person would see it on waking, and going to sleep."
+slot           = ""
+scenery        = true
+display_prefix = "Everywhere"
+
+[[item.commands]]
+verb    = "read"
+visible = true
+ops = [
+  { op = "message", text = "PATIENT 31, says the sheet over the pillow. A nurse, forty, down to 33.2 and still falling. TAKEN FROM WARD IN THE NIGHT. But she had been wearing one of my transmitters. I SUPPOSE THAT NOBODY THOUGHT TO TAKE IT OFF HER. NOBODY WOULD HAVE HAD HANDS." },
+  { op = "message", text = "Under that is a line on squared paper. It goes down, and down, for five weeks. Then comes the night she was taken. After that it is perfectly flat, and then, very slowly, it starts to go up." },
+  { op = "message", text = "36.6 ON THE LAST DAY I HAD A SIGNAL. NINE OF THEM HAD TRANSMITTERS. NINE OUT OF NINE. THEY ARE WRAPPED UP IN THAT STUFF AND THEY HAVE STOPPED GETTING WORSE." },
+  { op = "message", text = "And at the very bottom: TOLD THE CAPTAIN. SHE DIDN'T SAY ANYTHING FOR A LONG TIME. THEN SHE ASKED ME HOW I WOULD KNOW IF THEY WERE ALIVE OR ONLY WARM." },
+  { op = "if_not_flag", flag = "insight_voss", then = [
+    { op = "set_flag", flag = "insight_voss" },
+    { op = "if_flag", flag = "cocooned_1", then = [
+      { op = "message", text = "You put your hand up to your throat, where the silk was. You had been bleeding when you went down. You were not bleeding when you woke. You had not let yourself think about that." },
+    ] },
+    { op = "skill_grow", skill = "alienbiology", amount = 3 },
+    { op = "give_xp", amount = 25 },
+    { op = "journal_entry", title = "Insight: Patient 31", text = "The crew who were taken and wrapped in silk stopped getting worse. Nine out of nine. Voss knew, and told the captain. I do not know what to do with this either." },
+  ] },
+]
+
+[[item]]
+id             = "d5_voss_drawer"
+name           = "Desk Drawer"
+desc_short     = "Something in it is wrapped in three pairs of socks."
+desc_long      = "You unwrap the socks. It is a wristwatch, made aboard, by somebody who meant it to last the trip. It is still going. You wrap it up again."
+slot           = ""
+scenery        = true
+display_prefix = "In the desk"
+
+[[item.commands]]
+verb    = "search"
+visible = true
+ops = [
+  { op = "if_flag", flag = "voss_drawer_searched", then = [
+    { op = "message", text = "Socks, ticking." },
+    { op = "fail" },
+  ] },
+  { op = "set_flag", flag = "voss_drawer_searched" },
+  { op = "message", text = "A wristwatch, wrapped up in three pairs of socks and still going. Behind it is an injector with a yellow band, and a card that somebody meant to send: SORRY FOR YOUR LOSS. There are four hundred of the cards." },
+  { op = "give_item", item_id = "antivenin" },
+]
+
+# ── The dead ──────────────────────────────────────────────────────────────────
+# See the note in deck06_cryo/items.toml. The husks can both lie in one room, so they share a script.
+
+[[item]]
+id         = "d5_body_stitched"
+name       = "Dead Stitched Drone"
+desc_short = "It is reaching for the lamp."
+desc_long  = "The stitches held. They were good stitches."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops = [
+  { op = "if_flag", flag = "studied_stitched", then = [
+    { op = "message", text = "You have learned what you can from it." },
+  ], else = [
+    { op = "set_flag", flag = "studied_stitched" },
+    { op = "message", text = "Human thread, and human knots, and over every knot a dab of silk. It had gone along the whole wound after Voss was finished, and sealed it, and it had not pulled out a single stitch. You think of a patient patting down their own bandage. It had understood that it was being mended." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: stitches", text = "Voss sewed it up, and it put silk over each knot to keep them safe. It knew what stitches were for." },
+  ] },
+]
+
+[[item]]
+id         = "d5_body_tall"
+name       = "Dead Tall Husk"
+desc_short = "With all its seams open, it looks like something left out in the sun."
+desc_long  = "It weighs no more than a coat."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops     = [ { op = "run_script_file", path = "scripts/study_husks.toml" } ]
+
+[[item]]
+id         = "d5_body_worn"
+name       = "Dead Worn Husk"
+desc_short = "It has come to rest on its good side."
+desc_long  = "The rubbed side is uppermost, thin as an eggshell. You can see your light through it."
+slot       = ""
+scenery    = true
+
+[[item.commands]]
+verb    = "study"
+visible = true
+ops     = [ { op = "run_script_file", path = "scripts/study_husks.toml" } ]

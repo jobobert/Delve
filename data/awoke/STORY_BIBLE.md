@@ -5,7 +5,8 @@ The agreed story, characters, ship and endings. This is the source of truth for
 [PROGRESSION.md](PROGRESSION.md). Three complete runs are in [WALKTHROUGH.md](WALKTHROUGH.md).
 Contains full spoilers.
 
-**Status:** Decks 6 and 3 are built and playable (`deck06_cryo/`, `deck03_crew/`). The other ten decks are
+**Status:** Decks 6, 3 and 5 and the front third of Deck 4 are built and playable (`deck06_cryo/`,
+`deck03_crew/`, `deck05_medical/`, `deck04_commons/`). The rest of Deck 4 and the other eight decks are
 design only.
 Changes made along the way are listed in section 10.
 
@@ -104,8 +105,8 @@ restarts, and PERI says so beforehand:
 
 **The twelve:** a failing pod row in Bay B, including Tomas Reyes, a nurse. If
 saved, they stay in their pods until 50% power, when the lab can make more revival doses. Then
-they join the base and Reyes opens a clinic. The clinic heals fully; without it, the Deck 5 healing
-machine only heals to 75%.
+they join the base and Reyes opens a clinic. The clinic heals fully; the Deck 5 healing machine
+only patches you up (50 HP a time), and sleep does the rest.
 
 **Who teaches fighting styles:** Jonah, Ives and training manuals, so losing one person never
 shuts the player out.
@@ -187,7 +188,7 @@ cold, bad air and failed pods.
 
 Non-alien threats: Brandt's work robots (Deck 9), vacuum (Deck 12), turrets (Deck 2).
 
-## 7. The ship: 12 decks, 214 rooms
+## 7. The ship: 12 decks, 215 rooms
 
 Stacked like a tower, bridge at the top. **Every deck has the same 5-room frame:** Stair and
 Lift Core, plus Fore, Starboard, Aft and Port Corridors forming a ring. Four signed wings open
@@ -220,10 +221,10 @@ Room counts below include the 5-room frame.
 - **Aft:** Theater, Backstage, Gym, Baths
 - **Port (home base):** Market Hall, Kitchens, Storage
 
-### Deck 5 - Medical and Labs (16). Turning fear into knowledge
+### Deck 5 - Medical and Labs (17). Turning fear into knowledge
 - **Fore:** Reception, Treatment Ward, Surgery
 - **Starboard:** Your Lab, Sample Vault, Synthesis Room
-- **Aft:** Quarantine Airlock, Isolation Cells, Observation
+- **Aft:** Quarantine Airlock, Isolation Cells, End Cell, Observation
 - **Port:** Morgue, Doctor's Office
 
 ### Deck 6 - Cryo Bays (24). Cold, dark, lonely. **Start**
@@ -407,6 +408,21 @@ Found by walking a worst-case run and a middling one:
 25. Growth started so low that suppression was wasted: it now starts at 30, controlled below 80.
 26. Powering the defenses had no payoff in the endings: turrets can hold the line for Reclaimed.
 27. If the hive cocoons the Doctor, it should not simply kill others: most people lost are taken.
+
+Found while building Decks 5 and 4:
+
+28. The healing machine cannot heal "to 75%" in the engine: it heals 50 HP a time instead.
+29. The husks needed somewhere to be lured, or the only answer was sneaking: added the End Cell, and a
+    recording of the crew's choir. It is the tune Ives hums. He was in that choir.
+30. How the husks came to be loose with nobody hurt: Dr. Voss lived among them by keeping quiet, took the
+    cure too, and died of cold without feeling it.
+31. Year 187 is first hinted at here. A page is cut from the Doctor's logbook, Voss says "we met once", and
+    PERI finds a second gap in its memory, three weeks wide. Deck 8 explains it.
+32. "Water Day": the crew held a party when the melted ice reached the taps. The first patient came nine
+    days later. The player can put the two dates together from Decks 4 and 5.
+33. The mimic's face is a portrait of somebody, not a disguise. It leads toward insight 5, that the hive
+    remembers its dead.
+34. Ives did not know about the husks, but he heard them walking for years, and hoped it was a person.
 
 ## 11. Decisions
 

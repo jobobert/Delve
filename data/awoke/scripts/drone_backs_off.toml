@@ -1,0 +1,4 @@
+# What a drone does when the player is wearing repellent. It does not attack and does not get in the way.
+ops = [
+  { op = "message", text = "The drone gets wind of you and stops, as if it had walked into glass. Then it backs away, and goes on backing, until it can go no farther. You have told it something, and it believes you." },
+]

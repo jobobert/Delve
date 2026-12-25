@@ -200,6 +200,39 @@ class CriticalPathAnalyzer:
     # Phase 1 — Load data
     # ─────────────────────────────────────────────────────────────────────────
 
+    def _open_script_files(self) -> None:
+        """Hang the contents of each script file on the run_script_file ops that use it, under
+        "ops", so that every scan and the simulation follow them like any other branch."""
+        files: dict[str, list] = {}
+        opening: list[str] = []
+
+        def read(relative: str) -> list:
+            if relative in opening:
+                return []                       # a file that runs itself: stop here
+            if relative not in files:
+                try:
+                    data = toml_load(self.world_path / relative)
+                except Exception:
+                    return []                   # tools/validate.py reports it
+                files[relative] = data.get("ops", data.get("script", []))
+                opening.append(relative)
+                visit(files[relative])
+                opening.pop()
+            return files[relative]
+
+        def visit(value) -> None:
+            if isinstance(value, dict):
+                if value.get("op") == "run_script_file" and "ops" not in value:
+                    value["ops"] = read(value.get("path", ""))
+                    return
+                value = list(value.values())
+            if isinstance(value, list):
+                for part in value:
+                    visit(part)
+
+        visit([self.rooms_raw, self.items_raw, self.npcs_raw, self.quests_raw,
+               self.dialogues_raw, self.commissions])
+
     def _load_all(self) -> None:
         for zone_dir in zone_dirs(self.world_path):
             self._load_zone(zone_dir)
@@ -1464,6 +1497,7 @@ class CriticalPathAnalyzer:
         if self.verbose:
             print("Loading world data...", file=sys.stderr)
         self._load_all()
+        self._open_script_files()
         if self.verbose:
             print(
                 f"  {len(self.rooms_raw)} rooms, {len(self.items_raw)} items, "

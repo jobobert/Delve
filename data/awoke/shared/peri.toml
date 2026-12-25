@@ -68,6 +68,12 @@ next = "twelve_lost"
 
 [[response]]
 node = "root"
+condition = [ { flag = "main_goal" }, { flag = "saw_deck5" } ]
+text = "Let me tell you what I have found."
+next = "found"
+
+[[response]]
+node = "root"
 condition = { flag = "power_10" }
 text = "Not now."
 next = ""
@@ -170,10 +176,172 @@ script = [
     { op = "give_item", item_id = "wrist_unit" },
     { op = "journal_entry", title = "What PERI needs", text = "2,100 people are still asleep and their pods are failing. Only the reactor can keep them. It needs its coolant regulator, last logged in Hydroponics, Deck 7, past a nest. My laboratory is on Deck 5, and my scanner should be there." },
     { op = "complete_quest", quest_id = "voice_in_the_walls" },
-    # Remove this line once Decks 4 and 5 exist. Start quest 3 here instead.
-    { op = "message", text = "(Decks 4 and 5 have not been built yet, so the main story stops here for now. You can still finish anything left on Decks 3 and 6.)" },
+    { op = "run_script_file", path = "scripts/start_know_your_enemy.toml" },
+    { op = "message", text = "(The lift is running: go to any Core and type 'ride'. The stairs stop at every deck now.)" },
   ] },
 ]
+
+# ── What the Doctor found on Decks 4 and 5 ────────────────────────────────────
+# PERI is honest here and does not have the answers, because of the gap in its memory. Deck 2 fills
+# that in. Do not let it guess right about the cocoons yet.
+
+[[node]]
+id    = "found"
+lines = ["I am listening, Doctor.", "Go on."]
+cycle = true
+
+[[response]]
+node = "found"
+condition = { flag = "exposure_revealed" }
+text = "There is something growing in my head."
+next = "growing"
+
+[[response]]
+node = "found"
+condition = { flag = "scanner_found" }
+text = "Dr. Voss is dead."
+next = "voss"
+
+[[response]]
+node = "found"
+condition = { flag = "knowledge_1" }
+text = "They talk to each other. They do it with scent."
+next = "scent"
+
+[[response]]
+node = "found"
+condition = { flag = "insight_voss" }
+text = "The people who were taken stopped getting worse."
+next = "taken"
+
+[[response]]
+node = "found"
+condition = { flag = "saw_missing_page" }
+text = "A page has been cut out of my logbook. It was dated year 187."
+next = "page"
+
+[[response]]
+node = "found"
+condition = { flag = "husks_lured" }
+text = "There used to be a choir."
+next = "choir"
+
+[[response]]
+node = "found"
+condition = { flag = "mimic_known" }
+text = "One of them was sitting in the bar, dressed as a person."
+next = "bar"
+
+[[response]]
+node = "found"
+condition = { flag = "repellent_made" }
+text = "I have made something that will keep them away."
+next = "word"
+
+[[response]]
+node = "found"
+text = "Something else."
+next = "root"
+
+[[node]]
+id   = "growing"
+line = "Yes. I have looked at the picture. It has not harmed you, and I am trying to be reassured by that. There are masks in the Quarantine Airlock on Deck 5, and nothing gets through them. It cannot be undone, Doctor, but it can be stopped from going any further, if you would like it to be stopped."
+
+[[response]]
+node = "growing"
+text = "Why wouldn't I?"
+next = "growing_2"
+
+[[node]]
+id   = "growing_2"
+line = "I do not know. I only noticed that I had said 'if'."
+
+[[response]]
+node = "growing_2"
+text = "I see."
+next = "found"
+
+[[node]]
+id   = "voss"
+line = "I had hoped otherwise. The door was shut from the inside, and I could hear nothing in there, and I took that for good news. ...I will enter it. A. Voss, physician. In the space for the cause, may I put 'work'?"
+
+[[response]]
+node = "voss"
+text = "Yes. Put that."
+next = "found"
+
+[[node]]
+id   = "scent"
+line = "Then they have been talking in my ducts for twenty-one years, and I have been logging it as damp."
+
+[[response]]
+node = "scent"
+text = "What do you suppose they were saying?"
+next = "scent_2"
+
+[[node]]
+id   = "scent_2"
+line = "I have often wondered that about people."
+
+[[response]]
+node = "scent_2"
+text = "So have I."
+next = "found"
+
+[[node]]
+id     = "taken"
+script = [ { op = "message", text = "The screen dims, and comes back." } ]
+line   = "Nine of nine. I ought to have that. Everything that was sent to the captain went through me. It is not here. The gap is exactly the right shape for it. ...Doctor, I do not think that I care for the shape of this gap."
+
+[[response]]
+node = "taken"
+text = "Neither do I."
+next = "found"
+
+[[node]]
+id   = "page"
+line = "You were asleep in year 187. Your pod has a record of every night since the launch. I will read it to you. ...I beg your pardon. It has a record of nearly every night. There is a second gap, a very small one. It is three weeks wide. I had not noticed it until you asked."
+
+[[response]]
+node = "page"
+text = "Three weeks."
+next = "page_2"
+
+[[node]]
+id   = "page_2"
+line = "I am sorry, Doctor. I would tell you if I had it."
+
+[[response]]
+node = "page_2"
+text = "I know you would."
+next = "found"
+
+[[node]]
+id   = "choir"
+line = "Tuesdays and Fridays, in the Mess Hall. They were not good. It was canceled when people became ill, and then four of them went on with it anyway. Mr. Brandt sang bass. I used to turn the ventilation down, so as to hear."
+
+[[response]]
+node = "choir"
+text = "I heard them. They were good."
+next = "found"
+
+[[node]]
+id   = "bar"
+line = "I have five customers listed in The Long Night. I have had them listed for nineteen years. I had wondered why they never asked for the bill. ...I was glad of them, you know. It is a foolish thing to mind."
+
+[[response]]
+node = "bar"
+text = "I don't think it's foolish."
+next = "found"
+
+[[node]]
+id   = "word"
+line = "You have learned a word of it. I am very pleased, Doctor. I should like to point out that it is a rude one."
+
+[[response]]
+node = "word"
+text = "It's a start."
+next = "found"
 
 # ── Ordinary questions ────────────────────────────────────────────────────────
 

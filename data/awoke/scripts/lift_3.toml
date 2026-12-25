@@ -1,0 +1,5 @@
+# The lift, to Deck 3. On Deck 3 the Lift Doors run leave_deck3.toml first: leaving there matters.
+ops = [
+  { op = "run_script_file", path = "scripts/lift_ride.toml" },
+  { op = "teleport_player", room_id = "d3_core" },
+]

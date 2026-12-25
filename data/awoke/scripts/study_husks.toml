@@ -1,0 +1,20 @@
+# 'study' on either dead husk. Both can lie in one room, so this moves on to the next.
+ops = [
+  { op = "if_flag", flag = "killed_tall", then = [ { op = "if_not_flag", flag = "studied_tall", then = [
+    { op = "set_flag", flag = "studied_tall" },
+    { op = "message", text = "You kneel by the tall one. A healthy drone has no ears, and nor has this. But its shell has dried and split into plates, and each plate is stretched on its own edge as tight as a drum. You say 'oh', very quietly, and all of them shiver. It could not feel anything any more, so it had learned to listen with its skin." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: drumskin", text = "The cure took away the husks' sense of heat, and dried them out until their shells split. The loose plates carry sound. They were not made to hear. They had nineteen years to learn." },
+    { op = "fail" },
+  ] } ] },
+  { op = "if_flag", flag = "killed_worn", then = [ { op = "if_not_flag", flag = "studied_worn", then = [
+    { op = "set_flag", flag = "studied_worn" },
+    { op = "message", text = "You kneel by the worn one. There is warm silk packed under its shell, a great wad of it, spun and spun again. It was wrapped in more insulation than any drone you have seen, and it was still spinning. It must have been quite warm in there. It had no way of knowing." },
+    { op = "skill_grow", skill = "alienbiology", amount = 1 },
+    { op = "give_xp", amount = 5 },
+    { op = "journal_entry", title = "Field notes: never warm", text = "The worn husk had wrapped itself in silk over and over, for years. It was warm. It could not feel that it was warm. Voss wrote: it only takes away the warm." },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You have learned what you can here." },
+]

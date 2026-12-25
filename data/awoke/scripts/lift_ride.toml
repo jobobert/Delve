@@ -1,0 +1,13 @@
+# The part of every ride that is the same. Stops the script if the lift can't run.
+ops = [
+  { op = "if_not_flag", flag = "power_10", then = [
+    { op = "message", text = "You press the button. Nothing lights. The lift will not run without power." },
+    { op = "fail" },
+  ] },
+  { op = "if_not_flag", flag = "rode_lift", then = [
+    { op = "set_flag", flag = "rode_lift" },
+    { op = "message", text = "The lift has not moved in nineteen years, and it wants you to know it. Then the floor presses up under your feet, and music starts, very small and tinny, out of a hole in the ceiling. Somebody chose that music. You find that you are holding on to the rail." },
+  ], else = [
+    { op = "message", text = "The doors close. The little tune plays. It never gets to the end between any two decks." },
+  ] },
+]

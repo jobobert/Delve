@@ -1,0 +1,24 @@
+# What PERI says over the wrist unit about the main story: one line for each step of quest 3.
+ops = [
+  { op = "if_quest", quest_id = "know_your_enemy", step = 1, then = [
+    { op = "message", text = "'Your laboratory is on Deck 5, off the Starboard Corridor. You kept a scanner there, and I think we shall need it. The lift is running.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "know_your_enemy", step = 2, then = [
+    { op = "message", text = "'Dr. Voss took the scanner to Quarantine, off the Aft Corridor on Deck 5. I cannot see in there. There is a window in Observation. I would use that first.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "know_your_enemy", step = 3, then = [
+    { op = "message", text = "'You will want one that holds still. Dr. Voss kept a specimen in the Morgue, off the Port Corridor on Deck 5.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "know_your_enemy", step = 4, then = [
+    { op = "message", text = "'You wanted the gland from the specimen in the Morgue. The instruments are in the tray beside it. I shall look somewhere else.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "know_your_enemy", step = 5, then = [
+    { op = "message", text = "'Alcohol. The Long Night has some, on Deck 4, off the Promenade. I still have five customers listed there. I do not think that can be right.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest", quest_id = "know_your_enemy", step = 6, then = [
+    { op = "message", text = "'You have everything you need. The Synthesis Room is south of your laboratory, on Deck 5.'", tag = "dialogue" },
+  ] },
+  { op = "if_quest_complete", quest_id = "know_your_enemy", then = [
+    { op = "message", text = "'The regulator is on Deck 7, past the nest. I am trying to get the door open.'", tag = "dialogue" },
+  ] },
+]

@@ -1,0 +1,7 @@
+# The mimic in The Long Night gets up. Used by the corner table and the shelf of spirits.
+ops = [
+  { op = "set_flag", flag = "mimic_known" },
+  { op = "set_flag", flag = "mimic_out" },
+  { op = "spawn_npc", npc_id = "d4_mimic", room_id = "d4_long_night" },
+  { op = "message", text = "(It is loose in the room. You can fight it, or go west.)" },
+]

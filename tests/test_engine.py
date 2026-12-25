@@ -911,5 +911,57 @@ class Web(unittest.TestCase):
             self.assertIn('"ok": false', text)
 
 
+class ScriptFilesInTools(unittest.TestCase):
+    """tools/validate.py and tools/critical_path.py must look inside script files, as the engine does."""
+    FILES = {
+        "config.toml": 'world_name = "T"',
+        "z/rooms.toml": """
+[[room]]
+id = "r"
+name = "R"
+description = "R."
+start = true
+on_enter = [ { op = "if_flag", flag = "f", else = [ { op = "run_script_file", path = "scripts/one.toml" } ] } ]
+""",
+        "z/quests/q.toml": 'id = "q"\ntitle = "Q"\n[[step]]\nindex = 1\nobjective = "Go."',
+        "scripts/one.toml": 'ops = [ { op = "run_script_file", path = "scripts/two.toml" } ]',
+        "scripts/two.toml": """
+ops = [
+  { op = "advance_quest", quest_id = "q", step = 1 },
+  { op = "run_script_file", path = "scripts/one.toml" },
+  { op = "run_script_file", path = "scripts/gone.toml" },
+  { op = "no_such_op" },
+]
+""",
+    }
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.world = Path(folder.name) / "data" / "t"
+        for name, text in self.FILES.items():
+            path = self.world / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+    def test_validate_follows_script_files(self):
+        from tools import validate
+        with mock.patch.multiple(validate, DATA_DIR=self.world.parent, _CURRENT_WORLD=self.world,
+                                 errors=[], warnings=[], _mistakes_told=set()):
+            self.assertEqual(validate._collect_all_quest_ops(), {"q": {1}})
+            validate.validate_script_ops()
+            found = " ".join(validate.errors)
+        self.assertIn("can't find 'scripts/gone.toml'", found)
+        self.assertIn("unknown script op 'no_such_op'", found)
+
+    def test_critical_path_follows_script_files(self):
+        from tools.critical_path import CriticalPathAnalyzer
+        analyzer = CriticalPathAnalyzer(self.world)
+        analyzer._load_all()
+        analyzer._open_script_files()
+        analyzer._build_quest_triggers()
+        self.assertIn(("q", 1), analyzer.quest_triggers)
+
+
 if __name__ == "__main__":
     unittest.main()

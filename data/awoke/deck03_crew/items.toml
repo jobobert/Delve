@@ -53,10 +53,11 @@ no_drop    = true
 verb    = "call"
 visible = true
 ops = [
-  { op = "if_flag", flag = "vents_sealed", then = [
-    { op = "message", text = "'I am here, Doctor,' says your wrist. 'The vents on Deck 3 are holding. Your laboratory is on Deck 5. You kept a scanner there, and I think we shall need it.'", tag = "dialogue" },
-  ], else = [
-    { op = "message", text = "'I am here, Doctor,' says your wrist. 'There are still vents open on Deck 3.'", tag = "dialogue" },
+  { op = "run_script_file", path = "scripts/start_know_your_enemy.toml" },
+  { op = "message", text = "'I am here, Doctor,' says your wrist.", tag = "dialogue" },
+  { op = "run_script_file", path = "scripts/peri_advice.toml" },
+  { op = "if_not_flag", flag = "vents_sealed", then = [
+    { op = "message", text = "'There are still vents open on Deck 3.'", tag = "dialogue" },
     { op = "if_not_flag", flag = "sealed_mess", then = [ { op = "message", text = "  Open: Mess Hall." } ] },
     { op = "if_not_flag", flag = "sealed_laundry", then = [ { op = "message", text = "  Open: Laundry." } ] },
     { op = "if_not_flag", flag = "sealed_bunks", then = [ { op = "message", text = "  Open: Crew Bunks." } ] },
@@ -187,7 +188,7 @@ display_prefix = "Here"
 id             = "d3_lift_doors"
 name           = "Lift Doors"
 desc_short     = "Two lifts, side by side."
-desc_long      = "A brass panel has a button for every deck, one to twelve. The ones for Decks 3 and 6 have been polished by thumbs until the numbers are nearly gone."
+desc_long      = "A brass panel has a button for every deck, one to twelve. The ones for Decks 3 and 6 have been polished by thumbs until the numbers are nearly gone. Type 'ride'."
 slot           = ""
 scenery        = true
 display_prefix = "Here"
@@ -195,14 +196,32 @@ display_prefix = "Here"
 [[item.commands]]
 verb    = "ride"
 visible = true
+ops = [ { op = "run_script_file", path = "scripts/lift_panel.toml" } ]
+
+# Leaving Deck 3 with vents open has a cost, but only if the lift is really going to move.
+[[item.commands]]
+verb = "3"
+ops  = [ { op = "message", text = "You are on Deck 3. The doors open, find you there, and shut again." } ]
+
+[[item.commands]]
+verb = "4"
 ops = [
-  { op = "if_flag", flag = "power_10", then = [
-    { op = "message", text = "Four buttons are lit: 3, 4, 5 and 6. Something is moving in the shaft, very slowly." },
-    # Replace this line with the real lift once Decks 4 and 5 exist.
-    { op = "message", text = "(The lift will run once Decks 4 and 5 have been built. For now, the stairs go down to Deck 6.)" },
-  ], else = [
-    { op = "message", text = "You press a button. Nothing lights. The lift will not run without power." },
-  ] },
+  { op = "if_flag", flag = "deck4_open", then = [ { op = "run_script_file", path = "scripts/leave_deck3.toml" } ] },
+  { op = "run_script_file", path = "scripts/lift_4.toml" },
+]
+
+[[item.commands]]
+verb = "5"
+ops = [
+  { op = "if_flag", flag = "deck5_open", then = [ { op = "run_script_file", path = "scripts/leave_deck3.toml" } ] },
+  { op = "run_script_file", path = "scripts/lift_5.toml" },
+]
+
+[[item.commands]]
+verb = "6"
+ops = [
+  { op = "if_flag", flag = "power_10", then = [ { op = "run_script_file", path = "scripts/leave_deck3.toml" } ] },
+  { op = "run_script_file", path = "scripts/lift_6.toml" },
 ]
 
 [[item]]
@@ -317,12 +336,12 @@ ops = [
   # Something alive and not yet settled is in the way.
   { op = "if_not_flag", flag = "killed_mess", then = [ { op = "if_not_flag", flag = "settled_mess", then = [
     { op = "if_flag", flag = "power_10", then = [
-      { op = "if_status", effect = "greased", then = [
+      { op = "if_status", effect = "repellent", then = [ { op = "run_script_file", path = "scripts/drone_backs_off.toml" } ], else = [ { op = "if_status", effect = "greased", then = [
         { op = "message", text = "You work a meter away from it, with your back turned and your skin crawling. The drone climbs over your feet on its way to the heater." },
       ], else = [
         { op = "message", text = "The moment you turn your back to lift the cover, it comes at you. You will have to fight it, throw it something warm, or find a way to make it ignore you." },
         { op = "fail" },
-      ] },
+      ] } ] },
     ], else = [
       { op = "message", text = "You take hold of two frozen legs and lean back. It comes out of the duct all at once, like a cork, and lies on the deck between you. Under your hands its side swells, once. It is not dead. It does not wake." },
     ] },
@@ -424,12 +443,12 @@ ops = [
   # Something alive and not yet settled is in the way.
   { op = "if_not_flag", flag = "killed_laundry", then = [ { op = "if_not_flag", flag = "settled_laundry", then = [
     { op = "if_flag", flag = "power_10", then = [
-      { op = "if_status", effect = "greased", then = [
+      { op = "if_status", effect = "repellent", then = [ { op = "run_script_file", path = "scripts/drone_backs_off.toml" } ], else = [ { op = "if_status", effect = "greased", then = [
         { op = "message", text = "You work a meter away from it, with your back turned and your skin crawling. The drone climbs over your feet on its way to the heater." },
       ], else = [
         { op = "message", text = "The moment you turn your back to lift the cover, it comes at you. You will have to fight it, throw it something warm, or find a way to make it ignore you." },
         { op = "fail" },
-      ] },
+      ] } ] },
     ], else = [
       { op = "message", text = "You break the frost with the heel of your hand and ease the thing out by the shell, an arm's length at a time. There is a great deal of it. Halfway through it breathes. You stop. It does not wake, and you go on." },
     ] },
@@ -531,12 +550,12 @@ ops = [
   # Something alive and not yet settled is in the way.
   { op = "if_not_flag", flag = "killed_bunks", then = [ { op = "if_not_flag", flag = "settled_bunks", then = [
     { op = "if_flag", flag = "power_10", then = [
-      { op = "if_status", effect = "greased", then = [
+      { op = "if_status", effect = "repellent", then = [ { op = "run_script_file", path = "scripts/drone_backs_off.toml" } ], else = [ { op = "if_status", effect = "greased", then = [
         { op = "message", text = "You work a meter away from it, with your back turned and your skin crawling. The drone climbs over your feet on its way to the heater." },
       ], else = [
         { op = "message", text = "The moment you turn your back to lift the cover, it comes at you. You will have to fight it, throw it something warm, or find a way to make it ignore you." },
         { op = "fail" },
-      ] },
+      ] } ] },
     ], else = [
       { op = "message", text = "You get your arms around it and lift it down, the way you would lift someone out of a bath. It weighs almost nothing. You feel it breathe against your collar. You lay it on the deck, and it does not wake." },
     ] },

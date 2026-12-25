@@ -105,6 +105,15 @@ def zone_dirs() -> list[Path]:
     return sorted(p for p in base.iterdir() if p.is_dir() and p.name not in _SKIP)
 
 
+def script_file_ops(relative_path: str) -> list | None:
+    """The ops of a script file, as run_script_file reads them. None if there is no such file."""
+    path = (_CURRENT_WORLD or DATA_DIR) / relative_path
+    if not relative_path or not path.is_file():
+        return None
+    data = load_safe(path) or {}
+    return data.get("ops", data.get("script", []))
+
+
 # ── Collect all records of a given type, tracking source zone ────────────────
 
 def collect_typed(key: str) -> tuple[dict[str, dict], dict[str, str]]:
@@ -469,6 +478,7 @@ def _collect_all_quest_ops() -> dict[str, set]:
     Returns dict: quest_id → set of step numbers that have a trigger (None = complete_quest).
     """
     triggered: dict[str, set] = {}
+    files_seen: set[str] = set()
 
     def _scan(ops: list) -> None:
         if not isinstance(ops, list):
@@ -478,6 +488,9 @@ def _collect_all_quest_ops() -> dict[str, set]:
                 continue
             name = op.get("op", "")
             qid  = op.get("quest_id", "")
+            if name == "run_script_file" and op.get("path") not in files_seen:
+                files_seen.add(op.get("path"))
+                _scan(script_file_ops(op.get("path", "")))
             if qid:
                 if name == "advance_quest":
                     triggered.setdefault(qid, set()).add(int(op.get("step", 0)))
@@ -687,6 +700,9 @@ def validate_script_ops() -> None:
                         f" — the engine never reads it. Valid: "
                         f"{', '.join(sorted(ATTRIBUTES[name])) or '(none)'}")
                     err(f"{where}: op '{name}' has attribute '{key}'{detail}.")
+                if name == "run_script_file" and script_file_ops(op.get("path", "")) is None:
+                    err(f"{where}: run_script_file can't find '{op.get('path', '')}' "
+                        f"in the world folder, so nothing happens.")
             for branch in ("then", "else", "on_pass", "on_fail", "ops"):
                 scan(op.get(branch), where)
 
@@ -707,7 +723,14 @@ def validate_script_ops() -> None:
             if not data:
                 continue
             rel = path.relative_to(DATA_DIR.parent)
+            # A script file, run by run_script_file
+            scan(data.get("ops"), f"{rel} ops")
+            scan(data.get("script"), f"{rel} script")
             for room in data.get("room", []):
+                for ex, to in room.get("exits", {}).items():
+                    if isinstance(to, dict):
+                        scan(to.get("on_exit"),
+                             f"{rel} room '{room.get('id', '?')}' exit {ex} on_exit")
                 for k in ("on_enter", "on_exit", "on_sleep", "on_wake"):
                     scan(room.get(k), f"{rel} room '{room.get('id', '?')}' {k}")
             for item in data.get("item", []):

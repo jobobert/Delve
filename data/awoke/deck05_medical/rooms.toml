@@ -1,0 +1,308 @@
+# Deck 5 - Medical and Labs. 17 rooms. Turning fear into knowledge.
+#
+#                      Surgery
+#                         |
+#      Treatment Ward - Reception
+#                         |
+#                        Fore
+#   Office - Morgue - Port - CORE - Starboard - Your Lab - Sample Vault
+#                         Aft                      |
+#                          |                   Synthesis Room
+#          Observation - Quarantine Airlock
+#                          |
+#                    Isolation Cells
+#                          |
+#                       End Cell
+#
+# Fore, Starboard, Aft and Port also join each other diagonally, as a ring.
+# Descriptions never change. Anything the player can alter is told by a script or an item instead.
+#
+# THE TWO HUSKS live in the Isolation Cells. They feel no heat and hear everything, so heat packs
+# and Ives's grease do nothing here. They are not marked hostile: the room's script does the
+# attacking, and only when the player is heard.
+#   killed_tall, killed_worn   that one is dead
+#   husks_lured                the choir recording has drawn the living ones into the End Cell
+#   husks_shut                 the End Cell has been shut behind them
+#   cells_quiet                nothing in the cells is listening: they are lured, or both dead
+#
+# THE MASK: breathing in the hive is always guarded by exp_<where> and by mask_on, so a source
+# left alone while masked is still there later (PROGRESSION.md section 9).
+
+# ── The frame ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d5_core"
+name        = "Deck 5 Core"
+description = "The same round room again, painted white. The floor has colored lines in it, one for each wing, worn away where the trolleys turned. It smells of disinfectant, so strongly that your eyes prickle."
+coord       = [12, 0]
+light       = 3
+exits = {
+  north = "d5_fore", east = "d5_starboard", south = "d5_aft", west = "d5_port",
+  up = "d4_core", down = "d6_core",
+}
+items = ["d5_lift_doors", "d5_directory"]
+on_enter = [
+  { op = "run_script_file", path = "scripts/start_know_your_enemy.toml" },
+  { op = "if_not_flag", flag = "saw_deck5", then = [
+    { op = "set_flag", flag = "saw_deck5" },
+    { op = "message", text = "The door has been shut for nineteen years. Nothing has been dragged about in here, and nothing has been broken. There are no threads on the ceiling. You ought to feel better about that than you do." },
+    { op = "message", text = "'I have the lights,' says PERI, from your wrist, very softly. 'I do not have the cameras aft. I would go gently, Doctor.'", tag = "dialogue" },
+  ] },
+]
+
+[[room]]
+id          = "d5_fore"
+name        = "Fore Corridor"
+description = "Follow the green line, says the wall, FOR RECEPTION. A row of trolleys is parked along one side with the brakes on. Each has a pillow, a folded blanket and a clipboard, and none of them has been slept on."
+coord       = [12, 1]
+light       = 2
+exits       = { north = "d5_reception", south = "d5_core", southeast = "d5_starboard", southwest = "d5_port" }
+items       = ["d5_trolleys"]
+
+[[room]]
+id          = "d5_starboard"
+name        = "Starboard Corridor"
+description = "Follow the blue line, FOR LABORATORIES. There is a row of hooks with white coats on them. At the end is a door with a hand-lettered card, XENOBIOLOGY, and under that, KNOCK FIRST. You remember lettering it."
+coord       = [13, 0]
+light       = 2
+exits       = { west = "d5_core", northwest = "d5_fore", southwest = "d5_aft", east = "d5_lab" }
+
+[[room]]
+id          = "d5_aft"
+name        = "Aft Corridor"
+description = "Follow the red line, and somebody has laid tape over it. The floor here is covered in blankets, wall to wall, three deep. Your boots make no sound on them at all."
+coord       = [12, -1]
+light       = 2
+exits       = { north = "d5_core", northeast = "d5_starboard", northwest = "d5_port", south = "d5_airlock" }
+items       = ["d5_quiet_sign"]
+
+[[room]]
+id          = "d5_port"
+name        = "Port Corridor"
+description = "The black line. There are no words for this one. The corridor bends twice, for no reason except that nobody at the other end should have to see where it goes. It is colder here."
+coord       = [11, 0]
+light       = 2
+exits       = { east = "d5_core", northeast = "d5_fore", southeast = "d5_aft", west = "d5_morgue" }
+
+# ── Fore wing ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d5_reception"
+name        = "Reception"
+description = "Chairs in rows, bolted down. A machine that gives out numbered tickets, and a sign over the desk to say whose turn it is. NOW SERVING 412. The floor is ankle-deep in tickets with higher numbers than that."
+coord       = [12, 2]
+light       = 3
+exits       = { south = "d5_fore", north = "d5_surgery", west = "d5_treatment" }
+spawns      = ["d5_peri"]
+items       = ["d5_register"]
+
+[[room]]
+id          = "d5_treatment"
+name        = "Treatment Ward"
+description = "Twenty beds with the curtains tied back. Someone made every one of them before they left, corners and all. In the middle of the room is a white couch under a white arch, and it has begun to hum."
+coord       = [11, 2]
+light       = 4
+flags       = ["town", "no_combat", "sleep"]
+exits       = { east = "d5_reception" }
+items       = ["d5_couch", "d5_ward_cabinet"]
+on_sleep = [
+  { op = "message", text = "You choose the bed by the door, and pull the curtain around it, and lie listening to the machine breathe." },
+]
+on_wake = [
+  { op = "if_attr", name = "exposure", min = 25, then = [ { op = "if_not_flag", flag = "heard_cold_come", then = [
+    { op = "set_flag", flag = "heard_cold_come" },
+    { op = "message", text = "'Cold,' somebody says, close by your ear. 'Come.'" },
+    { op = "message", text = "You are sitting up before you know you are awake. The ward is empty. It was a voice you know very well. It was yours." },
+    { op = "journal_entry", title = "Cold. Come.", text = "I woke because somebody spoke to me. 'Cold. Come.' It was my own voice. I was not the one using it." },
+    { op = "fail" },
+  ] } ] },
+  { op = "message", text = "You wake to clean sheets. For a moment you are eight years old and it is only tonsils." },
+]
+
+[[room]]
+id          = "d5_surgery"
+name        = "Surgery"
+description = "Green tile, steel trays, one table. The big lamp over it came on by itself when the power did, and it has been burning ever since. This is the warmest room on the deck."
+coord       = [12, 3]
+light       = 5
+exits       = { south = "d5_reception" }
+spawns      = ["d5_stitched_drone"]
+items       = ["d5_table", "d5_instruments"]
+on_enter = [
+  { op = "if_flag", flag = "killed_stitched", else = [
+    { op = "if_flag", flag = "met_stitched", then = [
+      { op = "message", text = "The drone is still on the table, under the lamp. It does not look as if it means to move while there is a lamp." },
+    ], else = [
+      { op = "set_flag", flag = "met_stitched" },
+      { op = "message", text = "There is a drone on the operating table. You have the door half shut again before you see that it is not looking at you, and has no intention of getting up. It has climbed onto the table, and lain down under the lamp, and stretched." },
+      { op = "message", text = "There is a line of black thread down the whole length of its belly. Small, even, surgical stitches. A person did that." },
+      { op = "give_xp", amount = 5 },
+    ] },
+  ] },
+]
+
+# ── Starboard wing ────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d5_lab"
+name        = "Your Lab"
+description = "Your stool. Your bad lamp. Your handwriting on every jar. Nineteen years of dust have not settled in here, because somebody sealed the door with tape, and it is all exactly as you left it, except for the things that are not."
+coord       = [14, 0]
+light       = 3
+exits       = { west = "d5_starboard", east = "d5_vault", south = "d5_synthesis" }
+items       = ["d5_cradle", "d5_logbook", "d5_mug", "d5_desk"]
+on_enter = [
+  { op = "if_not_flag", flag = "scanner_trail", then = [
+    { op = "set_flag", flag = "scanner_trail" },
+    { op = "give_xp", amount = 10 },
+    { op = "if_flag", flag = "scanner_found", then = [
+      { op = "message", text = "The scanner's cradle is empty, with a note taped across it. You know what it says, more or less. You read it anyway: 'Borrowed your scanner. It is the only one aboard that can see what is in them. I am in Quarantine. Knock QUIETLY. -Voss.'" },
+    ], else = [
+      { op = "message", text = "The scanner is not in its cradle. There is a note taped across the empty space, in a hand you do not know, all angles:" },
+      { op = "message", text = "    Borrowed your scanner. It is the only one aboard that" },
+      { op = "message", text = "    can see what is in them. I am in Quarantine." },
+      { op = "message", text = "    Knock QUIETLY.    -Voss" },
+      { op = "advance_quest", quest_id = "know_your_enemy", step = 2 },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d5_vault"
+name        = "Sample Vault"
+description = "A steel closet lined with drawers, kept at the temperature of deep space, or near enough to complain about. Your breath falls instead of rising. The labels go back to the launch."
+coord       = [15, 0]
+light       = 0
+exits       = { west = "d5_lab" }
+items       = ["d5_vials"]
+
+[[room]]
+id          = "d5_synthesis"
+name        = "Synthesis Room"
+description = "One machine fills it: glass coils, brass valves, a hopper at the top, a tap at the bottom, and a keyboard with half the letters worn off. It made two hundred years of aspirin."
+coord       = [14, -1]
+light       = 3
+exits       = { north = "d5_lab" }
+items       = ["d5_synthesizer"]
+
+# ── Aft wing: quarantine ──────────────────────────────────────────────────────
+
+[[room]]
+id          = "d5_airlock"
+name        = "Quarantine Airlock"
+description = "Two heavy doors with a white box of a room between them. Both of them have been wedged open with rolled towels, so that neither can slam. A rack of breathing masks hangs by the inner one."
+coord       = [12, -2]
+light       = 2
+exits       = { north = "d5_aft", west = "d5_observation", south = "d5_cells" }
+items       = ["d5_mask_rack", "d5_rules"]
+
+[[room]]
+id          = "d5_observation"
+name        = "Observation"
+description = "A long, dim room with a window down one side, and the cells on the other side of the glass. There is a chair, a desk, a microphone and a row of switches. The chair has a cushion on it. Somebody spent a great many nights here."
+coord       = [11, -2]
+light       = 1
+flags       = ["no_combat"]
+exits       = { east = "d5_airlock" }
+items       = ["d5_window", "d5_console", "d5_trial_log"]
+on_enter = [
+  { op = "if_flag", flag = "husks_shut", then = [
+    { op = "message", text = "The switch for the end cell is down. Very faintly, through the glass, people are singing." },
+  ], else = [
+    { op = "if_flag", flag = "husks_lured", then = [
+      { op = "message", text = "The recording has come to the end, and started again. In the end cell nothing has moved." },
+    ] },
+  ] },
+]
+
+[[room]]
+id          = "d5_cells"
+name        = "Isolation Cells"
+description = "Glass doors down both sides of a white corridor, most of them open. The padding inside them has been worn through in long, level stripes. Halfway along is one door that has been pulled shut, from the inside. You find that you are standing on the sides of your feet."
+coord       = [12, -3]
+light       = 1
+exits = {
+  north = "d5_airlock",
+  south = { to = "d5_end_cell", locked = false, desc = "The end cell is shut. Put your hand on it and you can feel the singing" },
+}
+spawns = ["d5_husk_tall", "d5_husk_worn"]
+items  = ["scanner", "d5_voss"]
+on_enter = [
+  { op = "if_not_flag", flag = "mask_on", then = [ { op = "if_not_flag", flag = "exp_cells", then = [
+    { op = "set_flag", flag = "exp_cells" },
+    { op = "adjust_attr", name = "exposure", amount = 4 },
+    { op = "message", text = "Under the bleach the air is thick, and sweet, and very old. It goes down like syrup. Your fingers stop being cold, and that is not a comfort." },
+  ] } ] },
+  { op = "if_flag", flag = "husks_lured", then = [
+    { op = "if_flag", flag = "husks_shut", then = [
+      { op = "message", text = "Forty people are singing behind the end door. Nothing out here is listening but you." },
+    ], else = [
+      { op = "message", text = "The singing comes from the open cell to the south. There are shapes in there, with their heads up against the speaker. They have forgotten the rest of the world." },
+    ] },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "cells_quiet", then = [
+    { op = "message", text = "Nothing moves. You keep walking on the sides of your feet anyway." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "met_husks", then = [
+    { op = "message", text = "Something in one of the cells stops walking, and waits to find out what you are." },
+  ], else = [
+    { op = "set_flag", flag = "met_husks" },
+    { op = "set_flag", flag = "husks_known" },
+    { op = "message", text = "They are drones, or they were. Dry, and split, and grey as old paint. They pace from one end of the corridor to the other and turn, and pace. One of them passes near enough to touch, and you are the warmest thing it has met in nineteen years, and it does not so much as slow down." },
+    { op = "message", text = "Then your sleeve brushes the wall, and both of them stop dead." },
+  ] },
+  { op = "skill_check", skill = "stealth", dc = 13, on_pass = [
+    { op = "message", text = "You do not breathe. You count to forty. One of them starts to walk again, and then the other." },
+    { op = "skill_grow", skill = "stealth", amount = 2 },
+  ], on_fail = [
+    { op = "damage", amount = 14, message = "Your boot creaks. It is on you before the sound is over. You go down under it, and lie quite still, because there is nothing else to do, and after a time it gets off you and goes back to walking." },
+    { op = "skill_grow", skill = "stealth", amount = 1 },
+  ] },
+]
+
+[[room]]
+id          = "d5_end_cell"
+name        = "End Cell"
+description = "A small padded room with a speaker in the ceiling. A path has been worn into the floor, right around the edge, four fingers deep. You try to work out how many times something would have to walk around a room to do that."
+coord       = [12, -4]
+light       = 1
+exits       = { north = "d5_cells" }
+on_enter = [
+  { op = "if_flag", flag = "husks_lured", then = [ { op = "if_not_flag", flag = "both_husks_dead", then = [
+    { op = "message", text = "You are standing in a very small room with them. The singing is all that is keeping them off you." },
+    { op = "skill_check", skill = "stealth", dc = 15, on_pass = [
+      { op = "message", text = "They do not turn. You could still go back the way you came." },
+      { op = "skill_grow", skill = "stealth", amount = 2 },
+    ], on_fail = [
+      { op = "damage", amount = 16, message = "The floor creaks, between one verse and the next." },
+    ] },
+  ] } ] },
+]
+
+# ── Port wing ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d5_morgue"
+name        = "Morgue"
+description = "Steel drawers in a steel wall, forty-eight of them, and they are all full. There are more people under sheets on the floor, laid straight, with room to walk between them. On the one table, under the one light, is something that was never a person."
+coord       = [10, 0]
+light       = 2
+exits       = { east = "d5_port", west = "d5_office" }
+items       = ["d5_open_drone", "scalpel", "d5_empty_drawer"]
+on_enter = [
+  { op = "if_not_flag", flag = "saw_morgue", then = [
+    { op = "set_flag", flag = "saw_morgue" },
+    { op = "message", text = "You say that you are sorry to disturb them. You say it aloud. It seems rude not to." },
+  ] },
+]
+
+[[room]]
+id          = "d5_office"
+name        = "Doctor's Office"
+description = "A desk, a camp bed, and paper: on the desk, on the bed, pinned to the walls, pinned to the ceiling over the pillow. DR. A. VOSS, says the door. There is one clean square on the floor, exactly big enough to stand in."
+coord       = [9, 0]
+light       = 2
+exits       = { east = "d5_morgue" }
+items       = ["d5_voss_notes", "d5_voss_drawer"]

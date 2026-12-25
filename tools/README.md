@@ -49,6 +49,7 @@ fine, does nothing"** as an error:
 | Check | Catches |
 |-------|---------|
 | Unknown script op | `temp_stat_boost`, `if_has_item`, `if_light_at_least` — lines that do nothing |
+| Missing script file | A `run_script_file` path that is not in the world folder |
 | Unknown attribute on a known op | `apply_status status=` (reads `effect`), `adjust_attr attr=` (reads `name`), `prestige delta=` (reads `amount`) |
 | `show_if` on a `[[response]]` | Responses are filtered on `condition`; a "gated" response is always visible |
 | Item command verb collision | A verb that shadows a built-in can never fire (built-ins always win) |
@@ -308,7 +309,8 @@ The analyser detects:
 - Locked exits whose key is only reachable by crossing the lock itself
   (circular — blocking)
 - Quest steps with no `advance_quest` or `complete_quest` trigger anywhere
-  in the world data (dialogue, `on_enter`, `on_get`, `on_use`, `kill_script`)
+  in the world data (dialogue, `on_enter`, `on_get`, `on_use`, `kill_script`,
+  and the script files they run)
 - Flags consumed by conditions that are never produced by any script
 - Rooms unreachable from the start room given the item/flag/lock logic
 

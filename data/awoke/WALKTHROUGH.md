@@ -39,9 +39,9 @@ and answer PERI (2.6), who gives you the goal, a wrist unit, and Decks 4 and 5.
 
 ## 3. Know Your Enemy - Decks 5 and 4
 
-The lift now runs between Decks 3 and 6. Your lab is empty and Voss's log points to Quarantine
-(3.1). From Observation you see a husk react to sound, so you creep into the Isolation Cells for the
-**scanner** (3.2). In the Morgue you scan the dissected drone (3.3) and use the **scalpel** to take
+The lift now runs between Decks 3 and 6. The scanner is missing from your lab and Voss's note points to
+Quarantine (3.1). From Observation you see the husks react to sound, so you play them the choir and shut
+the End Cell on them, and walk into the Isolation Cells for the **scanner** (3.2). In the Morgue you scan the dissected drone (3.3) and use the **scalpel** to take
 its **scent gland** (3.4). In the Doctor's Office you read Voss's notes (*insight 2*).
 
 You ride up to the bar for **spirits** (3.5), avoiding the mimics, and return to make **repellent**

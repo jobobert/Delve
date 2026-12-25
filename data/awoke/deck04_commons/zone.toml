@@ -1,0 +1,9 @@
+# data/awoke/deck04_commons/zone.toml
+id         = "deck04_commons"
+name       = "Deck 4 - Commons"
+desc_short = "A street, a park, shops and a bar. Everything four thousand people would miss."
+desc_long  = """
+The one deck that was built to be enjoyed. A promenade with a painted sky, a garden court, and
+wings for the school, the theater and the market. Only the promenade is open. The other three
+wings are behind fire shutters.
+"""

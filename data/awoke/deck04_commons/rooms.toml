@@ -1,0 +1,156 @@
+# Deck 4 - Commons. The front third: 9 of 20 rooms. What was lost.
+#
+#               Garden Court
+#                    |
+#        Shops - Promenade - The Long Night
+#                    |
+#                   Fore
+#          Port - CORE - Starboard
+#                   Aft
+#
+# Fore, Starboard, Aft and Port also join each other diagonally, as a ring.
+# STILL TO BUILD, behind the three fire shutters (d4_shutter_* in items.toml):
+#   Starboard: School, Playroom, Library, Chapel     Aft: Theater, Backstage, Gym, Baths
+#   Port, the home base: Market Hall, Kitchens, Storage
+#
+# Descriptions never change. Anything the player can alter is told by a script or an item instead.
+#
+# THE MIMIC sits in The Long Night among four empty coats. It is scenery (d4_corner_table) until
+# it moves, and then the script spawns it as a creature.
+#   mimic_known    the player knows one of the five is not a person
+#   mimic_out      it has got up, and is an ordinary hostile creature
+#   killed_mimic   it is dead
+
+# ── The frame ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d4_core"
+name        = "Deck 4 Core"
+description = "The round room again, but somebody has painted this one. There are swallows all the way up the walls, hundreds of them, going around and around toward the ceiling. COMMONS, it says over the arch. COME AS YOU ARE."
+coord       = [12, 12]
+light       = 3
+exits = {
+  north = "d4_fore", east = "d4_starboard", south = "d4_aft", west = "d4_port",
+  up = "d3_core", down = "d5_core",
+}
+items = ["d4_lift_doors", "d4_directory"]
+on_enter = [
+  { op = "run_script_file", path = "scripts/start_know_your_enemy.toml" },
+  { op = "if_not_flag", flag = "saw_deck4", then = [
+    { op = "set_flag", flag = "saw_deck4" },
+    { op = "message", text = "It is very big, and very dark, and it echoes. You had forgotten there was anywhere on the ship that you could not see the other side of." },
+    { op = "message", text = "'Three of the wings are behind their fire shutters,' says PERI. 'I can hear something breathing behind the one to port. I should like to leave that shut, until we know what we are doing. Forward is open.'", tag = "dialogue" },
+  ] },
+]
+
+[[room]]
+id          = "d4_fore"
+name        = "Fore Corridor"
+description = "Not a corridor, really. A street, with a gutter and lampposts, one in three of them lit. The paving is rubber, printed to look like stone. TO THE PROMENADE, says a signpost with a carved pointing hand."
+coord       = [12, 13]
+light       = 2
+exits       = { north = "d4_promenade", south = "d4_core", southeast = "d4_starboard", southwest = "d4_port" }
+
+[[room]]
+id          = "d4_starboard"
+name        = "Starboard Street"
+description = "A painted hopscotch runs the length of the street, one to a hundred. It goes under a steel shutter at the far end and, presumably, on."
+coord       = [13, 12]
+light       = 2
+exits       = { west = "d4_core", northwest = "d4_fore", southwest = "d4_aft" }
+items       = ["d4_shutter_starboard"]
+
+[[room]]
+id          = "d4_aft"
+name        = "Aft Street"
+description = "Glass cases along the walls, with a poster in each. TONIGHT, they say, and TONIGHT, and TONIGHT. The street ends at a steel shutter."
+coord       = [12, 11]
+light       = 2
+exits       = { north = "d4_core", northeast = "d4_starboard", northwest = "d4_port" }
+items       = ["d4_shutter_aft"]
+
+[[room]]
+id          = "d4_port"
+name        = "Port Street"
+description = "Handcarts, a weighing scale, a stack of baskets. A chalkboard: EGGS TUESDAY. The street ends at a steel shutter, and the air that comes under it is warm."
+coord       = [11, 12]
+light       = 2
+exits       = { east = "d4_core", northeast = "d4_fore", southeast = "d4_aft" }
+items       = ["d4_shutter_port"]
+
+# ── Fore wing ─────────────────────────────────────────────────────────────────
+
+[[room]]
+id          = "d4_promenade"
+name        = "Promenade"
+description = "Two rows of shopfronts under a ceiling painted like the sky at six in the evening. The paint has come away in places and you can see the rivets. Bunting hangs from side to side, all the way down, so faded that you cannot say what color it was."
+coord       = [12, 14]
+light       = 2
+exits       = { south = "d4_fore", north = "d4_garden", west = "d4_shops", east = "d4_long_night" }
+items       = ["d4_banner", "d4_clock"]
+on_enter = [
+  { op = "if_not_flag", flag = "saw_promenade", then = [
+    { op = "set_flag", flag = "saw_promenade" },
+    { op = "give_xp", amount = 5 },
+    { op = "message", text = "Your footsteps come back to you off the far end, a half-beat late. You stop walking. So do they. You are nearly sure." },
+  ] },
+]
+
+[[room]]
+id          = "d4_shops"
+name        = "Shops"
+description = "An outfitter's. FOR LANDFALL, says the window, in gold leaf: boots, rope, tents, hats against a sun. Three generations of customers bought things here for a place that they would never see, and had them wrapped."
+coord       = [11, 14]
+light       = 1
+exits       = { east = "d4_promenade" }
+items       = ["d4_mannequins", "d4_shelves"]
+
+[[room]]
+id          = "d4_long_night"
+name        = "The Long Night"
+description = "Low lamps, a long brass bar, a mirror behind it as big as a wall. LAST ORDERS, says the slate, WHENEVER YOU LIKE. The bottles are still on their shelf. There is a big round table in the corner where the light does not quite reach."
+coord       = [13, 14]
+light       = 1
+exits       = { west = "d4_promenade" }
+items       = ["d4_corner_table", "d4_bottles", "d4_slate"]
+on_enter = [
+  { op = "if_not_flag", flag = "mask_on", then = [ { op = "if_not_flag", flag = "exp_mimic", then = [
+    { op = "set_flag", flag = "exp_mimic" },
+    { op = "adjust_attr", name = "exposure", amount = 3 },
+    { op = "message", text = "Spilled beer, brass polish, old smoke. Then something else on top of it, sweet, like fruit about to turn, and all at once you are not lonely. It lasts about as long as it takes to notice." },
+  ] } ] },
+  { op = "if_flag", flag = "killed_mimic", then = [
+    { op = "message", text = "Four coats sit around the corner table with their sleeves folded. They look as if they were waiting for a fifth." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "mimic_out", then = [ { op = "fail" } ] },
+  { op = "if_flag", flag = "mimic_known", then = [
+    { op = "message", text = "It is still at the corner table, with its head down on its arms. It is very good at this." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "saw_sleepers", then = [
+    { op = "message", text = "They have not moved. Five people in coats, with their heads down on their arms." },
+  ], else = [
+    { op = "set_flag", flag = "saw_sleepers" },
+    { op = "message", text = "There are people in here." },
+    { op = "message", text = "Five of them, in coats, at the corner table, with their heads down on their folded arms. One of them has a hand around a glass. You have seen that sleep in every bar you were ever in. You have already taken a step, and opened your mouth to say hello." },
+  ] },
+  { op = "skill_check", skill = "perception", dc = 13, on_pass = [
+    { op = "set_flag", flag = "mimic_known" },
+    { op = "message", text = "Your breath goes up in front of you, white in the lamplight. You look at the five of them. You look for a good long time. Yours is the only breath in the room." },
+    { op = "skill_grow", skill = "perception", amount = 3 },
+    { op = "give_xp", amount = 10 },
+  ], on_fail = [
+    { op = "message", text = "It is so cold in here that you can see your breath. Something about that bothers you, and you cannot think what. (You could 'watch' them, 'wake' them, or leave them be.)" },
+    { op = "skill_grow", skill = "perception", amount = 1 },
+  ] },
+]
+
+[[room]]
+id          = "d4_garden"
+name        = "Garden Court"
+description = "The painted sky is highest here. There were trees, in tubs. They are standing yet, grey and bare, with the leaves lying in a ring around each. In the middle is a stone fountain as wide as a house, dry, with paper cups all the way around its rim."
+coord       = [12, 15]
+light       = 2
+exits       = { south = "d4_promenade" }
+items       = ["d4_fountain", "d4_bench"]

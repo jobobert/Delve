@@ -1,0 +1,13 @@
+# 'ride', at the lift doors on any deck: which buttons are lit. The lift itself is lift_N.toml.
+# Each core's Lift Doors have a command for each number, so the player types '5' to go to Deck 5.
+ops = [
+  { op = "if_not_flag", flag = "power_10", then = [
+    { op = "message", text = "You press a button. Nothing lights. The lift will not run without power." },
+    { op = "fail" },
+  ] },
+  { op = "if_flag", flag = "deck5_open", then = [
+    { op = "message", text = "The doors shudder open. Four buttons are lit: 3, 4, 5 and 6. (Type the number of the deck you want.)" },
+  ], else = [
+    { op = "message", text = "The doors shudder open. Two buttons are lit: 3 and 6. (Type the number of the deck you want.)" },
+  ] },
+]

@@ -393,7 +393,7 @@ def _load_world(world_id: str) -> dict:
     world = {
         "zones":  {},   # zone_id → {rooms, items, npcs, quests, dialogues, companions, crafting}
     }
-    skip = {"zone_state", "players", "__pycache__", "shared"}
+    skip = {"zone_state", "players", "__pycache__", "shared", "scripts"}
     for zone_dir in sorted(world_base.iterdir()):
         if not zone_dir.is_dir() or zone_dir.name in skip:
             continue
@@ -1445,7 +1445,7 @@ class WCTHandler(BaseHTTPRequestHandler):
             except WctError as e:
                 self._send_json({"error": str(e)}, 404)
                 return
-            skip = {"zone_state", "players", "__pycache__"}
+            skip = {"zone_state", "players", "__pycache__", "scripts"}
             if (qs.get("type") or [""])[0] != "dialogue":
                 skip.add("shared")
             zones = []

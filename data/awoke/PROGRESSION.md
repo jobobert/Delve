@@ -46,11 +46,11 @@ completing it provides. "Completed by" is the trigger that advances the quest, s
 | 2.5 | Restart backup power | Installing the cell | power_cell | power_10 |
 | 2.6 | Answer the voice | Talking to PERI, Terminal Room | power_10 | main_goal, wrist_unit, deck5_open, deck4_open |
 | 3.1 | Get the scanner from your lab | Reaching Your Lab | deck5_open | scanner_trail |
-| 3.2 | Recover the scanner | Taking it, Isolation Cells | scanner_trail | scanner |
+| 3.2 | Recover the scanner | Taking it, Isolation Cells | scanner_trail | scanner_found |
 | 3.3 | Scan a drone | Scanning the body, Morgue | scanner | knowledge_1 |
-| 3.4 | Take a scent gland | Cutting it out with the Morgue scalpel | knowledge_1 | scalpel, scent_gland |
-| 3.5 | Get the spirits | Taking them, The Long Night | scent_gland, deck4_open | spirits |
-| 3.6 | Make the repellent | Using the synthesizer | scent_gland, spirits | repellent |
+| 3.4 | Take a scent gland | Cutting it out with the Morgue scalpel | knowledge_1 | scalpel, gland_taken |
+| 3.5 | Get the spirits | Taking them, The Long Night | scent_gland, deck4_open | spirits_found |
+| 3.6 | Make the repellent | `mix` at the synthesizer | gland_taken, spirits_found | repellent_made |
 | 4.1 | Cross the nursery | Reaching the Control Station | repellent | regulator_location |
 | 4.2 | Find out why the pumps stopped | Scanning the Pump Intake | regulator_location, scanner | fungus_needed |
 | 4.3 | Get the fungus | Taking it, Fungus House | fungus_needed | fungus |
@@ -168,7 +168,8 @@ A big open ship means players will find things out of order. In these cases the 
 | Crank (1.7) | Finding the stair door or the note | Go straight to 1.8 |
 | Power cell (2.4) | Meeting Ives | Ives sees it; go to 2.5 |
 | Scanner (3.2) | Visiting the lab | Go to 3.3 |
-| Spirits (3.5) | Needing solvent | Go to 3.6 |
+| Spirits (3.5) | Needing solvent | Go to 3.6 when the gland is cut |
+| A finished quest 2, from before quest 3 was built | 3.1 | PERI's wrist unit, or arriving on Deck 3, 4 or 5, starts it |
 | Fungus (4.3) | Scanning the intake | Scan, then go to 4.4 |
 | Heat torch (4.7) | Seeing the vault | Go to 4.8 on arrival |
 | Ice report (4.10) | Taking the regulator | Go to 5.1 when it is taken |
@@ -298,8 +299,8 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 **Learned while building Deck 6** (apply to every deck):
 
 - Room descriptions never change. Describe anything the player can alter through an item or a script.
-- `set_room_light` and moved or script-spawned creatures are **not saved**. Do not let the story depend
-  on them.
+- `set_room_light` and moved or script-spawned creatures **are saved** now. (They were not when Decks 6 and
+  3 were first built, so a few scripts there still repeat them. That does no harm.)
 - Give creatures in a group their own ids when scripts must tell them apart, as in the Drone Nest.
 - `pull`, `push`, `climb`, `enter` and other movement words cannot be item commands.
 - `advance_quest` can move a quest backward. Guard it with flags wherever things can be done out of order.
@@ -310,8 +311,6 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 
 - **A character exists only once their room has been prepared.** To move someone out of a room the
   player has not visited, run `set_room_light` on that room first, with the light it already has.
-- Moves are not saved, so spawn a character where they will usually be and repeat the move each time
-  it matters. Ives and the crawlway grille are the example.
 - **PERI is one shared conversation**, `shared/peri.toml`. Give each deck's terminal its own NPC with
   `dialogue_file = "shared/peri.toml"`.
 - One dialogue condition can hold one `flag`, one `not_flag` and one `item`. For two flags, use a list:
@@ -323,6 +322,33 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
   `ives_afraid`, `ives_friend`, `ives_told`, `ives_has_drawing`, `ives_treated`, `ives_twelve`,
   `told_truth_twelve`, `vents_sealed`, `vents_ignored`, `deck4_open`, `deck5_open`, `main_goal`.
 
+**Learned while building Decks 5 and 4** (apply to every deck):
+
+- **Scripts used in several places are files in `scripts/`**, run with
+  `{ op = "run_script_file", path = "scripts/..." }`. A `fail` inside one stops the caller too. The lift, the
+  start of quest 3 and leaving Deck 3 all work this way.
+- **The lift.** Each core has Lift Doors with `ride` (which buttons are lit) and one command for each deck
+  number. To add Deck N: write `scripts/lift_N.toml`, add its verb to every Lift Doors, and add it to
+  `scripts/lift_panel.toml`. On Deck 3 each button runs `scripts/leave_deck3.toml` first.
+- **Stairs past a locked deck.** The exit leads to the next deck, and its `on_exit` teleports the player on to
+  the one after while the deck is locked. See `d6_core` up and `d3_core` down.
+- **Starting a quest that older saves should also get:** put the start in a script file with its own flag, and
+  run it from several places. See `scripts/start_know_your_enemy.toml`.
+- **The mask.** Every place that raises Exposure by breathing starts with
+  `if_not_flag mask_on`, then `if_not_flag exp_<place>`. `mask_on` is a flag because a script cannot ask what
+  is worn. Being cocooned ignores the mask.
+- **Repellent** is a status, like the grease. Where a script checks `greased` for drones, check `repellent` as
+  well. Husks ignore both.
+- **Supplies that never run out** are scenery with an `on_get`: heat packs, masks, spirits.
+- **Exits that a script opens or shuts** need the long form, even when they start open:
+  `south = { to = "...", locked = false, desc = "..." }`.
+- **PERI's advice** by wrist unit is `scripts/peri_advice.toml`: add a line for each step of the main quest.
+- Flags later decks can use: `exposure_revealed`, `knowledge_1`, `insight_voss`, `repellent_made`,
+  `spirits_found`, `saw_missing_page`, `read_register` and `saw_fountain` (the two dates), `heard_voss`,
+  `husks_lured`, `husks_shut`, `both_husks_dead`, `killed_mimic`, `heard_cold_come`, `saw_deck4`, `saw_deck5`.
+- **Fights, from full health at level 3:** both husks together are won about half the time with a pry bar, 9
+  in 10 with either the bone saw or Ives's ductwork style, and nearly always with both. One mimic is safe.
+
 **The dead** (every deck with aliens):
 
 - The engine hides a creature at 0 HP. To leave a body, start its `kill_script` with
@@ -333,16 +359,19 @@ Checked against the engine and `wct/WORLD_MANUAL.md`:
 - A verb runs on the first match in the room, whatever name is typed. Where several bodies can lie in one
   room, give them one shared script that moves on to the next, as in the Drone Nest.
 - Flags: `studied_curled`, `studied_stiff`, `studied_climbing`, `studied_scarred`, `studied_pale`,
-  `studied_huge`, `studied_mess`, `studied_laundry`, `studied_bunks`.
+  `studied_huge`, `studied_mess`, `studied_laundry`, `studied_bunks`, `studied_stitched`, `studied_tall`,
+  `studied_worn`, `studied_mimic`.
 
 ## 12. Build order
 
 1. ~~Make the three engine changes and update the config.~~ Done.
 2. ~~Build Deck 6.~~ Done, and tested by script. The user has tried it.
 3. ~~Build Deck 3.~~ Done, and tested by script. It still needs a person to play it.
-4. Build Deck 5, with the parts of Deck 4 the main path needs. Then make the lift real (the `ride`
-   command on Deck 3's Lift Doors), start quest 3 where PERI hands over the wrist unit
-   (`shared/peri.toml`), and remove the "not built yet" lines in both places.
-5. Add the home base and survivors.
-6. Continue deck by deck in story order, running `tools/validate.py` and
+4. ~~Build Deck 5, with the parts of Deck 4 the main path needs, and the lift.~~ Done, and tested by script.
+   It still needs a person to play it.
+5. Add the home base and survivors: open Deck 4's port shutter (`d4_shutter_port`), then the Market Hall,
+   Kitchens and Storage, its mimics, and the revivals in Deck 6's Revival Ward.
+6. Build Deck 7. Start quest 4 at the end of `mix` (`d5_synthesizer`) and remove the "not been built yet" line
+   there. The starboard and aft wings of Deck 4 can wait until the story needs them.
+7. Continue deck by deck in story order, running `tools/validate.py` and
    `tools/critical_path.py` after each.

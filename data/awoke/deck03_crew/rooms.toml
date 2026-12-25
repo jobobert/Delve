@@ -11,7 +11,8 @@
 #   Backup Power Room - Terminal Room - Laundry
 #
 # Fore, Starboard, Aft and Port also join each other diagonally, as a ring.
-# The Core goes down to Deck 6. The Hideout does too, if Ives shows you the way.
+# The Core goes down to Deck 4, or to Deck 6 while 4 is locked. The Hideout goes down to Deck 6, if
+# Ives shows you the way. Every way off the deck runs scripts/leave_deck3.toml.
 #
 # Descriptions never change. Anything the player can alter (power, drones, Ives) is told by a
 # script or an item instead. This deck's coords sit 12 above Deck 6's so the maps do not overlap.
@@ -24,7 +25,7 @@
 #   none of these: asleep before power_10, awake and dangerous after it
 #
 # IVES spawns in his Hideout. Until ives_door is set, the Crawlway moves him to the far side of
-# the grille each time you come in. Moves are not saved, so this must be safe to repeat, and it is.
+# the grille each time you come in. It is safe to repeat.
 # A character only exists once their room has been prepared, so set_room_light comes first: it
 # prepares the Hideout and leaves its light as it was.
 
@@ -38,18 +39,17 @@ coord       = [0, 12]
 light       = 3
 exits = {
   north = "d3_fore", east = "d3_starboard", south = "d3_aft", west = "d3_port",
-  down = { to = "d6_core", on_exit = [
-    { op = "process_stop", process_id = "d3_walls" },
-    { op = "process_stop", process_id = "d3_tapping" },
-    { op = "if_flag", flag = "power_10", then = [ { op = "if_not_flag", flag = "vents_sealed", then = [ { op = "if_not_flag", flag = "vents_ignored", then = [
-      { op = "set_flag", flag = "vents_ignored" },
-      { op = "adjust_attr", name = "growth", amount = 5 },
-      { op = "message", text = "Behind you, something drops out of a vent, and then something else. Nobody is there to stop them. They are moving in." },
-    ] } ] } ] },
+  # One landing down is Deck 4. Until PERI unlocks it the climb goes on down to Deck 6.
+  down = { to = "d4_core", on_exit = [
+    { op = "run_script_file", path = "scripts/leave_deck3.toml" },
+    { op = "if_not_flag", flag = "deck4_open", then = [
+      { op = "teleport_player", room_id = "d6_core" },
+    ] },
   ] },
 }
 items = ["d3_corkboard", "d3_wrench", "d3_upper_door", "d3_lift_doors"]
 on_enter = [
+  { op = "run_script_file", path = "scripts/start_know_your_enemy.toml" },
   { op = "if_not_flag", flag = "deck3_started", then = [
     { op = "set_flag", flag = "deck3_started" },
     { op = "message", text = "Tap. Tap. Tap. It is louder here. Someone is knocking on a pipe with something small and hard, unhurried, like a person calling a cat." },
@@ -136,14 +136,14 @@ on_enter = [
       ] },
     ], else = [
       { op = "if_flag", flag = "power_10", then = [
-        { op = "if_status", effect = "greased", then = [
+        { op = "if_status", effect = "repellent", then = [ { op = "run_script_file", path = "scripts/drone_backs_off.toml" } ], else = [ { op = "if_status", effect = "greased", then = [
           { op = "message", text = "The drone is awake, and out. Its blind head swings toward you, stops, and swings away again. You might as well be a chair." },
         ], else = [
           { op = "message", text = "The drone is awake, and out. It has been waiting for something warmer than the pipes." },
           { op = "skill_check", skill = "stealth", dc = 12, on_fail = [
             { op = "damage", amount = 8, message = "It comes over the table and through the cups, straight at you. You kick it off and it scrabbles back." },
           ] },
-        ] },
+        ] } ] },
       ], else = [
         { op = "message", text = "There is a drone jammed halfway out of the vent, legs folded, furred white with frost. It does not move." },
       ] },
@@ -207,14 +207,14 @@ on_enter = [
       ] },
     ], else = [
       { op = "if_flag", flag = "power_10", then = [
-        { op = "if_status", effect = "greased", then = [
+        { op = "if_status", effect = "repellent", then = [ { op = "run_script_file", path = "scripts/drone_backs_off.toml" } ], else = [ { op = "if_status", effect = "greased", then = [
           { op = "message", text = "The drone is going along the bunks, one after another, pushing its head through each curtain. It passes so close that a leg brushes your boot. It does not stop." },
         ], else = [
           { op = "message", text = "The drone is going along the bunks, one after another, pushing its head through each curtain. It is looking for someone warm." },
           { op = "skill_check", skill = "stealth", dc = 12, on_fail = [
             { op = "damage", amount = 8, message = "It finds you. You go down between the bunks with its whole weight on your chest, and get a boot into it, and get up." },
           ] },
-        ] },
+        ] } ] },
       ], else = [
         { op = "message", text = "Something hangs out of the vent like a coat on a hook. It is a drone, stiff with frost." },
       ] },
@@ -303,14 +303,14 @@ on_enter = [
       ] },
     ], else = [
       { op = "if_flag", flag = "power_10", then = [
-        { op = "if_status", effect = "greased", then = [
+        { op = "if_status", effect = "repellent", then = [ { op = "run_script_file", path = "scripts/drone_backs_off.toml" } ], else = [ { op = "if_status", effect = "greased", then = [
           { op = "message", text = "Something long goes past on the other side of the sheets. It pauses, level with you. Then it goes on." },
         ], else = [
           { op = "message", text = "Something long is moving on the other side of the sheets." },
           { op = "skill_check", skill = "stealth", dc = 12, on_fail = [
             { op = "damage", amount = 8, message = "It comes through the cloth and takes you both into the machines. You tear the sheet off and it is already gone, back behind the next one." },
           ] },
-        ] },
+        ] } ] },
       ], else = [
         { op = "message", text = "You put a sheet aside and stop. Behind it a drone is wedged in the mouth of the vent, legs folded, white all over. Frost has joined it to the wall." },
       ] },
@@ -333,11 +333,11 @@ exits = {
 }
 items = ["d3_grille"]
 on_enter = [
-  { op = "if_not_flag", flag = "exp_crawlway", then = [
+  { op = "if_not_flag", flag = "mask_on", then = [ { op = "if_not_flag", flag = "exp_crawlway", then = [
     { op = "set_flag", flag = "exp_crawlway" },
     { op = "adjust_attr", name = "exposure", amount = 2 },
     { op = "message", text = "The air in here has been breathed before. It is thick, and very slightly sweet, like the silk." },
-  ] },
+  ] } ] },
   { op = "if_not_flag", flag = "ives_door", then = [
     { op = "set_room_light", room_id = "d3_hideout", value = 2 },
     { op = "move_npc", npc_id = "ives", to_room = "d3_crawlway" },
@@ -355,12 +355,7 @@ flags       = ["no_combat"]
 exits = {
   east = "d3_crawlway",
   down = { to = "d6_station", show_if = { op = "has_flag", flag = "ives_shortcut" }, on_exit = [
-    { op = "process_stop", process_id = "d3_walls" },
-    { op = "if_flag", flag = "power_10", then = [ { op = "if_not_flag", flag = "vents_sealed", then = [ { op = "if_not_flag", flag = "vents_ignored", then = [
-      { op = "set_flag", flag = "vents_ignored" },
-      { op = "adjust_attr", name = "growth", amount = 5 },
-      { op = "message", text = "Behind you, something drops out of a vent, and then something else. Nobody is there to stop them. They are moving in." },
-    ] } ] } ] },
+    { op = "run_script_file", path = "scripts/leave_deck3.toml" },
     { op = "message", text = "The ladder goes down behind the walls for a long way. You pass two gratings with no light behind them, and climb out through a vent near the floor." },
   ] },
 }
