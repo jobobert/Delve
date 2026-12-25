@@ -1,14 +1,12 @@
 """
-engine/defeat.py — Opt-in defeat handling for worlds with a [defeat] config table.
+engine/defeat.py — What happens when the player reaches 0 HP.
 
-Worlds without a [defeat] table never reach this module: combat, first strikes,
-hazards and status effects keep their original behaviour.
-
-With [defeat] set, every way of reaching 0 HP ends the same way: the player
-wakes in their bind room (last `town` room entered, else the start room) and the
-session continues. CommandProcessor._resolve_defeat() decides *when* to call
-this; the function below only changes state, so frontends see one PLAYER_DIED
-event after the player has already been moved and healed.
+Every way of getting there ends the same: the player wakes in their bind room (last
+`town` room entered, else the start room) and the session continues. A world's
+[defeat] table in config.toml changes the details; without one the defaults in
+world_config apply. CommandProcessor._resolve_defeat() decides *when* to call this;
+the function below only changes state, so frontends see one PLAYER_DIED event after
+the player has already been moved and healed.
 """
 
 from __future__ import annotations
@@ -34,7 +32,7 @@ def _leave_gear(player, world, cfg: dict) -> None:
         for slot, item in player.equipped.items()
     }
     if dropped:
-        world.drop_corpse(player.room_id, player.name, dropped, {},
+        world.drop_corpse(player.room_id, player.name, dropped,
                           keep=(cfg["gear"] == "kept"), label=cfg["gear_label"])
 
 
@@ -71,4 +69,4 @@ def handle_defeat(ctx) -> None:
         zone = world.zone_for_room(dest_id)
         if zone:
             world.evict_distant_zones(zone)
-    player.hp = player.max_hp
+    player.heal_fully()

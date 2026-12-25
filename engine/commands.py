@@ -14,10 +14,9 @@ the same dict.
 
 Item resolution
 ───────────────
-_resolve_item_inv(query) handles partial name matching across the player's
-inventory. It deduplicates identical items (same id) to avoid false ambiguity,
-and returns a sentinel _ALREADY_HANDLED when it has already emitted an error
-message (so callers don't double-report).
+_match_items(source, query) is the one place that decides which item a player meant:
+a full name beats part of a longer one, and items with the same name never need
+choosing between. When it returns _ALREADY_HANDLED it has asked "Did you mean ...?" itself.
 
 Door / exit handling
 ────────────────────
@@ -49,18 +48,22 @@ New command checklist (when adding a command):
 from __future__ import annotations
 import copy
 import random
+import re
 from typing import Callable
 from engine.events import EventBus, Event
 from engine.world import World, _short, _long
 from engine.player import (Player, item_on_use_effect, item_on_equip_message,
                             item_weight, effective_light, is_blind)
 from engine.combat import CombatSession
+from engine.defeat import handle_defeat
+from engine.harm import roll_hit, roll_opportunity
 from engine.msg import Msg, Tag
 from engine.room_flags import RoomFlags
 import engine.styles as styles_mod
 import engine.dialogue as dialogue_mod
 import engine.crafting  as crafting_mod
 import engine.quests as quests_mod
+import engine.saves as saves
 from engine.quests import QuestTracker
 from engine.script import GameContext, ScriptRunner
 from engine.processes import ProcessManager
@@ -94,8 +97,9 @@ _NO_TICK_COMMANDS: frozenset[str] = frozenset({
     "bank", "balance",
     # Meta
     "help",
-    "alias", "aliases",
-    "save",
+    "alias", "aliases", "unalias",
+    "companion",
+    "save", "quit", "exit",
 })
 
 DIRECTIONS = {
@@ -128,11 +132,11 @@ class CommandProcessor:
         self._input_fn = input_fn
         self._combat: CombatSession | None = None
         self._quit_requested = False
-        self._defeats        = 0   # [defeat] worlds only; see _resolve_defeat
+        self._defeats        = 0   # counts _resolve_defeat, so chained commands can stop
 
         # Build GameContext for scripts/dialogues/quests
         self._quests    = QuestTracker(player)
-        self._processes = ProcessManager(world._world_path, world._zone_state_dir)
+        self._processes = ProcessManager(world._world_path, player.name)
         self._ctx       = GameContext(player=player, world=world, bus=bus,
                                       quests=self._quests, processes=self._processes)
 
@@ -219,6 +223,20 @@ class CommandProcessor:
     def quit_requested(self) -> bool:
         return self._quit_requested
 
+    def close(self) -> None:
+        """Stop listening to the bus. Call before replacing this processor."""
+        self.bus.unsubscribe(Event.LOOK_ROOM, self._on_look_room)
+
+    def save_game(self) -> None:
+        """Store the character and everything they changed in the world, together."""
+        self.world.save_all_zone_state()
+        self._processes.save_state()
+        self.player.save()
+
+    def _report_save_problems(self) -> None:
+        for text in saves.store.take_problems():
+            self._out(Tag.ERROR, text)
+
     def process(self, raw: str) -> None:
         raw = raw.strip()
         if not raw:
@@ -244,18 +262,21 @@ class CommandProcessor:
             exp_parts = expanded.split(None, 1)
             verb  = exp_parts[0]
             args  = exp_parts[1] if len(exp_parts) > 1 else ""
+        # Reading something, or a word the game doesn't know, takes no time: room
+        # effects, status effects and world processes only move on when the player acts.
+        takes_time = verb not in _NO_TICK_COMMANDS
         handler = self._commands.get(verb)
         if handler:
             handler(verb, args)
         elif not self._try_item_command(verb, args):
             self._out(Tag.ERROR, f"Unknown command '{raw}'. Type 'help' for a list.")
+            takes_time = False
+        self._report_save_problems()
         # Before room effects: a healing room must not undo a defeat.
         if self._resolve_defeat():
             return
-        self._apply_room_effects()
-        # Passive/read-only commands don't advance status effect timers or
-        # deal damage_per_move — only movement and active commands count.
-        if verb not in _NO_TICK_COMMANDS:
+        if takes_time:
+            self._apply_room_effects()
             self._tick_status_effects()
             self._tick_temp_stats()
             self._apply_status_damage()
@@ -264,13 +285,9 @@ class CommandProcessor:
         self._resolve_defeat()
 
     def _resolve_defeat(self) -> bool:
-        """In worlds with a [defeat] table, wake a player who is at 0 HP.
-
-        Returns True if a defeat was handled. Always False in other worlds.
-        """
-        if _wc.DEFEAT is None or self.player.is_alive:
+        """Wake a player who is at 0 HP. Returns True if there was a defeat to handle."""
+        if self.player.is_alive:
             return False
-        from engine.defeat import handle_defeat
         self._defeats += 1
         self._combat = None
         handle_defeat(self._ctx)
@@ -279,7 +296,6 @@ class CommandProcessor:
             self._update_companion_location(room)
         self.bus.emit(Event.PLAYER_DIED)   # frontends show the notice and look
         if _wc.DEFEAT["script"]:
-            from engine.script import ScriptRunner
             ScriptRunner(self._ctx).run(_wc.DEFEAT["script"])
         return True
 
@@ -292,6 +308,7 @@ class CommandProcessor:
         """Call once after the processor is ready. Shows the starting room and,
         for brand-new players, fires the start room's on_enter script."""
         self.do_look()
+        self._report_save_problems()
         if new_player:
             room = self.world.prepare_room(self.player.room_id, self.player)
             if room:
@@ -337,15 +354,13 @@ class CommandProcessor:
     # ── Room effect hooks ────────────────────────────────────────────────────────
 
     def _apply_room_effects(self) -> None:
-        """Called after every command. Applies passive room flag effects."""
+        """Applies passive room flag effects after each command that takes time."""
         room = self._current_room()
         if not room:
             return
         if RoomFlags.has(room, RoomFlags.HEALING):
-            rate = room.get("heal_rate", 5)
-            if self.player.hp < self.player.max_hp:
-                healed = min(rate, self.player.max_hp - self.player.hp)
-                self.player.hp += healed
+            healed = self.player.heal(room.get("heal_rate", 5))
+            if healed:
                 self._out(Tag.SYSTEM, f"The air soothes your wounds. (+{healed} HP)")
         if RoomFlags.has(room, RoomFlags.HAZARD):
             # Passive hazard damage — bypassed if player has an exemption flag
@@ -356,11 +371,9 @@ class CommandProcessor:
             if chance < 1.0 and random.random() >= chance:
                 return
             dmg = room.get("hazard_damage", 2)
-            self.player.hp -= dmg
+            self.player.hurt(dmg)
             msg = room.get("hazard_message", "The environment bites at you.")
             self._out(Tag.COMBAT_RECV, f"{msg} (-{dmg} HP)")
-            if not self.player.is_alive and _wc.DEFEAT is None:
-                self._out(Tag.COMBAT_DEATH, "The hazard claims you.")
 
     def _check_hostile_npcs(self) -> None:
         """On room entry: hostile NPCs growl a warning and land a free first strike."""
@@ -372,22 +385,14 @@ class CommandProcessor:
         hostile = [n for n in room.get("_npcs", [])
                    if n.get("hp", 1) > 0 and n.get("hostile", False)]
         for npc in hostile:
-            n_atk = npc.get("attack", 5)
-            p_def = self.player.effective_defense
-            dmg   = max(1, n_atk - p_def + random.randint(-2, 4))
+            dmg = roll_hit(npc.get("attack", 5), self.player.effective_defense)
             self._out(Tag.COMBAT_RECV,
                       f"{npc['name']} lunges at you before you can react!")
-            self.player.hp -= dmg
+            self.player.hurt(dmg)
             self._out(Tag.COMBAT_RECV,
-                      f"  ...for {dmg} damage. ({self.player.hp}/{self.player.max_hp} HP)")
+                      f"  ...for {dmg} damage. ({self.player.hp}/{self.player.effective_max_hp} HP)")
             if not self.player.is_alive:
-                if _wc.DEFEAT is not None:
-                    return   # _resolve_defeat takes over
-                from engine.msg import Msg
-                self._out(Tag.COMBAT_DEATH, "You have been slain.")
-                self._out(Tag.COMBAT_DEATH, "GAME OVER")
-                self._quit_requested = True
-                return
+                return   # _resolve_defeat takes over
 
     # ── Resolvers ────────────────────────────────────────────────────────────────
 
@@ -449,62 +454,42 @@ class CommandProcessor:
 
         return None
 
-    def _resolve_item_room(self, target: str) -> "tuple[int, dict] | tuple[None, None]":
-        """Find an item on the ground by partial name.
-        Returns (index, item) on unique match, (None, None) otherwise.
-        Emits AMBIGUOUS if multiple items match.
-        """
-        room    = self._current_room()
-        matches = [
-            (i, item) for i, item in enumerate(room.get("items", []))
-            if target in item.get("name", "").lower()
-        ]
-        if len(matches) == 1:
-            return matches[0]
-        if len(matches) > 1:
-            names = ", ".join(item["name"] for _, item in matches)
-            self._out(Tag.AMBIGUOUS, f"Did you mean: {names}?")
-        return None, None
+    def _resolve_item_room(self, target: str) -> "dict | None | object":
+        """Find an item on the ground. See _match_items for what is returned."""
+        return self._match_items(self._current_room().get("items", []), target)
 
     # Sentinel returned when a resolver already emitted its own error message.
     # Callers must check `result is _ALREADY_HANDLED` and stay silent.
     # (Defined as a class attribute so it is a stable singleton.)
     _ALREADY_HANDLED: object = object()
 
-    def _resolve_item(self, source: list, target: str) -> "dict | None | object":
-        """Find an item in source list by partial name.
+    def _match_items(self, source: list, query: str) -> "dict | None | object":
+        """Find the item a player means by a name or part of one.
 
         Returns:
-          item dict            — unique unambiguous match
-          _ALREADY_HANDLED     — multiple distinct items matched; AMBIGUOUS
-                                 message already emitted; caller must be silent
-          None                 — no match at all; caller should emit an error
+          item dict            — the match; a spare copy before one being worn
+          _ALREADY_HANDLED     — several different items matched and the player has been
+                                 asked which; the caller must be silent
+          None                 — no match; the caller should say so
         """
-        matches = [
-            item for item in source
-            if target in item.get("name", "").lower()
-        ]
-        if len(matches) == 1:
-            return matches[0]
-        if len(matches) > 1:
-            # Deduplicate by item id — if all matches are the same item type,
-            # just return the first one (player has duplicates, any will do).
-            distinct_ids = {i.get("id", i.get("name", "")) for i in matches}
-            if len(distinct_ids) == 1:
-                return matches[0]   # identical duplicates — pick the first
-            # Genuinely different items match the query → ask for clarification
-            names = ", ".join(dict.fromkeys(i["name"] for i in matches))
-            self._out(Tag.AMBIGUOUS, f"Did you mean: {names}?")
+        query   = query.strip().lower()
+        matches = [i for i in source if query in i.get("name", "").lower()]
+        matches = [i for i in matches if i["name"].lower() == query] or matches
+        if not matches:
+            return None
+        names = dict.fromkeys(i["name"] for i in matches)
+        if len(names) > 1:
+            self._out(Tag.AMBIGUOUS, f"Did you mean: {', '.join(names)}?")
             return self._ALREADY_HANDLED
-        return None
+        return min(matches, key=self.player.is_equipped)
 
     def _resolve_item_bank(self, target: str) -> "dict | None | object":
         """Find an item in player.bank by partial name."""
-        return self._resolve_item(self.player.bank, target)
+        return self._match_items(self.player.bank, target)
 
     def _resolve_item_inv(self, target: str) -> "dict | None | object":
         """Find an item in player.inventory by partial name."""
-        return self._resolve_item(self.player.inventory, target)
+        return self._match_items(self.player.inventory, target)
 
     # ── Commands ─────────────────────────────────────────────────────────────────
 
@@ -628,23 +613,16 @@ class CommandProcessor:
             self._out(Tag.SYSTEM, "It is too dark to make that out.")
             return
 
-        # Check room items
-        for item in room.get("items", []):
-            if target in item.get("name", "").lower():
-                self._blank()
-                self._out(Tag.ITEM,      item["name"])
-                self._out(Tag.ROOM_DESC, _long(item))
-                self._item_stats(item)
-                return
-
-        # Check inventory
-        for item in self.player.inventory:
-            if target in item.get("name", "").lower():
-                self._blank()
-                self._out(Tag.ITEM,      item["name"])
-                self._out(Tag.ROOM_DESC, _long(item))
-                self._item_stats(item)
-                return
+        # Items here, then carried. A full name beats part of a longer one.
+        items = room.get("items", []) + self.player.inventory
+        found = next((i for i in items if i.get("name", "").lower() == target), None) \
+             or next((i for i in items if target in i.get("name", "").lower()), None)
+        if found:
+            self._blank()
+            self._out(Tag.ITEM,      found["name"])
+            self._out(Tag.ROOM_DESC, _long(found))
+            self._item_stats(found)
+            return
 
         # Check live NPCs in room
         alive = [n for n in room.get("_npcs", []) if n.get("hp", 1) > 0]
@@ -778,7 +756,7 @@ class CommandProcessor:
             if on_exit:
                 from engine.script import ScriptRunner
                 ScriptRunner(self._ctx).run(on_exit)
-        if _wc.DEFEAT is not None and not self.player.is_alive:
+        if not self.player.is_alive:
             return   # an on_exit script felled the player; _resolve_defeat takes over
         # prepare_room triggers zone loading if the destination is in an unloaded zone
         dest = self.world.prepare_room(dest_id, self.player)
@@ -803,7 +781,7 @@ class CommandProcessor:
             self.world.evict_distant_zones(current_zone)
         self.do_look()
         self._check_hostile_npcs()
-        if _wc.DEFEAT is not None and not self.player.is_alive:
+        if not self.player.is_alive:
             return   # felled on arrival: don't run this room's story
         # Run room on_enter scripts (skill checks, status effects, story beats)
         self._run_room_on_enter(dest)
@@ -922,12 +900,10 @@ class CommandProcessor:
                 continue
             if se_def["id"] not in self.player.status_effects:
                 continue
-            self.player.hp = max(0, self.player.hp - dmg)
+            self.player.hurt(dmg)
             self._out(Tag.COMBAT_RECV,
                       f"{se_def['label']} damages you. "
-                      f"(-{dmg} HP — {self.player.hp}/{self.player.max_hp})")
-            if not self.player.is_alive and _wc.DEFEAT is None:
-                self._out(Tag.COMBAT_DEATH, f"The {se_def['id']} claims you.")
+                      f"(-{dmg} HP — {self.player.hp}/{self.player.effective_max_hp})")
 
     def _tick_npc_combat(self) -> None:
         """Hostile NPCs with attacks_npcs=True deal tick damage to non-hostile NPCs
@@ -950,9 +926,7 @@ class CommandProcessor:
             target = next((t for t in non_hostiles if t not in fled), None)
             if target is None:
                 break
-            atk  = aggressor.get("attack", 2)
-            def_ = target.get("defense", 1)
-            dmg  = max(1, atk - def_ + random.randint(-2, 3))
+            dmg = roll_hit(aggressor.get("attack", 2), target.get("defense", 1), -2, 3)
             target["hp"] = max(1, target["hp"] - dmg)
             self._out(Tag.COMBAT_HIT,
                 f"{aggressor.get('name', 'the enemy')} attacks "
@@ -962,10 +936,7 @@ class CommandProcessor:
                 self._out(Tag.COMBAT_RECV,
                     f"{target.get('name', 'someone')} flees from the fight!")
         for f in fled:
-            try:
-                room["_npcs"].remove(f)
-            except ValueError:
-                pass
+            self.world.npc_flees(room, f)
 
     def _cmd_status(self, verb: str, args: str) -> None:
         """Combined character sheet: stats + equipped + inventory in one view."""
@@ -981,9 +952,9 @@ class CommandProcessor:
 
         # ── Vitals ───────────────────────────────────────────────────
         hp_bar_len = 16
-        filled = int(hp_bar_len * p.hp / max(p.max_hp, 1))
+        filled = int(hp_bar_len * p.hp / max(p.effective_max_hp, 1))
         bar    = "█" * filled + "░" * (hp_bar_len - filled)
-        self._out(Tag.STATS, f"  HP  [{bar}] {p.hp}/{p.max_hp}")
+        self._out(Tag.STATS, f"  HP  [{bar}] {p.hp}/{p.effective_max_hp}")
         currency = f"   {_wc.CURRENCY_NAME.title()}: {p.gold}" if _wc.USE_CURRENCY else ""
         self._out(Tag.STATS, f"  XP  {p.xp}/{p.xp_next}{currency}")
 
@@ -1107,7 +1078,9 @@ class CommandProcessor:
             return
         room   = self._current_room()
         target = args.lower()
-        found_idx, found_item = self._resolve_item_room(target)
+        found_item = self._resolve_item_room(target)
+        if found_item is self._ALREADY_HANDLED:
+            return
         if found_item is None:
             self._out(Tag.ERROR, f"You don't see '{args}' here.")
             return
@@ -1131,7 +1104,7 @@ class CommandProcessor:
                       f"Too heavy! Carrying {curr}/{cap} stones. "
                       f"{found_item['name']} weighs {w}.")
             return
-        room["items"].pop(found_idx)
+        room["items"] = [i for i in room["items"] if i is not found_item]
         # Auto-convert gold_value items to gold instead of carrying them
         gold_val = found_item.get("gold_value", 0)
         if gold_val:
@@ -1162,9 +1135,6 @@ class CommandProcessor:
         if not item:
             self._out(Tag.ERROR, f"You aren't carrying '{args}'.")
             return
-        for slot, eq in self.player.equipped.items():
-            if eq and eq.get("id") == item.get("id"):
-                self.player.equipped[slot] = None
         self.player.remove_item(item)
         self._current_room().setdefault("items", []).append(item)
         self._out(Tag.ITEM, f"You drop {item['name']}.")
@@ -1204,22 +1174,14 @@ class CommandProcessor:
             else:
                 chance = 0.35
             if random.random() < chance:
-                # Quick retaliation — use combat module's npc_attack helper
-                import engine.combat as combat_mod
-                dmg = combat_mod.npc_damage(npc, self.player)
+                dmg = roll_opportunity(npc.get("attack", 5), self.player.effective_defense)
                 if dmg > 0:
-                    self.player.hp -= dmg
+                    self.player.hurt(dmg)
                     self._out(Tag.COMBAT_RECV,
                               f"{npc['name']} takes advantage while you're {action}! "
                               f"(-{dmg} HP)")
                     if not self.player.is_alive:
-                        if _wc.DEFEAT is not None:
-                            return   # _resolve_defeat takes over
-                        self._out(Tag.COMBAT_DEATH,
-                                  f"{npc['name']} cuts you down while you fumble.")
-                        self.bus.emit(Event.PLAYER_DIED, None)
-                        self._quit_requested = True
-                        return
+                        return   # _resolve_defeat takes over
                 else:
                     self._out(Tag.SYSTEM,
                               f"{npc['name']} swipes at you while you're {action}, but misses.")
@@ -1242,9 +1204,13 @@ class CommandProcessor:
             return
         # Unequip whatever is already in that slot
         old_item = self.player.equipped.get(slot)
+        if old_item is item:
+            self._out(Tag.ERROR, f"{item['name']} is already equipped.")
+            return
         if old_item:
             self._out(Tag.ITEM_EQUIP, f"You remove {old_item['name']}.")
         self.player.equipped[slot] = item
+        self.player.hp = min(self.player.hp, self.player.effective_max_hp)
         self._out(Tag.ITEM_EQUIP, f"You equip {item['name']} [{slot}].")
         msg = item_on_equip_message(item)
         if msg:
@@ -1259,7 +1225,7 @@ class CommandProcessor:
                 if eq is None:
                     self._out(Tag.ERROR, f"Nothing equipped in {slot} slot.")
                     return
-                self.player.equipped[slot] = None
+                self.player.unequip(eq)
                 self._out(Tag.ITEM_EQUIP, f"You unequip {eq['name']}.")
                 self._maybe_free_npc_attack("removing gear")
                 return
@@ -1288,9 +1254,6 @@ class CommandProcessor:
                 or self._combat.npc is not npc):
             self._combat = CombatSession(self.player, npc, self.bus, room, ctx=self._ctx)
         self._combat.player_attack()
-        if (self._combat.done and not self._combat.player_won
-                and _wc.DEFEAT is None):
-            self._quit_requested = True
 
     def _cmd_talk(self, verb: str, args: str) -> None:
         if not args:
@@ -1308,9 +1271,7 @@ class CommandProcessor:
 
 
     def _cmd_save(self, verb: str, args: str) -> None:
-        self.player.save()
-        self.world.save_all_zone_state()
-        self._processes.save_state()
+        self.save_game()
         self._out(Tag.SYSTEM, "Character saved.")
 
     # ── Companion system ──────────────────────────────────────────────────────
@@ -1787,10 +1748,9 @@ class CommandProcessor:
         for fx in all_fx:
             heal = int(fx.get("heal", 0))
             if heal:
-                if self.player.hp < self.player.max_hp:
-                    before = self.player.hp
-                    self.player.hp = min(self.player.max_hp, self.player.hp + heal)
-                    messages.append(f"+{self.player.hp - before} HP ({self.player.hp}/{self.player.max_hp})")
+                healed = self.player.heal(heal)
+                if healed:
+                    messages.append(f"+{healed} HP ({self.player.hp}/{self.player.effective_max_hp})")
                     used = True
             special = fx.get("special", "")
             if special.startswith("clear_status_"):
@@ -1834,6 +1794,7 @@ class CommandProcessor:
 
     def _cmd_unlock(self, verb: str, args: str) -> None:
         direction = args.strip().lower() or "north"
+        direction = DIRECTIONS.get(direction, direction)
         door, dest_id = self._find_door_exit(direction)
         if not door:
             self._out(Tag.DOOR, f"There's no lockable door to the {direction}.")
@@ -1849,7 +1810,7 @@ class CommandProcessor:
             return
         door["locked"] = False
         # Also unlock the matching exit in the destination room (two-way unlock)
-        dest_room = self.world.get_room(dest_id)
+        dest_room = self.world.load_room(dest_id)
         if dest_room:
             for ex_val in dest_room.get("exits", {}).values():
                 if isinstance(ex_val, dict) and ex_val.get("lock_tag") == lock_tag:
@@ -1867,6 +1828,7 @@ class CommandProcessor:
 
     def _cmd_lock(self, verb: str, args: str) -> None:
         direction = args.strip().lower() or "north"
+        direction = DIRECTIONS.get(direction, direction)
         door, dest_id = self._find_door_exit(direction)
         if not door:
             self._out(Tag.DOOR, f"There's no lockable door to the {direction}.")
@@ -1880,7 +1842,7 @@ class CommandProcessor:
             self._out(Tag.DOOR, f"You don't have the right key.")
             return
         door["locked"] = True
-        dest_room = self.world.get_room(dest_id)
+        dest_room = self.world.load_room(dest_id)
         if dest_room:
             for ex_val in dest_room.get("exits", {}).values():
                 if isinstance(ex_val, dict) and ex_val.get("lock_tag") == lock_tag:
@@ -1905,6 +1867,13 @@ class CommandProcessor:
                 return npc
         return None
 
+    def _shop_price(self, base_price: int) -> "tuple[int, str]":
+        """What this player pays, and a note when their reputation changed it."""
+        import engine.prestige as prestige_mod
+        mod  = prestige_mod.shop_modifier(self.player.prestige)
+        note = " (prestige discount)" if mod < 1.0 else " (prestige surcharge)" if mod > 1.0 else ""
+        return max(1, int(base_price * mod)), note
+
     def _cmd_list(self, verb: str, args: str) -> None:
         npc = self._shop_npc()
         if not npc:
@@ -1917,7 +1886,7 @@ class CommandProcessor:
         self._out(Tag.SHOP, f"  {'─'*22} {'─'*6}  {'─'*24}")
         for entry in npc.get("shop", []):
             item_id = entry.get("item_id", "")
-            price   = entry.get("price", 0)
+            price, _ = self._shop_price(entry.get("price", 0))
             tmpl    = self.world.items.get(item_id)
             if tmpl:
                 w = item_weight(tmpl)
@@ -1935,36 +1904,15 @@ class CommandProcessor:
             self._out(Tag.ERROR, "There's no one here to buy from.")
             return
         target = args.lower()
-        # Find matching entry
-        matches = [
-            e for e in npc.get("shop", [])
-            if target in self.world.items.get(e.get("item_id",""), {}).get("name","").lower()
-        ]
-        if not matches:
+        entries = {e.get("item_id", ""): e for e in npc.get("shop", [])}
+        tmpl    = self._match_items([self.world.items[i] for i in entries if i in self.world.items],
+                                    target)
+        if tmpl is self._ALREADY_HANDLED:
+            return
+        if tmpl is None:
             self._out(Tag.ERROR, f"'{args}' isn't sold here.")
             return
-        if len(matches) > 1:
-            names = ", ".join(
-                self.world.items[e["item_id"]]["name"]
-                for e in matches if e["item_id"] in self.world.items
-            )
-            self._out(Tag.AMBIGUOUS, f"Did you mean: {names}?")
-            return
-        entry      = matches[0]
-        base_price = entry.get("price", 0)
-        item_id    = entry.get("item_id", "")
-        tmpl       = self.world.items.get(item_id)
-        if not tmpl:
-            self._out(Tag.ERROR, "That item doesn't exist (data error).")
-            return
-        import engine.prestige as prestige_mod
-        mod   = prestige_mod.shop_modifier(self.player.prestige)
-        price = max(1, int(base_price * mod))
-        price_note = ""
-        if mod < 1.0:
-            price_note = " (prestige discount)"
-        elif mod > 1.0:
-            price_note = " (prestige surcharge)"
+        price, price_note = self._shop_price(entries[tmpl["id"]].get("price", 0))
         cur = _wc.CURRENCY_NAME
         if self.player.gold < price:
             self._out(Tag.ERROR,
@@ -2010,10 +1958,6 @@ class CommandProcessor:
             buy_price = 2 if item.get("slot") in ("weapon","armor") else 0
         sell_price = max(1, buy_price // 2)
         self.player.remove_item(item)
-        # Un-equip if equipped
-        for slot, eq in self.player.equipped.items():
-            if eq and eq.get("id") == item.get("id"):
-                self.player.equipped[slot] = None
         self.player.gold += sell_price
         cur = _wc.CURRENCY_NAME
         self._out(Tag.SHOP,
@@ -2065,12 +2009,11 @@ class CommandProcessor:
 
         # Heal and report
         if is_inn:
-            self.player.hp = self.player.max_hp
+            self.player.heal_fully()
             self._out(Tag.SYSTEM, "You find a comfortable bed and sleep deeply.")
         else:
             # Camping: partial heal — restore up to half max HP
-            self.player.hp = min(self.player.max_hp,
-                                 self.player.hp + self.player.max_hp // 2)
+            self.player.heal(self.player.effective_max_hp // 2)
             self._out(Tag.SYSTEM,
                       "You make camp and rest through the night.")
 
@@ -2089,11 +2032,11 @@ class CommandProcessor:
         if is_inn:
             self._out(Tag.SYSTEM,
                       f"You wake rested and restored. "
-                      f"({self.player.hp}/{self.player.max_hp} HP)")
+                      f"({self.player.hp}/{self.player.effective_max_hp} HP)")
         else:
             self._out(Tag.SYSTEM,
                       f"You wake stiff but somewhat rested. "
-                      f"({self.player.hp}/{self.player.max_hp} HP)")
+                      f"({self.player.hp}/{self.player.effective_max_hp} HP)")
 
         # Companion recovery
         self._companion_rest_recovery()
@@ -2404,8 +2347,7 @@ class CommandProcessor:
                 self._out(Tag.SYSTEM, f"    ► Return to {npc_name} and type 'collect'")
 
     def _cmd_quit(self, verb: str, args: str) -> None:
-        self.player.save()
-        self.world.save_all_zone_state()
+        self.save_game()
         self._out(Tag.SYSTEM, "Farewell. Your progress has been saved.")
         self._quit_requested = True
 
@@ -2492,6 +2434,18 @@ class CommandProcessor:
                 label = " <- current" if slots == current else (" <- next" if slots == next_slots else "")
                 self._out(Tag.SYSTEM, f"    {slots:3} slots  —  {c} {cur}{label}")
 
+    def _currency_amount(self, args: str, available: int) -> "int | None":
+        """The amount in 'gold 50', 'gold', 'gold all' or 'all gold'; None if args isn't
+        about money, such as 'golden idol'. "gold" works whatever the world's currency."""
+        money = "|".join({"gold", re.escape(_wc.CURRENCY_NAME.lower())})
+        text  = args.strip().lower()
+        if re.fullmatch(rf"all (?:{money})", text):
+            return available
+        m = re.fullmatch(rf"(?:{money})(?:\s+(all|-?\d+))?", text)
+        if not m:
+            return None
+        return available if m.group(1) in (None, "all") else int(m.group(1))
+
     def _cmd_deposit(self, verb: str, args: str) -> None:
         """deposit <item>  — Move an item from inventory to your bank account.
         deposit gold <N>   — Store gold in your account.
@@ -2504,29 +2458,8 @@ class CommandProcessor:
             self._out(Tag.ERROR, f"Deposit what? (e.g. 'deposit sword' or 'deposit {cur} 50')")
             return
         # ── Gold deposit ───────────────────────────────────────────────────────
-        cur        = _wc.CURRENCY_NAME
-        lower_args = args.strip().lower()
-        # Normalise legacy "gold" keyword to the world's currency name
-        if lower_args.startswith("gold"):
-            lower_args = cur.lower() + lower_args[4:]
-        cur_kw = cur.lower()
-        if lower_args in (f"all {cur_kw}", f"{cur_kw} all"):
-            amount = self.player.gold
-        elif lower_args.startswith(cur_kw):
-            rest = lower_args[len(cur_kw):].strip()
-            if not rest or rest == "all":
-                amount = self.player.gold
-            else:
-                try:
-                    amount = int(rest)
-                except ValueError:
-                    amount = None
-            if amount is None:
-                self._out(Tag.ERROR, f"deposit {cur} <amount>  — e.g. 'deposit {cur} 50'")
-                return
-        else:
-            amount = None   # not a currency deposit — fall through to item logic
-
+        cur    = _wc.CURRENCY_NAME
+        amount = self._currency_amount(args, self.player.gold)
         if amount is not None:
             if amount <= 0:
                 self._out(Tag.ERROR, "Specify a positive amount to deposit.")
@@ -2547,19 +2480,15 @@ class CommandProcessor:
             return
         if item is self._ALREADY_HANDLED:
             return  # ambiguous — message already emitted
-        # Unequip first if needed
-        for slot, eq in self.player.equipped.items():
-            if eq is item:
-                self.player.equipped[slot] = None
-                self._out(Tag.SYSTEM, f"You unequip {item['name']} first.")
-                break
         max_slots = self.player.bank_slots
         if len(self.player.bank) >= max_slots:
             self._out(Tag.ERROR,
                       f"Your account is full ({max_slots} slots). "
                       f"Ask the banker about expanding your account.")
             return
-        self.player.inventory.remove(item)
+        if self.player.is_equipped(item):
+            self._out(Tag.SYSTEM, f"You unequip {item['name']} first.")
+        self.player.remove_item(item)
         self.player.bank.append(item)
         self._out(Tag.SYSTEM,
                   f"You deposit {item['name']} with the banker. "
@@ -2576,29 +2505,8 @@ class CommandProcessor:
             self._out(Tag.ERROR, f"Withdraw what? (e.g. 'withdraw sword' or 'withdraw {cur} 50')")
             return
         # ── Gold withdrawal ────────────────────────────────────────────────────
-        cur        = _wc.CURRENCY_NAME
-        lower_args = args.strip().lower()
-        # Normalise legacy "gold" keyword to the world's currency name
-        if lower_args.startswith("gold"):
-            lower_args = cur.lower() + lower_args[4:]
-        cur_kw = cur.lower()
-        if lower_args in (f"all {cur_kw}", f"{cur_kw} all"):
-            amount = getattr(self.player, "banked_gold", 0)
-        elif lower_args.startswith(cur_kw):
-            rest = lower_args[len(cur_kw):].strip()
-            if not rest or rest == "all":
-                amount = getattr(self.player, "banked_gold", 0)
-            else:
-                try:
-                    amount = int(rest)
-                except ValueError:
-                    amount = None
-            if amount is None:
-                self._out(Tag.ERROR, f"withdraw {cur} <amount>  — e.g. 'withdraw {cur} 50'")
-                return
-        else:
-            amount = None
-
+        cur    = _wc.CURRENCY_NAME
+        amount = self._currency_amount(args, getattr(self.player, "banked_gold", 0))
         if amount is not None:
             banked = getattr(self.player, "banked_gold", 0)
             if amount <= 0:
@@ -2625,7 +2533,7 @@ class CommandProcessor:
                       f"You can't carry {item['name']} — too heavy. "
                       f"({self.player.current_weight}/{self.player.carry_capacity} stones)")
             return
-        self.player.bank.remove(item)
+        self.player.bank = [i for i in self.player.bank if i is not item]
         self.player.inventory.append(item)
         self._out(Tag.SYSTEM,
                   f"You withdraw {item['name']} from the bank. "
@@ -2650,25 +2558,25 @@ class CommandProcessor:
             self._out(Tag.SYSTEM, "The corpse is empty.")
             self.world.remove_corpse(self.player.room_id, target)
             return
-        taken, skipped = [], []
+        taken, left = [], []
         for item in items:
             if self.player.can_carry(item):
                 self.player.inventory.append(item)
                 taken.append(item["name"])
             else:
-                skipped.append(item["name"])
+                left.append(item)
         if taken:
             self._out(Tag.ITEM,
                       f"You recover: {', '.join(taken)}.")
-        if skipped:
+        if left:
             self._out(Tag.ERROR,
-                      f"Too heavy to carry: {', '.join(skipped)}. "
+                      f"Too heavy to carry: {', '.join(i['name'] for i in left)}. "
                       f"({self.player.current_weight}/{self.player.carry_capacity} stones)")
-        if not skipped:
+        if not left:
             self.world.remove_corpse(self.player.room_id, target)
         else:
             # Leave remaining items on corpse
-            target["items"] = [i for i in items if i["name"] in skipped]
+            target["items"] = left
 
     # ── Aliases / hotkeys ─────────────────────────────────────────────────────
 
@@ -2715,7 +2623,7 @@ class CommandProcessor:
         self.player.aliases[word] = expansion
         self._out(Tag.SYSTEM, f"  Alias set: '{word}' → '{expansion}'")
         self._out(Tag.SYSTEM, "  (saved with your character)")
-        self.player.save()
+        self.save_game()
 
     def _cmd_unalias(self, verb: str, args: str) -> None:
         """unalias <word>  — Remove an alias."""
@@ -2726,7 +2634,7 @@ class CommandProcessor:
         if word in self.player.aliases:
             del self.player.aliases[word]
             self._out(Tag.SYSTEM, f"  Alias '{word}' removed.")
-            self.player.save()
+            self.save_game()
         else:
             self._out(Tag.ERROR, f"No alias '{word}' found.")
 
@@ -2904,11 +2812,7 @@ class CommandProcessor:
         room = self._current_room()
         if not room:
             return
-        npc = next(
-            (n for n in room.get("_npcs", [])
-             if n.get("hp", 1) > 0 and npc_part in n.get("name", "").lower()),
-            None
-        )
+        npc = self._resolve_npc(npc_part)
         if not npc:
             self._out(Tag.ERROR, f"There's no '{npc_part}' here.")
             return
@@ -2933,7 +2837,7 @@ class CommandProcessor:
         accepts = npc.get("give_accepts", [])
         for entry in accepts:
             if entry.get("item_id") == item_id:
-                self.player.inventory.remove(item)
+                self.player.remove_item(item)
                 msg = entry.get("message", f"You hand {item.get('name', item_id)} to {npc_name}.")
                 self._out(Tag.ITEM, msg)
                 script_ops = entry.get("script", [])
@@ -2948,7 +2852,7 @@ class CommandProcessor:
             return
 
         # Transfer item
-        self.player.inventory.remove(item)
+        self.player.remove_item(item)
         now_started = crafting_mod.add_material(self.player, matching, item_id)
 
         self._out(Tag.ITEM,

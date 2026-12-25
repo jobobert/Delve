@@ -30,7 +30,7 @@ DATA_DIR     = ROOT / "data"
 FRONTEND_DIR = Path(__file__).parent
 
 sys.path.insert(0, str(ROOT))
-from engine.toml_io import load as toml_load
+import engine.saves as saves
 import engine.world_config as wc
 
 
@@ -118,7 +118,7 @@ class GameSession:
     Event dicts pushed to ``output_queue``:
       {"type": "msg",         "tag": str, "text": str}   — engine Msg
       {"type": "prompt",      "text": str}                — blocking input prompt
-      {"type": "player_died"}                             — player HP reached 0
+      {"type": "player_died", "title": str}               — player HP reached 0
       {"type": "error",       "text": str}                — engine crash
       {"type": "quit"}                                    — session ended
     """
@@ -160,9 +160,9 @@ class GameSession:
                 player = Player.create_new(self.player_name)
                 player.world_id = self.world_path.name
                 player.room_id  = world.start_room
-                player.save()
-
             world.attach_player(player)
+            if new_player:
+                player.save()
             self._player    = player
             self._processor = CommandProcessor(world, player, bus,
                                                input_fn=self._input_fn)
@@ -266,10 +266,7 @@ class GameSession:
         self.output_queue.put({"type": "msg", "tag": msg.tag, "text": msg.text})
 
     def _on_player_died(self) -> None:
-        event = {"type": "player_died"}
-        if wc.DEFEAT is not None:
-            event["title"] = wc.DEFEAT["title"]
-        self.output_queue.put(event)
+        self.output_queue.put({"type": "player_died", "title": wc.DEFEAT["title"]})
         if self._processor:
             self._processor.process("look")
 
@@ -287,7 +284,7 @@ class GameSession:
             "world":  self.world_path.name,
             "player": p.name    if p else "",
             "hp":     p.hp      if p else 0,
-            "max_hp": p.max_hp  if p else 0,
+            "max_hp": p.effective_max_hp if p else 0,
             "room":   p.room_id if p else "",
         }
 
@@ -304,7 +301,6 @@ class GameHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -329,7 +325,6 @@ class GameHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control",                "no-cache")
         self.send_header("Connection",                   "keep-alive")
         self.send_header("X-Accel-Buffering",            "no")
-        self.send_header("Access-Control-Allow-Origin",  "*")
         self.end_headers()
 
         if not session:
@@ -355,9 +350,26 @@ class GameHandler(BaseHTTPRequestHandler):
             except OSError:
                 break
 
+    def _refuse_outsiders(self) -> bool:
+        """Refuse requests that did not come from the game's own page.
+
+        Any website open in the same browser can send requests to localhost. The Host
+        check stops a site that points its own name at this computer; the Origin check
+        stops the rest.
+        """
+        host   = self.headers.get("Host", "")
+        name   = urlparse(f"//{host}").hostname
+        origin = self.headers.get("Origin")
+        if name in ("localhost", "127.0.0.1", "::1") and origin in (None, f"http://{host}"):
+            return False
+        self._send_json({"ok": False, "error": "Refused: open the game at its own address"}, 403)
+        return True
+
     # ── GET ───────────────────────────────────────────────────────────────────
 
     def do_GET(self):
+        if self._refuse_outsiders():
+            return
         parsed = urlparse(self.path)
         path   = parsed.path.rstrip("/") or "/"
 
@@ -384,21 +396,19 @@ class GameHandler(BaseHTTPRequestHandler):
             self._send_json({"worlds": worlds})
 
         elif path == "/players":
-            players_dir = DATA_DIR / "players"
             players = []
-            if players_dir.exists():
-                for d in sorted(players_dir.iterdir()):
-                    if d.is_dir() and (d / "player.toml").exists():
-                        try:
-                            pdata = toml_load(d / "player.toml")
-                            players.append({
-                                "name":     pdata.get("name", d.name),
-                                "world_id": pdata.get("world_id", ""),
-                                "hp":       pdata.get("hp", 0),
-                                "max_hp":   pdata.get("max_hp", 0),
-                            })
-                        except Exception:
-                            pass
+            for name in saves.store.names():
+                try:
+                    pdata = saves.store.read_character(name)
+                except saves.SaveError:
+                    continue
+                players.append({
+                    "name":     pdata["name"],
+                    "world_id": pdata.get("world_id", ""),
+                    "hp":       pdata.get("hp", 0),
+                    # Gear can raise the maximum, which the save doesn't hold.
+                    "max_hp":   max(pdata.get("max_hp", 0), pdata.get("hp", 0)),
+                })
             self._send_json({"players": players})
 
         elif path == "/status":
@@ -422,16 +432,26 @@ class GameHandler(BaseHTTPRequestHandler):
         else:
             self._send_json({"error": f"Not found: {path}"}, 404)
 
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
-
     # ── POST ──────────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _login_problem(player_name: str, world_id: str) -> str:
+        """Why this character can't be played in this world, or ""."""
+        problem = saves.name_problem(player_name)
+        if problem:
+            return problem
+        try:
+            saved = saves.store.read_character(player_name)
+        except saves.SaveError as e:
+            return str(e)
+        home = (saved or {}).get("world_id", "")
+        if home and home != world_id:
+            return f"{player_name} belongs to another world ({home})."
+        return ""
+
     def do_POST(self):
+        if self._refuse_outsiders():
+            return
         parsed = urlparse(self.path)
         path   = parsed.path.rstrip("/")
         body   = self._read_json_body()
@@ -443,11 +463,12 @@ class GameHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": "world_id and player_name required"})
                 return
             world_path = DATA_DIR / world_id
-            if not world_path.is_dir() or not (
-                (world_path / "config.toml").exists() or
-                (world_path / "config.py").exists()
-            ):
+            if world_path not in wc.list_worlds(DATA_DIR):
                 self._send_json({"ok": False, "error": f"World '{world_id}' not found"})
+                return
+            problem = self._login_problem(player_name, world_id)
+            if problem:
+                self._send_json({"ok": False, "error": problem})
                 return
             with _session_lock:
                 global _game_session

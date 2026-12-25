@@ -49,7 +49,10 @@ in TOML files under `data/`. The engine loads them at runtime.
 - A **world** is a subfolder of `data/` that contains a `config.toml` (e.g. `data/sixfold_realms/`).
 - **Zones** are subfolders of the world folder. Each zone streams in/out of memory independently.
 - All NPC and item state is lazy — NPCs spawn on first player visit, not at startup.
-- Zone state (NPC HP, moved items) persists per-player to `data/players/<name>/zone_state/<zone_id>.json`.
+- Zone state (NPCs where they stand, dropped items, locks, lights) is per-player. It is written to
+  `data/players/<name>/zone_state/<zone_id>.json` when the player saves or quits, never in between.
+- Your edits reach existing characters: rooms, NPCs and items you add or change show up the next
+  time the world loads. Only what the player changed is stored.
 - Zero external dependencies. Run with `python launch_cli.py`.
 
 **Test your work** with `python tools/validate.py` before playing.
@@ -140,19 +143,18 @@ The engine falls back to built-in defaults for any field that is absent.
 
 ### Defeat (`[defeat]` in config.toml)
 
-**Without a `[defeat]` table** a world keeps the original rules: losing a fight, or being cut
-down by a first strike, ends the session, and poison or hazards leave the player at 0 HP.
-
-**With one**, every way of reaching 0 HP works the same. The player wakes at full health in the
-last `town` room they entered (or the start room) and play continues.
+Every way of reaching 0 HP works the same: a lost fight, a first strike, poison, a hazard or a
+script. The player wakes at full health in the last `town` room they entered (or the start room)
+and play continues. The `[defeat]` table is optional and changes the details; the values below
+that say "default" apply without it.
 
 ```toml
 [defeat]
-title           = "IT GOES DARK, AND WARM"     # banner shown by the frontend
+title           = "IT GOES DARK, AND WARM"     # banner; default "YOU HAVE BEEN SLAIN"
 message         = "Something catches you."     # narration at the moment of defeat
-gear            = "kept"                        # see below
+gear            = "kept"                        # see below; default "timed"
 gear_label      = "Your pack lies here."       # room text for gear left behind
-xp_debt_percent = 25                            # % of current XP to earn back first
+xp_debt_percent = 25                            # % of current XP to earn back first (default 25)
 script = [                                      # runs after waking
   { op = "message", text = "You tear free of the silk." },
 ]
@@ -160,13 +162,13 @@ script = [                                      # runs after waking
 
 | `gear` | What happens to items without `no_drop` |
 |--------|------------------------------------------|
-| `"timed"` | Left where the player fell; gone after 10 minutes or on quitting (default) |
+| `"timed"` | Left where the player fell; gone after 10 minutes, whether or not the player quits (default) |
 | `"kept"` | Left where the player fell; never decays and survives saving and quitting |
 | `"carried"` | The player keeps everything |
 
-Every key is optional. Gear left behind is recovered with `loot`. Timed status effects and
-anything that drains HP are cleared on waking; permanent harmless effects stay. Give a world with
-`[defeat]` plenty of `town` rooms, and never flag a dangerous room `town`.
+Gear left behind is recovered with `loot`. Carried currency is lost. Timed status effects and
+anything that drains HP are cleared on waking; permanent harmless effects stay. Give every world
+plenty of `town` rooms, and never flag a dangerous room `town`.
 
 ### zone.toml (optional)
 
@@ -223,9 +225,9 @@ Rooms are defined in `[[room]]` blocks inside a zone's `rooms.toml`.
 | `on_sleep` | array | No | `[]` | Script ops run when the player sleeps here (before healing — use for flavor, check conditions) |
 | `on_wake` | array | No | `[]` | Script ops run when the player wakes up here (after healing — use for morning flavor, weather, events) |
 | `light` | int | No | `10` | Room ambient light level 0–10. 0 = pitch black; 10 = full light. Players with `vision_threshold` higher than effective light are blinded. |
-| `heal_rate` | int | No | `5` | HP restored per command (only when `healing` flag set) |
-| `hazard_damage` | int | No | `2` | Passive HP damage per command (only when `hazard` flag set) |
-| `hazard_chance` | float | No | `1.0` | Probability 0.0–1.0 that hazard damage fires each command tick |
+| `heal_rate` | int | No | `5` | HP restored per action (only when `healing` flag set). `look`, `help` and other reading takes no time. |
+| `hazard_damage` | int | No | `2` | Passive HP damage per action (only when `hazard` flag set) |
+| `hazard_chance` | float | No | `1.0` | Probability 0.0–1.0 that hazard damage fires on each action |
 | `hazard_message` | string | No | `"The environment bites at you."` | Flavour text for each hazard tick |
 | `hazard_exempt_flag` | string | No | `""` | Player flag that bypasses hazard damage (e.g. `"has_mining_gear"`) |
 | `admin_comment` | string | No | — | Developer notes — ignored by the engine |
@@ -604,7 +606,7 @@ Items are defined in `[[item]]` blocks in a zone's `items.toml`.
 | `tags` | list | No | Item tags; used by `require_tag` script op, style affinity, and door unlocking (any tag matching a door's `lock_tag` opens it) |
 | `weapon_tags` | list | No | Tags for fighting-style weapon affinity matching |
 | `armor_tags` | list | No | Tags for fighting-style armor affinity matching |
-| `respawn` | bool | No | `false` = removed after pickup, tracked in player's looted set |
+| `respawn` | bool | No | `false` = gone once picked up. `true` = a new one is there when the zone next loads (the player went two zones away, or quit and came back) |
 | `no_drop` | bool | No | `true` = cannot be dropped; stays with player on death |
 | `scenery` | bool | No | `true` = visible but cannot be picked up |
 | `consumable_key` | bool | No | `true` = item is removed from inventory after successfully unlocking a door |
@@ -1148,7 +1150,7 @@ One item ID is chosen at random with equal probability each time the op fires. D
 { op = "spawn_npc", npc_id = "patrol_guard", room_id = "barracks" }
 ```
 
-`room_id` defaults to `"current"` (the player's current room).  The NPC is added to the room's live `_npcs` list immediately.  The room must already be loaded; if the zone has been evicted the call is a silent no-op.  Spawned NPCs with `respawn = false` do not reappear after being defeated.
+`room_id` defaults to `"current"` (the player's current room).  The NPC appears immediately, in any room of the world, and stays there until defeated, also after saving and quitting.  Random stats (`hp = [20, 30]`) are rolled as for `spawns`.  A script that can run more than once adds another NPC each time.
 
 ---
 
@@ -1631,7 +1633,7 @@ automatically.
 | `npc_id` | string | Yes | NPC instance ID to find and move |
 | `to_room` | string | Yes | Destination room ID |
 
-Searches all loaded zones. No-ops silently if NPC not found.
+Finds a living NPC anywhere in the world, looking in the zones nearest the player first, and moves it for good: it is still there after saving and quitting. Give an NPC that scripts move an ID of its own: if several share it, only one moves and you can't choose which. Does nothing if the NPC or the room doesn't exist.
 
 ---
 
@@ -2781,7 +2783,7 @@ understand immediately why that makes sense from the style description.
 #### 13.4.3 Create the Style File
 
 All styles live in `data/<world_id>/<zone>/styles/styles.toml`. The engine scans all
-zones and merges found styles. Grouping a world's styles in the training or hub zone is
+zones of the world being played and merges found styles; other worlds' styles are not available. Grouping a world's styles in the training or hub zone is
 conventional.
 
 ```toml
@@ -4005,10 +4007,10 @@ usually `3`). When `effective_light < vision_threshold` the player is blind.
 ### 17.4 Light Script Ops
 
 ```toml
-# Set a specific room's light level (absolute)
+# Set a specific room's light level (absolute). Lasting: saved with the world.
 {op = "set_room_light", room_id = "cave_entrance", value = 2}
 
-# Adjust the current room's light (clamps 0–10)
+# Adjust the current room's light (clamps 0–10). Temporary: undone when the zone next loads.
 {op = "adjust_light", amount = -3}
 
 # Branch on effective light (true when effective_light <= max)
@@ -4228,7 +4230,7 @@ Tag naming conventions used in this world.
 
 World processes are recurring scripts or NPC-route drivers that fire automatically on player-action ticks. They enable time-passing simulation — weather changes, NPC patrols, shifting exits, caravan routes — without any background threads or clock dependency.
 
-Processes fire on the same tick used by status effects (every non-read-only player command). They are per-player: each character has their own process state persisted in their zone_state folder.
+Processes fire on the same tick used by status effects (every non-read-only player command). They are per-player: each character has their own process state saved with their character.
 
 ### 21.1 Defining a Process
 
@@ -4412,7 +4414,8 @@ Both `script` and `route` may appear on the same process — the route advances 
 
 **Route timing note:** With `interval = 3` and `ticks = 4`, the NPC stays at a waypoint for `3 × 4 = 12` player action commands before moving.
 
-> **Zone eviction:** Route-based NPC movement uses `move_npc` internally and requires the NPC's current zone to be loaded. If a zone is evicted from memory while an NPC is mid-route, the NPC will reappear at its spawn point when the zone reloads. Plan routes within zones or between always-adjacent zones.
+> **Where the NPC is:** Route movement uses `move_npc`, so the NPC keeps its place on the route when
+> the player leaves the area or quits.
 
 ### 21.4 Controlling Processes from Scripts
 
@@ -4439,7 +4442,7 @@ Process state (active/paused, tick counters, route position) is saved to:
 data/players/<name>/zone_state/_processes.json
 ```
 
-It is loaded when `CommandProcessor` initialises and written whenever the player saves. Process state survives world reloads and game restarts.
+It is loaded when `CommandProcessor` initialises and written whenever the player saves or quits. Process state survives world reloads and game restarts.
 
 ### 21.6 Full Example — Weather Process
 
@@ -4477,11 +4480,11 @@ Add any of these string values to a room's `flags` array.
 | `town` | Auto-updates player's respawn point (`bind_room`) on entry. Use on inns, squares, safe shelters. Combine with `no_combat` in most cases. |
 | `no_combat` | Blocks the `attack` command entirely. Use in social spaces, inns, council halls. |
 | `safe_combat` | Player takes zero damage, but XP and gold are awarded normally. Use for training rooms. |
-| `healing` | Player regains `heal_rate` HP per command (default 5). Combine with `heal_rate` field. |
+| `healing` | Player regains `heal_rate` HP per action (default 5). Combine with `heal_rate` field. |
 | `reduced_stats` | All combatants fight with half attack and defense. Use for sparring rings or dampened magic areas. |
 | `sleep` | **Inn-quality rest** — `sleep`/`rest` here restores full HP (same as a paid inn). Use for campsites the player has made safe, player homes, or free rest areas. |
 | `no_camp` | Blocks **all** resting in this room (even camping). Use for indoor spaces, dungeons, or anywhere that should require an inn. Without this flag, the player can always camp anywhere (with reduced healing — see below). |
-| `hazard` | Deals `hazard_damage` HP per command (default 2). Use for poison, fire, or caustic areas. Combine with `hazard_damage`, `hazard_message`, `hazard_exempt_flag`. |
+| `hazard` | Deals `hazard_damage` HP per action (default 2). Use for poison, fire, or caustic areas. Combine with `hazard_damage`, `hazard_message`, `hazard_exempt_flag`. |
 | `no_large_companion` | Blocks utility and combat companions. Use for tight caves, cliff faces, or crawl spaces. Narrative companions always enter. |
 
 ### Rest & Camping

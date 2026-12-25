@@ -26,9 +26,10 @@ NPC styles
 from __future__ import annotations
 import random
 from pathlib import Path
+import engine.log as log
 from engine.toml_io import load as toml_load
 
-DATA_DIR      = Path(__file__).parent.parent / "data"
+_DATA_ROOT    = Path(__file__).parent.parent / "data"   # the world folder; set by world_config.init()
 BASE_GAIN     = 12.0
 TRAINING_RATE = 0.4
 MAX_PROF      = 100.0
@@ -38,32 +39,25 @@ _STYLES: dict[str, dict] = {}
 
 
 def reload() -> None:
-    """
-    Scan all zone folders for styles/ subdirectories and load every
-    *.toml file found. First definition of a style id wins.
-    Layout: data/<world_id>/<zone>/styles/*.toml
-    World and zone folders are processed alphabetically.
+    """Load every style the current world defines, from <zone>/styles/*.toml.
+
+    Zones are read alphabetically and the first definition of a style id wins.
     """
     global _STYLES
     _STYLES = {}
-    for world_dir in sorted(DATA_DIR.iterdir()):
-        if not world_dir.is_dir() or world_dir.name in _SKIP_DIRS:
+    for zone_folder in sorted(_DATA_ROOT.iterdir()):
+        if not zone_folder.is_dir() or zone_folder.name in _SKIP_DIRS:
             continue
-        for zone_folder in sorted(world_dir.iterdir()):
-            if not zone_folder.is_dir():
+        for path in sorted(zone_folder.glob("styles/*.toml")):
+            try:
+                data = toml_load(path)
+            except Exception as e:
+                log.warn("styles", f"skipped unreadable file: {e}", path=str(path))
                 continue
-            styles_dir = zone_folder / "styles"
-            if not styles_dir.exists():
-                continue
-            for path in sorted(styles_dir.glob("*.toml")):
-                try:
-                    data = toml_load(path)
-                except Exception:
-                    continue
-                for style in data.get("style", []):
-                    sid = style.get("id", "")
-                    if sid and sid not in _STYLES:
-                        _STYLES[sid] = style
+            for style in data.get("style", []):
+                sid = style.get("id", "")
+                if sid and sid not in _STYLES:
+                    _STYLES[sid] = style
 
 
 def get_all() -> dict[str, dict]:

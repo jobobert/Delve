@@ -13,6 +13,7 @@ python launch_wct.py                      # World Creation Tool → http://local
 python launch_web.py                      # game web frontend → http://localhost:7374 (new window + browser)
 python tools/validate.py                  # data integrity check — run after every data change
 python tools/validate.py --world first_world  # validate one world only
+python -m unittest discover tests         # engine tests — run after every engine change
 python tools/clean.py --all              # wipe players, zone state, caches
 python tools/clean.py --world awoke --all  # same, but only one world's characters
 python tools/run_script.py <file> --player <name>  # run a standalone script file
@@ -22,7 +23,10 @@ python tools/critical_path.py --world awoke --out report.txt   # save analysis t
 python tools/world2html.py --world first_world             # export full world to HTML for review
 ```
 
-No build step, no test runner. Correctness is checked by `validate.py` (exit 0 = pass, 1 = errors).
+No build step. World data is checked by `validate.py` (exit 0 = pass, 1 = errors); the engine by
+`python -m unittest discover tests` (a few seconds, throwaway world, touches no saves). Run the
+tests after every engine or frontend change, and add a scene to `tests/test_engine.py` for each
+bug fixed or feature added.
 
 ---
 
@@ -40,8 +44,8 @@ No build step, no test runner. Correctness is checked by `validate.py` (exit 0 =
 import engine.world_config as wc
 wc.init(world_path)          # MUST be first — sets WORLD_NAME, SKILLS, CURRENCY_NAME, etc.
 world = World(world_path)    # zone-streaming manager
-player = Player.load(name)   # or Player.create_new(name)
-world.attach_player(player)  # switches zone_state_dir to player's folder
+player = Player.load(name)   # or Player.create_new(name); raises saves.SaveError if damaged
+world.attach_player(player)  # brings back the player's copy of the world; SaveError if from another world
 processor = CommandProcessor(world, player, bus)
 ```
 
@@ -50,10 +54,12 @@ processor = CommandProcessor(world, player, bus)
 |--------|------|
 | `engine/commands.py` | ~2500 lines; `CommandProcessor.process(raw)` is the main game loop entry. Holds `GameContext`, dispatches all verbs. |
 | `engine/world_config.py` | Loads `config.toml`; exposes `WORLD_NAME`, `SKILLS`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`. |
-| `engine/world.py` | Zone-streaming: loads zones on demand, evicts non-adjacent ones. `prepare_room(room_id, player)` is the main entry point. |
+| `engine/world.py` | Zone-streaming: loads zones on demand, evicts non-adjacent ones. `prepare_room(room_id, player)` is the main entry point. Change rooms from scripts/commands through its methods (`move_npc`, `spawn_npc_in_room`, `set_exit_locked`, `set_room_light`) so the change is saved. |
 | `engine/script.py` | `ScriptRunner(ctx).run(ops)` — 75 ops. Combat-only ops require `GameContext.combat_ctx`. `fail` aborts cleanly. |
 | `engine/combat.py` | `CombatSession(player, npc, bus, room, ctx)`. Call `player_attack()` once per round. `_run_passives()` executes TOML-driven passive abilities. |
 | `engine/player.py` | `Player` dataclass; `player.inventory` contains ALL items including equipped ones (filter by `id(item)` to separate). `effective_light(player, room)` and `is_blind(player, room)` are module-level helpers. |
+| `engine/saves.py` | The only code that touches save files. `saves.store` can be swapped. Save with `processor.save_game()`, never `player.save()` alone. |
+| `engine/harm.py` / `engine/defeat.py` | One damage formula, one defeat. Hurt the player with `player.hurt(n)` only; `_resolve_defeat()` does the rest. |
 | `engine/dialogue.py` | `run_inline(npc, player, quests, ctx, bus, input_fn)`. Loads `dialogues/<npc_id>.toml`, evaluates conditions, runs scripts on response. |
 | `engine/toml_io.py` | Custom TOML parser — always use this, never `tomllib`. |
 | `wct/wct_server.py` | Lightweight HTTP server (port 7373) for the WCT browser tool. WCT-only routes; no game routes. |

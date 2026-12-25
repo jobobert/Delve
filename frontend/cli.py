@@ -9,7 +9,6 @@ Configuration is in frontend/config.py (word wrap, auto-attack, colors, aliases)
 
 from __future__ import annotations
 import re
-import shutil
 import textwrap
 import sys
 import time
@@ -21,6 +20,7 @@ from engine.player import Player
 from engine.commands import CommandProcessor
 from engine.msg import Msg, Tag
 from engine.room_flags import RoomFlags
+import engine.saves as saves
 import engine.world_config as _wc
 from engine.world_config import list_worlds, peek_world_name
 
@@ -195,7 +195,7 @@ def _format_prompt(player: "Player") -> str:
     try:
         text = fmt.format(
             hp=player.hp,
-            max_hp=player.max_hp,
+            max_hp=player.effective_max_hp,
             level=player.level,
             quest=quest_title,
         )
@@ -216,7 +216,7 @@ class CLIFrontend:
 
         # Auto-attack state
         self._auto_attacking:     bool = False
-        self._was_defeated:       bool = False   # [defeat] worlds: stops auto-attack
+        self._was_defeated:       bool = False   # stops auto-attack
         self._auto_attack_target: str  = ""
         self._last_ambiguous:     bool = False   # set True when AMBIGUOUS output received
         # Runtime auto-attack toggle (starts from config, can be changed in-session)
@@ -251,33 +251,12 @@ class CLIFrontend:
 
     def _on_player_died(self) -> None:
         self._auto_attacking = False
-        if _wc.DEFEAT is not None:
-            self._was_defeated = True
-            self._show_defeat_notice(_wc.DEFEAT)
-            self.processor.process("look")
-            return
-        debt_msg = (f"  XP debt: {self.player.xp_debt} XP must be earned before "
-                    f"progress resumes.") if self.player.xp_debt else ""
-        print(
-            BOLD + _fg(180, 0, 0) +
-            "\n╔══════════════════════════════════════════╗\n"
-            "║           YOU HAVE BEEN SLAIN            ║\n"
-            "╚══════════════════════════════════════════╝\n" +
-            RESET +
-            _fg(160, 160, 160) +
-            "  Your carried gold is lost.\n"
-            "  A corpse containing your items remains where you fell\n"
-            "  — it will decay in 10 minutes if not recovered.\n" +
-            (debt_msg + "\n" if debt_msg else "") +
-            RESET +
-            BOLD + _fg(200, 200, 255) +
-            f"\n  You wake at {self.player.room_id.replace('_', ' ').title()}.\n" +
-            RESET
-        )
+        self._was_defeated   = True
+        self._show_defeat_notice(_wc.DEFEAT)
         self.processor.process("look")
 
     def _show_defeat_notice(self, cfg: dict) -> None:
-        """Banner for worlds with a [defeat] table: their title, no 'corpse' text."""
+        """Banner with the world's own title and what the player lost."""
         title = cfg["title"]
         width = max(42, len(title) + 4)
         lines = [BOLD + _fg(180, 0, 0) + "\n╔" + "═" * width + "╗",
@@ -287,6 +266,8 @@ class CLIFrontend:
             lines.append("  Anything loose you carried lies where you fell. It will be gone in 10 minutes.")
         elif cfg["gear"] == "kept":
             lines.append("  Anything loose you carried lies where you fell.")
+        if _wc.USE_CURRENCY:
+            lines.append(f"  The {_wc.CURRENCY_NAME} you carried is lost.")
         if self.player.xp_debt:
             lines.append(f"  The next {self.player.xp_debt} XP you earn goes to recovering.")
         print("\n".join(lines) + RESET)
@@ -335,10 +316,7 @@ class CLIFrontend:
             if not name:
                 continue
             if name == "?":
-                players = sorted(
-                    p.name for p in (_DATA_DIR / "players").iterdir()
-                    if p.is_dir() and (p / "player.toml").exists()
-                ) if (_DATA_DIR / "players").exists() else []
+                players = saves.store.names()
                 if players:
                     print(label + "\nExisting characters:" + RESET)
                     for p in players:
@@ -347,10 +325,17 @@ class CLIFrontend:
                 else:
                     print(label + "\n  (No characters yet.)\n" + RESET)
                 continue
+            problem = saves.name_problem(name)
+            if problem:
+                print(_fg(220, 100, 100) + f"  {problem}" + RESET)
+                continue
             if Player.exists(name):
-                player = Player.load(name)
-                if not player.world_id:
-                    player.world_id = world_path.name   # migrate old save
+                try:
+                    player = Player.load(name)
+                    self.world.attach_player(player)
+                except saves.SaveError as e:
+                    print(_fg(220, 100, 100) + f"  {e}" + RESET)
+                    continue
                 print(bold + f"\nWelcome back, {player.name}!\n" + RESET)
                 return player
             confirm = input(
@@ -363,6 +348,7 @@ class CLIFrontend:
                 print(bold + f"\nWelcome to the world, {player.name}!\n" + RESET)
                 print(dim + f"  Starting stats rolled:  ATK {player.attack}  DEF {player.defense}  HP {player.hp}" + RESET)
                 print(dim + "  (Stats grow through combat and equipment.)\n" + RESET)
+                self.world.attach_player(player)
                 player.save()
                 self._new_player = True
                 return player
@@ -422,7 +408,7 @@ class CLIFrontend:
         swing = 0
         _elog.debug("autoattack", "_run_auto_attack entered",
                     full_name=full_name, stop_pct=stop_pct,
-                    player_hp=p.hp, player_max_hp=p.max_hp)
+                    player_hp=p.hp, player_max_hp=p.effective_max_hp)
 
         while True:
             swing += 1
@@ -465,7 +451,7 @@ class CLIFrontend:
 
             # HP threshold
             if stop_pct > 0:
-                pct = int(100 * p.hp / max(p.max_hp, 1))
+                pct = int(100 * p.hp / max(p.effective_max_hp, 1))
                 if pct <= stop_pct:
                     _elog.info("autoattack", "loop exit: HP threshold",
                                swing=swing, hp_pct=pct, stop_pct=stop_pct,
@@ -496,6 +482,12 @@ class CLIFrontend:
 
     # ── Admin commands ────────────────────────────────────────────────────────
 
+    def _restart_processor(self) -> None:
+        """Pick the player's save up again, after the world or the save was replaced."""
+        self.processor.close()
+        self.world.attach_player(self.player)
+        self.processor = CommandProcessor(self.world, self.player, self.bus)
+
     def _admin_cmd(self, cmd: str) -> bool:
         """Handle admin commands (typed as -<cmd>). Returns True if handled."""
         dim  = _fg(140, 140, 200)
@@ -505,10 +497,10 @@ class CLIFrontend:
         if cmd == "reload":
             print(dim + "  [admin] Reloading world data..." + RESET)
             try:
+                self.processor.save_game()      # so nothing done so far is undone
                 _wc.init(self._world_path)
                 self.world = World(self._world_path)
-                self.world.attach_player(self.player)
-                self.processor = CommandProcessor(self.world, self.player, self.bus)
+                self._restart_processor()
                 print(dim + f"  [admin] World '{_wc.WORLD_NAME}' reloaded." + RESET)
                 self.processor.do_look()
             except Exception as exc:
@@ -644,7 +636,7 @@ class CLIFrontend:
             if not room:
                 print(err + "  [admin] Could not load current room." + RESET)
                 return True
-            npcs = room.get("npcs", [])
+            npcs = [n for n in room.get("_npcs") or [] if n.get("hp", 1) > 0]
             print(bold + f"\n  NPCs in {rid} ({len(npcs)}):" + RESET)
             if npcs:
                 for npc in npcs:
@@ -657,8 +649,8 @@ class CLIFrontend:
             return True
 
         if verb == "heal":
-            self.player.hp = self.player.max_hp
-            print(dim + f"  [admin] HP restored to {self.player.max_hp}." + RESET)
+            self.player.heal_fully()
+            print(dim + f"  [admin] HP restored to {self.player.hp}." + RESET)
             return True
 
         if verb == "savestate":
@@ -666,18 +658,12 @@ class CLIFrontend:
             if not slot:
                 print(err + "  Usage: -savestate <slot>" + RESET)
                 return True
-            # Persist current live state first
-            self.player.save()
-            self.world.save_all_zone_state()
-            if hasattr(self.processor, '_processes'):
-                self.processor._processes.save_state()
-            saves_dir = self.player.player_dir / "saves" / slot
-            saves_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(self.player._save_path, saves_dir / "player.toml")
-            zs_dst = saves_dir / "zone_state"
-            if zs_dst.exists():
-                shutil.rmtree(zs_dst)
-            shutil.copytree(self.player.zone_state_dir, zs_dst)
+            try:
+                self.processor.save_game()
+                saves.store.copy_to_slot(self.player.name, slot)
+            except saves.SaveError as e:
+                print(err + f"  [admin] {e}" + RESET)
+                return True
             print(dim + f"  [admin] State saved to slot '{slot}'." + RESET)
             return True
 
@@ -686,38 +672,21 @@ class CLIFrontend:
             if not slot:
                 print(err + "  Usage: -restorestate <slot>" + RESET)
                 return True
-            saves_dir = self.player.player_dir / "saves" / slot
-            if not saves_dir.exists():
-                print(err + f"  [admin] No save slot '{slot}' found." + RESET)
+            try:
+                if not saves.store.copy_from_slot(self.player.name, slot):
+                    print(err + f"  [admin] No save slot '{slot}' found." + RESET)
+                    return True
+                self.player.__dict__.update(Player.load(self.player.name).__dict__)
+            except saves.SaveError as e:
+                print(err + f"  [admin] {e}" + RESET)
                 return True
-            # Restore player.toml
-            shutil.copy2(saves_dir / "player.toml", self.player._save_path)
-            # Restore zone_state files
-            zs_src = saves_dir / "zone_state"
-            zs_dst = self.player.zone_state_dir
-            if zs_src.exists():
-                for f in zs_dst.glob("*.json"):
-                    f.unlink()
-                for f in zs_src.glob("*.json"):
-                    shutil.copy2(f, zs_dst / f.name)
-            # Reload player in-place
-            restored = Player.load(self.player.name)
-            if restored:
-                self.player.__dict__.update(restored.__dict__)
-            # Evict all loaded zones so they reload from restored state
-            for zone_id in list(self.world._loaded_zones.keys()):
-                del self.world._loaded_zones[zone_id]
-                meta = self.world._zone_index.get(zone_id)
-                if meta:
-                    meta.loaded = False
+            self._restart_processor()
             print(dim + f"  [admin] State restored from slot '{slot}'." + RESET)
             self.processor.do_look()
             return True
 
         if verb == "slots":
-            saves_root = self.player.player_dir / "saves"
-            slots = [d.name for d in sorted(saves_root.iterdir())
-                     if d.is_dir()] if saves_root.exists() else []
+            slots = saves.store.slots(self.player.name)
             if slots:
                 print(bold + "  Save slots:" + RESET)
                 for s in slots:
@@ -736,9 +705,8 @@ class CLIFrontend:
         self._world_path = self._select_world()
         world_path       = self._world_path
         _wc.init(world_path)
-        self.world     = World(world_path)           # zone_state_dir set after login
-        self.player    = self._login(world_path)
-        self.world.attach_player(self.player)        # switch to player-specific state dir
+        self.world     = World(world_path)
+        self.player    = self._login(world_path)     # also attaches the player to the world
         self.processor = CommandProcessor(self.world, self.player, self.bus)
 
         # Apply startup aliases from config (character aliases take priority)

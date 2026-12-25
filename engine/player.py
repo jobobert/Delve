@@ -3,9 +3,9 @@ player.py — Player state, persistence helpers, and item-effect utilities.
 
 Player state
 ────────────
-All mutable player data lives in a Player instance and serialises to a TOML
-file in data/players/<name>.toml. The save/load cycle is explicit — the game
-never auto-saves mid-session except when the player types 'save' or 'quit'.
+All mutable player data lives in a Player instance and serialises to a plain dict
+with to_dict(); engine/saves.py decides where it is stored. The save/load cycle is
+explicit: the game saves when the player types 'save' or 'quit', or edits an alias.
 
 Equipment slots
 ───────────────
@@ -40,13 +40,10 @@ Quest / flag state
 """
 
 from __future__ import annotations
-import copy
-from pathlib import Path
-from engine.toml_io import load as toml_load, dump as toml_dump
+import engine.saves as saves
 import engine.skills as skills_mod
 import engine.world_config as wc
 
-PLAYERS_DIR = Path(__file__).parent.parent / "data" / "players"
 BASE_CARRY   = 10   # stones — base before pack bonuses
 
 
@@ -82,40 +79,6 @@ def item_on_equip_message(item: dict) -> str:
 
 def item_weight(item: dict) -> int:
     return int(item.get("weight", 0))
-
-
-def _slim_item(item: dict, templates: dict) -> dict:
-    """Return {id, ...overrides} — only fields that differ from the world template.
-
-    If the template is not found (item has no zone definition), returns the full
-    dict unchanged so nothing is lost.
-    """
-    iid  = item.get("id", "")
-    tmpl = templates.get(iid)
-    if not tmpl:
-        return item
-    slim = {"id": iid}
-    for k, v in item.items():
-        if k != "id" and tmpl.get(k) != v:
-            slim[k] = v
-    return slim
-
-
-def _resolve_item(slim: dict, templates: dict) -> dict:
-    """Expand a slim item ref against the world template.
-
-    Merges stored overrides on top of a deepcopy of the template.
-    Falls back to the slim dict itself if the template is not found.
-    """
-    iid  = slim.get("id", "")
-    tmpl = templates.get(iid)
-    if not tmpl:
-        return slim
-    resolved = copy.deepcopy(tmpl)
-    for k, v in slim.items():
-        if k != "id":
-            resolved[k] = v
-    return resolved
 
 
 def effective_light(player: "Player", room: dict | None) -> int:
@@ -266,24 +229,14 @@ class Player:
 
     # ── Persistence ───────────────────────────────────────────────────────────
 
-    @property
-    def player_dir(self) -> Path:
-        """Per-player folder: data/players/<name>/"""
-        return PLAYERS_DIR / self.name.lower()
-
-    @property
-    def zone_state_dir(self) -> Path:
-        """Per-player zone state: data/players/<name>/zone_state/"""
-        return self.player_dir / "zone_state"
-
-    @property
-    def _save_path(self) -> Path:
-        return self.player_dir / "player.toml"
-
     def save(self) -> None:
-        self.player_dir.mkdir(parents=True, exist_ok=True)
+        """Store this character alone. CommandProcessor.save_game() saves the world too."""
+        saves.store.write_character(self.name, self.to_dict())
+
+    def to_dict(self) -> dict:
+        """Everything about this character, as plain data."""
         templates = getattr(self, "_item_templates", {})
-        data = {
+        return {
             "name":          self.name,
             "room_id":       self.room_id,
             "hp":            self.hp,
@@ -294,9 +247,9 @@ class Player:
             "xp":            self.xp,
             "xp_next":       self.xp_next,
             "gold":          self.gold,
-            "inventory":     [_slim_item(i, templates) for i in self.inventory],
+            "inventory":     [saves.slim(i, templates) for i in self.inventory],
             "equipped": {
-                slot: (_slim_item(item, templates) if item else {})
+                slot: (saves.slim(item, templates) if item else {})
                 for slot, item in self.equipped.items()
             },
             "active_style":  self.active_style,
@@ -311,7 +264,7 @@ class Player:
             "world_id":            self.world_id,
             "bind_room":           self.bind_room,
             "xp_debt":             self.xp_debt,
-            "bank":                [_slim_item(i, templates) for i in self.bank],
+            "bank":                [saves.slim(i, templates) for i in self.bank],
             "bank_slots":          self.bank_slots,
             "banked_gold":         self.banked_gold,
             "prestige":            self.prestige,
@@ -326,19 +279,15 @@ class Player:
             "vision_threshold":    self.vision_threshold,
             "world_attrs":         self.world_attrs,
         }
-        toml_dump(self._save_path, data)
 
     @classmethod
     def load(cls, name: str) -> "Player | None":
-        new_path = PLAYERS_DIR / name.lower() / "player.toml"
-        old_path = PLAYERS_DIR / f"{name.lower()}.toml"
-        if not new_path.exists() and old_path.exists():
-            # Migrate flat save file into the new player folder layout.
-            new_path.parent.mkdir(parents=True, exist_ok=True)
-            old_path.rename(new_path)
-        if not new_path.exists():
-            return None
-        data = toml_load(new_path)
+        """The saved character, or None. Raises saves.SaveError if it can't be read."""
+        data = saves.store.read_character(name)
+        return cls.from_dict(data) if data else None
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Player":
         p = cls(data["name"])
         p.room_id       = data.get("room_id", "")
         p.hp            = data.get("hp", 100)
@@ -364,6 +313,10 @@ class Player:
         p.world_id      = data.get("world_id", "")
         p.active_style  = data.get("active_style", wc.DEFAULT_STYLE)
         p.known_styles  = data.get("known_styles", [wc.DEFAULT_STYLE])
+        import engine.styles as styles_mod
+        if not styles_mod.get(p.active_style):     # e.g. a style from another world
+            p.active_style = wc.DEFAULT_STYLE
+            p.learn_style(wc.DEFAULT_STYLE)
         raw_prof        = data.get("style_prof", {})
         p.style_prof    = {k: float(v) for k, v in raw_prof.items()} \
                           if isinstance(raw_prof, dict) else {wc.DEFAULT_STYLE: 0.0}
@@ -431,10 +384,7 @@ class Player:
 
     @classmethod
     def exists(cls, name: str) -> bool:
-        return (
-            (PLAYERS_DIR / name.lower() / "player.toml").exists()
-            or (PLAYERS_DIR / f"{name.lower()}.toml").exists()
-        )
+        return saves.store.exists(name)
 
     # ── Commission persistence helpers ──────────────────────────────────────────
 
@@ -490,14 +440,14 @@ class Player:
         that are in inventory, so id() comparisons work correctly.
         """
         self._item_templates = templates
-        self.inventory = [_resolve_item(i, templates) for i in self.inventory]
-        self.bank      = [_resolve_item(i, templates) for i in self.bank]
+        self.inventory = [saves.expand(i, templates) for i in self.inventory]
+        self.bank      = [saves.expand(i, templates) for i in self.bank]
 
         # Resolve equipped items from their saved slim dicts, then immediately
         # re-link each slot to the matching inventory object so that equipped
         # and inventory share the same dict identity.
         resolved_equipped: dict[str, dict] = {
-            slot: (_resolve_item(item, templates) if item else None)
+            slot: (saves.expand(item, templates) if item else None)
             for slot, item in self.equipped.items()
         }
         inv_by_id: dict[str, list[dict]] = {}
@@ -534,8 +484,40 @@ class Player:
     def add_item(self, item: dict) -> None:
         self.inventory.append(item)
 
+    def is_equipped(self, item: dict) -> bool:
+        """True if this exact object is worn; another copy of the same item doesn't count."""
+        return any(eq is item for eq in self.equipped.values())
+
+    def unequip(self, item: dict) -> bool:
+        """Take this exact object off. Returns False if it wasn't worn."""
+        for slot, eq in self.equipped.items():
+            if eq is item:
+                self.equipped[slot] = None
+                self.hp = min(self.hp, self.effective_max_hp)
+                return True
+        return False
+
     def remove_item(self, item: dict) -> None:
-        self.inventory.remove(item)
+        """Take this exact object away from the player, worn or not."""
+        self.unequip(item)
+        self.inventory = [i for i in self.inventory if i is not item]
+
+    # ── Health ────────────────────────────────────────────────────────────────
+
+    def hurt(self, amount: int) -> int:
+        """Lose HP, down to 0. Returns the HP lost. The game loop handles reaching 0."""
+        lost = min(self.hp, max(0, int(amount)))
+        self.hp -= lost
+        return lost
+
+    def heal(self, amount: int) -> int:
+        """Regain HP, up to the maximum including gear and buffs. Returns the HP gained."""
+        gained = min(max(0, self.effective_max_hp - self.hp), max(0, int(amount)))
+        self.hp += gained
+        return gained
+
+    def heal_fully(self) -> None:
+        self.hp = self.effective_max_hp
 
     # ── Combat helpers ────────────────────────────────────────────────────────
 
@@ -567,7 +549,8 @@ class Player:
         return self.hp > 0
 
     def gain_xp(self, amount: int) -> bool:
-        """Add XP, draining xp_debt first. Returns True if the player levelled up.
+        """Add XP, draining xp_debt first. Returns True if the player levelled up,
+        which can be by more than one level.
 
         If xp_debt > 0 (a death penalty is active), all XP earned goes toward
         paying off the debt rather than toward the next level. Once the debt
@@ -582,17 +565,15 @@ class Player:
             self.xp_debt = 0
 
         self.xp += amount
-        if self.xp >= self.xp_next:
+        leveled = False
+        while self.xp >= self.xp_next:
+            leveled       = True
             self.xp      -= self.xp_next
             self.level   += 1
             self.xp_next  = int(self.xp_next * 1.5)
             self.max_hp  += 10
-            self.hp       = self.max_hp
             self.attack  += 2
             self.defense += 1
-            return True
-        return False
-
-
-
-
+        if leveled:
+            self.heal_fully()
+        return leveled

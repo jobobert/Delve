@@ -54,10 +54,10 @@ Active companion state (stored on Player.companion):
 from __future__ import annotations
 from pathlib import Path
 from typing import Any
-import random
 
 from engine.events import Event
 from engine.msg import Msg, Tag
+from engine.harm import roll_hit
 from engine.toml_io import load as toml_load
 
 
@@ -227,7 +227,7 @@ def companion_attack(companion: dict, npc: dict, bus, safe_room: bool) -> None:
     style_id = cdef.get("style", "")
     bonus = 1 if style_id == "swordplay" and "humanoid" in npc.get("tags", []) else 0
 
-    dmg = max(1, atk + bonus - npc_def + random.randint(-1, 3))
+    dmg = roll_hit(atk + bonus, npc_def, -1, 3)
     npc_max = npc.get("max_hp", 10)
 
     if safe_room:
@@ -251,7 +251,7 @@ def companion_take_hit(companion: dict, npc: dict, bus) -> bool:
     name    = companion.get("name", cdef.get("name", "Your companion"))
     n_atk   = int(npc.get("attack", 5))
     c_def   = int(cdef.get("defense", 0))
-    dmg     = max(1, n_atk - c_def + random.randint(-2, 3))
+    dmg     = roll_hit(n_atk, c_def, -2, 3)
     max_hp  = int(cdef.get("max_hp", companion.get("hp", 10)))
 
     companion["hp"] = max(0, companion.get("hp", max_hp) - dmg)

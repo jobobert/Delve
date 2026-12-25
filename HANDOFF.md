@@ -148,7 +148,9 @@ To add logging to a new area: `import engine.log as log` then call
   use them freely, but be aware standard tools won't parse them
 - NPC numbers (Wolf 1, Wolf 2) are assigned at runtime by `_numbered_npcs()` —
   no TOML changes needed for multi-spawn NPCs
-- Zone state (NPC HP, room items) persists in `data/players/<name>/zone_state/<zone_id>.json`
+- Zone state (NPCs, floor items, locks, lights) persists in `data/players/<name>/zone_state/<zone_id>.json`
+- `engine/saves.py` is the only code that reads or writes saves; `processor.save_game()` saves everything
+- After an engine change run `python -m unittest discover tests`
 - Player saves in `data/players/<name>/player.toml` (cross-world; includes `world_id` field)
 - `tools/clean.py --all` resets everything for a fresh test
 

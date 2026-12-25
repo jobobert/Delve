@@ -18,6 +18,12 @@ import re
 
 # ── Writer ────────────────────────────────────────────────────────────────────
 
+def _encode_key(k: Any) -> str:
+    """Quote a key that isn't a plain word, so any text can be used as a key."""
+    k = str(k)
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else _encode(k)
+
+
 def _encode(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -33,7 +39,7 @@ def _encode(v: Any) -> str:
             return "[]"
         if all(isinstance(i, dict) for i in v):
             rows = ", ".join(
-                "{" + ", ".join(f"{k} = {_encode(vv)}" for k, vv in i.items()) + "}"
+                "{" + ", ".join(f"{_encode_key(k)} = {_encode(vv)}" for k, vv in i.items()) + "}"
                 for i in v
             )
             return f"[{rows}]"
@@ -41,7 +47,7 @@ def _encode(v: Any) -> str:
     if isinstance(v, dict):
         if not v:
             return "{}"
-        pairs = ", ".join(f"{k} = {_encode(vv)}" for k, vv in v.items())
+        pairs = ", ".join(f"{_encode_key(k)} = {_encode(vv)}" for k, vv in v.items())
         return "{" + pairs + "}"
     return f'"{v}"'
 
@@ -94,7 +100,7 @@ def dump(path: Path, data: dict) -> None:
 
     # Write scalars first
     for k in scalar_keys:
-        out.append(f"{k} = {_encode(data[k])}")
+        out.append(f"{_encode_key(k)} = {_encode(data[k])}")
 
     if scalar_keys and (table_keys or aot_keys):
         out.append("")   # blank line before first section
@@ -103,7 +109,7 @@ def dump(path: Path, data: dict) -> None:
     for k in table_keys:
         out.append(f"[{k}]")
         for fk, fv in data[k].items():
-            out.append(f"{fk} = {_encode(fv)}")
+            out.append(f"{_encode_key(fk)} = {_encode(fv)}")
         out.append("")   # blank line after section
 
     # Write [[array-of-tables]] sections
@@ -113,7 +119,7 @@ def dump(path: Path, data: dict) -> None:
             entries = {ek: ev for ek, ev in obj.items() if not ek.startswith("_")}
             out.append(f"[[{k}]]")
             for fk, fv in entries.items():
-                out.append(f"{fk} = {_encode(fv)}")
+                out.append(f"{_encode_key(fk)} = {_encode(fv)}")
             out.append("")   # blank line between records
 
     # Remove any trailing blank lines then add a final newline
@@ -196,6 +202,18 @@ def _unescape(s: str) -> str:
     return re.sub(r"\\(.)", lambda m: _ESCAPES.get(m.group(1), m.group(0)), s)
 
 
+def _split_pair(s: str) -> tuple[str, str]:
+    """Split `key = value` into (key, raw value). The key may be quoted."""
+    m = re.match(r'\s*"((?:[^"\\]|\\.)*)"\s*=', s)
+    if m:
+        return _unescape(m.group(1)), s[m.end():].strip()
+    m = re.match(r"\s*'([^']*)'\s*=", s)
+    if m:
+        return m.group(1), s[m.end():].strip()
+    k, _, v = s.partition("=")
+    return k.strip(), v.strip()
+
+
 def _parse_value(s: str) -> Any:
     s = s.strip()
     if s == "true":  return True
@@ -221,8 +239,8 @@ def _parse_value(s: str) -> Any:
             return {}
         result: dict = {}
         for pair in _split_top_level(inner):
-            k, _, v = pair.partition("=")
-            result[k.strip()] = _parse_value(v.strip())
+            k, v = _split_pair(pair)
+            result[k] = _parse_value(v)
         return result
     return s
 
@@ -361,9 +379,8 @@ def load(path: Path) -> dict:
 
         # Key = value
         if "=" in line:
-            k, _, v_str = line.partition("=")
-            k = k.strip()
-            parsed = _parse_value(v_str.strip())
+            k, v_str = _split_pair(line)
+            parsed = _parse_value(v_str)
             if current_obj is not None:
                 current_obj[k] = parsed
             else:

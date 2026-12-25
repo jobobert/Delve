@@ -103,9 +103,9 @@ Signed integer (−999…+999) representing reputation. Moves through story even
 Affects merchant prices, NPC hostility, and faction access.
 
 ### Death and respawn
-On death: timed corpse with dropped items spawns at death room; 25% XP debt
-applied; player respawns at bind point with full HP and zero gold. XP debt
-blocks new accrual until repaid.
+However you fall, you wake at your bind point (the last town room you entered) with
+full HP and zero gold, and keep playing. Your things lie where you fell for 10 minutes;
+25% XP debt blocks new XP until repaid. Worlds can change this with `[defeat]`.
 
 ### Crafting commissions
 NPCs accept materials and produce quality-tiered items after a turn-based delay.

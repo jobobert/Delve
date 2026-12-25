@@ -35,7 +35,7 @@ Default values (used when no config file is found or a field is missing)
   PLAYER_ATTRS      []                             — world-defined numeric player attributes
   STATUS_EFFECTS    [...]                          — world-defined status effects (see below)
   USE_CURRENCY      True                           — False hides currency from stats and help
-  DEFEAT            None                           — [defeat] settings; None = original death rules
+  DEFEAT            {...}                          — what happens at 0 HP ([defeat] settings)
 
 Status effect fields (per [[status_effect]] block in config.toml):
   id              — string key used in apply_status / clear_status / if_status ops
@@ -116,7 +116,7 @@ EQUIPMENT_SLOTS:  tuple[str,...] = _DEFAULTS["EQUIPMENT_SLOTS"]
 PLAYER_ATTRS:     list[dict]     = list(_DEFAULTS["PLAYER_ATTRS"])
 STATUS_EFFECTS:   list[dict]     = list(_DEFAULTS["STATUS_EFFECTS"])
 USE_CURRENCY:     bool           = True
-DEFEAT:           dict | None    = None
+DEFEAT:           dict           = dict(_DEFEAT_DEFAULTS)
 
 _world_path: Path | None = None
 
@@ -187,11 +187,9 @@ def _load_status_effects(raw: list) -> list[dict]:
     return out
 
 
-def _load_defeat(raw) -> "dict | None":
-    """Return [defeat] settings with defaults filled in, or None if not opted in."""
-    if not isinstance(raw, dict):
-        return None
-    out = {**_DEFEAT_DEFAULTS, **raw}
+def _load_defeat(raw) -> dict:
+    """Return the world's [defeat] settings with defaults filled in."""
+    out = {**_DEFEAT_DEFAULTS, **(raw if isinstance(raw, dict) else {})}
     if out["gear"] not in DEFEAT_GEAR_MODES:
         out["gear"] = _DEFEAT_DEFAULTS["gear"]
     out["title"]           = str(out["title"])
@@ -290,7 +288,7 @@ def _init_from_py(cfg) -> None:
 
     STATUS_EFFECTS = list(_DEFAULTS["STATUS_EFFECTS"])
     USE_CURRENCY   = True
-    DEFEAT         = None
+    DEFEAT         = _load_defeat(None)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -313,6 +311,7 @@ def init(world_path: Path) -> None:
     import engine.dialogue as _d
     import engine.crafting as _c
     import engine.companion as _co
+    import engine.styles as _s
     _q._DATA_ROOT        = world_path
     _q._QUEST_CACHE      = {}
     _d._DATA_ROOT        = world_path
@@ -323,6 +322,8 @@ def init(world_path: Path) -> None:
     _co._DATA_ROOT       = world_path
     _co._DEF_CACHE       = {}
     _co._PATH_MAP_BUILT  = False
+    _s._DATA_ROOT        = world_path
+    _s._STYLES           = {}
 
     # Try TOML first, fall back to legacy Python config.
     toml_cfg = _load_toml_cfg(world_path / "config.toml")

@@ -10083,7 +10083,7 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
 
       // ── Defeat ────────────────────────────────────────────────────────
       body.appendChild(sectionTitle('Defeat',
-        'What happens at 0 HP.\nOff: the original rules, where dying ends the session.\nOn: the player always wakes in the last town room and play continues.\nSee WORLD_MANUAL §2.'));
+        'What happens at 0 HP. The player always wakes in the last town room they entered, and play continues.\nSee WORLD_MANUAL §2.'));
       body.appendChild(_defeatEditor(d));
     }
 
@@ -10091,14 +10091,7 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
       const container = document.createElement('div');
       const rebuild = () => {
         container.innerHTML = '';
-        container.appendChild(checkboxInput(!!d.defeat, on => {
-          d.defeat = on
-            ? { title: 'YOU HAVE BEEN SLAIN', message: 'You have been slain. The world goes dark.', gear: 'timed', gear_label: '', xp_debt_percent: 25, script: [] }
-            : null;
-          rebuild();
-        }, 'Player wakes up after defeat'));
         const f = d.defeat;
-        if (!f) return;
         container.appendChild(fieldRow('Title', textInput(f.title, v => f.title = v), null,
           'Banner shown by the game screen.'));
         container.appendChild(fieldRow('Message', textareaInput(f.message, v => f.message = v), null,

@@ -42,22 +42,13 @@ round for additional damage; only one bleed source per side at a time.
 from __future__ import annotations
 import random
 from engine.events import EventBus, Event
+from engine.harm import roll_hit
 from engine.player import Player, item_on_hit_effects, is_blind
 from engine.msg import Msg, Tag
 from engine.room_flags import RoomFlags
 import engine.styles as styles_mod
 import engine.log as log
 import engine.world_config as wc
-
-
-def _clamp(v: int, lo: int, hi: int) -> int:
-    return max(lo, min(hi, v))
-
-
-# ── Shared damage calculation helpers ────────────────────────────────────────
-
-def _base_damage(atk: int, defense: int) -> int:
-    return _clamp(atk - defense + random.randint(-2, 4), 1, 999)
 
 
 def _npc_style(npc: dict) -> dict | None:
@@ -69,20 +60,6 @@ def _npc_prof(npc: dict) -> float:
 
 
 # ── CombatSession ────────────────────────────────────────────────────────────
-
-def npc_damage(npc: dict, player: "Player") -> int:
-    """
-    Calculate raw damage for a single opportunistic NPC strike against player.
-    Used for free attacks on equip/use. No style bonuses, no special effects —
-    just a quick d6 + attack vs player defense roll.
-    Returns damage dealt (minimum 0).
-    """
-    n_atk = npc.get("attack", 5)
-    p_def = player.effective_defense
-    roll  = random.randint(1, 6)
-    dmg   = max(0, n_atk + roll - p_def - random.randint(0, 3))
-    return dmg
-
 
 class CombatSession:
     def __init__(self, player: Player, npc: dict, bus: EventBus, room: dict, ctx=None):
@@ -346,9 +323,25 @@ class CombatSession:
                 npc_se[effect] = turns
 
     def player_attack(self) -> None:
+        """Play one full round. While it runs, scripts can reach the NPC through ctx."""
         if self.done:
             return
         self.round += 1
+        ctx = self.ctx
+        if ctx:
+            ctx.npc, ctx.round, ctx.end_combat = self.npc, self.round, False
+        try:
+            self._play_round()
+            if ctx and ctx.end_combat and not self.done:
+                self.npc["hp"]      = max(1, self.npc.get("hp", 1))
+                self.npc["hostile"] = False
+                self.done           = True
+                self.player_won     = True
+        finally:
+            if ctx:
+                ctx.npc, ctx.round, ctx.end_combat, ctx.combat_ctx = None, 0, False, None
+
+    def _play_round(self) -> None:
         self._tick_npc_status()
 
         p_style = styles_mod.get(self.player.active_style)
@@ -379,12 +372,12 @@ class CombatSession:
 
         if self._npc_bleed and not self._safe():
             bd = random.randint(1, 2)
-            self.player.hp -= bd
+            self.player.hurt(bd)
             log.debug("combat", "bleed: npc->player", dmg=bd, player_hp_after=self.player.hp)
             self._out(Tag.COMBAT_RECV, f"Your wound bleeds for {bd} damage. "
-                      f"({self.player.hp}/{self.player.max_hp} HP)")
+                      f"({self.player.hp}/{self.player.effective_max_hp} HP)")
             if not self.player.is_alive:
-                self._finish_player_dead(); return
+                self._player_down(); return
 
         # ── Companion attack (fires once per round, after bleed, before player) ──
         import engine.companion as companion_mod
@@ -408,7 +401,7 @@ class CombatSession:
                     continue
                 ally_atk = ally.get("attack", 2)
                 n_def_a  = self.npc.get("defense", 1)
-                ally_dmg = max(1, ally_atk - n_def_a + random.randint(-2, 3))
+                ally_dmg = roll_hit(ally_atk, n_def_a, -2, 3)
                 self.npc["hp"] -= ally_dmg
                 self._out(Tag.COMBAT_HIT,
                     f"{ally.get('name', 'an ally')} attacks {self.npc.get('name', 'the enemy')} "
@@ -427,7 +420,7 @@ class CombatSession:
         p_mult, p_reason = styles_mod.matchup(p_style, self.npc) if p_style else (1.0, "")
 
         # Raw base damage before passives
-        base = _base_damage(p_atk, n_def)
+        base = roll_hit(p_atk, n_def)
         log.debug("combat", "player->npc: base damage",
                   p_atk=p_atk, n_def=n_def, base_dmg=base,
                   matchup_mult=round(p_mult, 2), matchup_reason=p_reason or "none")
@@ -464,14 +457,14 @@ class CombatSession:
         # NPC counter damage (riposte, counter-attack) dealt back to player
         if n_def_ctx["counter_damage"] and not self._safe():
             cdmg = n_def_ctx["counter_damage"]
-            self.player.hp -= cdmg
+            self.player.hurt(cdmg)
             log.debug("combat", "npc passive: counter damage to player",
                       cdmg=cdmg, player_hp_after=self.player.hp)
             self._out(Tag.COMBAT_RECV,
                       f"{npc_name} deals {cdmg} counter damage! "
-                      f"({self.player.hp}/{self.player.max_hp} HP)")
+                      f"({self.player.hp}/{self.player.effective_max_hp} HP)")
             if not self.player.is_alive:
-                self._finish_player_dead(); return
+                self._player_down(); return
 
         # Apply player damage to NPC (if hit landed and wasn't blocked by passives)
         if not blind_miss and not n_def_ctx["blocked"]:
@@ -521,7 +514,7 @@ class CombatSession:
         # NPC → PLAYER
         # ══════════════════════════════════════════════════════════════════════
 
-        n_base = _base_damage(n_atk, p_def)
+        n_base = roll_hit(n_atk, p_def)
         log.debug("combat", "npc->player: base damage",
                   n_atk=n_atk, p_def=p_def, n_base=n_base)
 
@@ -564,11 +557,11 @@ class CombatSession:
 
         # Absorb heal (Flowing Water passive)
         if p_def_ctx["counter_heal"] and not self._safe():
-            heal = p_def_ctx["counter_heal"]
-            self.player.hp = min(self.player.max_hp, self.player.hp + heal)
+            heal = self.player.heal(p_def_ctx["counter_heal"])
             log.debug("combat", "player passive: absorb heal",
                       heal=heal, player_hp_after=self.player.hp)
-            self._out(Tag.COMBAT_HIT, f"You recover {heal} HP.")
+            if heal:
+                self._out(Tag.COMBAT_HIT, f"You recover {heal} HP.")
 
         # Bleed from NPC's attack-trigger style passive (applied to player)
         if n_atk_ctx["apply_bleed"] and not self._npc_bleed:
@@ -583,16 +576,16 @@ class CombatSession:
                           f"but you are unharmed. [safe zone]")
             else:
                 final_n_dmg = p_def_ctx["hit_damage"]
-                self.player.hp -= final_n_dmg
+                self.player.hurt(final_n_dmg)
                 log.debug("combat", "npc->player: hit landed",
                           n_dmg=final_n_dmg, player_hp_after=self.player.hp)
                 msg = f"{npc_name} hits you for {final_n_dmg} damage."
-                msg += f" ({self.player.hp}/{self.player.max_hp} HP)"
+                msg += f" ({self.player.hp}/{self.player.effective_max_hp} HP)"
                 self._out(Tag.COMBAT_RECV, msg)
                 if self._npc_bleed:
                     self._out(Tag.COMBAT_RECV, f"{npc_name}'s strike leaves you bleeding!")
                 if not self.player.is_alive:
-                    self._finish_player_dead()
+                    self._player_down()
         else:
             log.debug("combat", "npc->player: incoming blocked",
                       p_blocked=p_def_ctx["blocked"])
@@ -613,15 +606,7 @@ class CombatSession:
             round_script = self.npc.get("round_script", [])
             if round_script and not self._safe():
                 from engine.script import ScriptRunner
-                self.ctx.round = self.round
-                self.ctx.npc   = self.npc
                 ScriptRunner(self.ctx).run(round_script)
-                if "_end_combat" in self.player.flags:
-                    self.player.flags.discard("_end_combat")
-                    self.npc["hp"]      = max(1, self.npc.get("hp", 1))
-                    self.npc["hostile"] = False
-                    self.done           = True
-                    self.player_won     = True
 
     # ── Outcomes ─────────────────────────────────────────────────────────────
 
@@ -708,84 +693,8 @@ class CombatSession:
             self.done       = True
             self.player_won = True
 
-    def _finish_player_dead(self) -> None:
-        """
-        Handle player death:
-          1. Emit narrative death message.
-          2. Drop a timed corpse (all non-no_drop items) in the death room.
-          3. Strip inventory and equipped items (no_drop items stay).
-          4. Lose all carried gold.
-          5. Set xp_debt to 25% of current XP (blocks XP gain until paid off).
-          6. Restore HP and move player to their bind_room (or start_room).
-          7. Emit PLAYER_DIED so the frontend can display the respawn notice.
-        """
-        # Worlds with a [defeat] table: only end the fight here. The command
-        # processor sees HP <= 0 and runs the shared defeat routine.
-        if wc.DEFEAT is not None:
-            self.done       = True
-            self.player_won = False
-            return
-
-        from copy import deepcopy
-
-        p = self.player
-        world = self.ctx.world if self.ctx else None
-
-        log.info("combat", "PLAYER DIED",
-                 npc=self.npc.get("name","?"), room=p.room_id,
-                 player_hp=p.hp, player_xp=p.xp, player_gold=p.gold,
-                 inventory_count=len(p.inventory),
-                 xp_debt_will_be=max(0, p.xp // 4),
-                 bind_room=p.bind_room or "(none)")
-
-        # ── 1. Narrative ───────────────────────────────────────────────────────
-        self._out(Tag.COMBAT_DEATH,
-                  "You have been slain. The world goes dark.")
-
-        # ── 2 & 3. Build corpse, strip inventory/equipped ──────────────────────
-        no_drop_inv  = [i for i in p.inventory if i.get("no_drop")]
-        drop_inv     = [deepcopy(i) for i in p.inventory if not i.get("no_drop")]
-
-        no_drop_equip: dict = {}
-        drop_equip:    dict = {}
-        for slot, item in p.equipped.items():
-            if item is None:
-                no_drop_equip[slot] = None
-            elif item.get("no_drop"):
-                no_drop_equip[slot] = item
-            else:
-                drop_equip[slot] = deepcopy(item)
-                no_drop_equip[slot] = None
-
-        if world:
-            world.drop_corpse(p.room_id, p.name, drop_inv, drop_equip)
-
-        p.inventory = no_drop_inv
-        p.equipped  = {slot: no_drop_equip.get(slot)
-                       for slot in wc.EQUIPMENT_SLOTS}
-
-        # ── 4. Lose carried gold ───────────────────────────────────────────────
-        p.gold = 0
-
-        # ── 5. XP debt (25% of current XP, minimum 0) ─────────────────────────
-        p.xp_debt = max(0, p.xp // 4)
-
-        # ── 6. Respawn ─────────────────────────────────────────────────────────
-        respawn = p.bind_room or (world.start_room if world else "")
-        if respawn:
-            p.room_id = respawn
-        p.hp = p.max_hp
-
-        log.info("combat", "player respawned",
-                 room=p.room_id, hp=p.hp, xp_debt=p.xp_debt,
-                 inventory_kept=[i.get("id","?") for i in p.inventory])
-
+    def _player_down(self) -> None:
+        """End the fight. The game loop sees the player at 0 HP and does the rest."""
+        log.info("combat", "player down", npc=self.npc.get("id", "?"), room=self.player.room_id)
         self.done       = True
         self.player_won = False
-
-        # ── 7. Signal frontend ─────────────────────────────────────────────────
-        self.bus.emit(Event.PLAYER_DIED)
-
-
-
-

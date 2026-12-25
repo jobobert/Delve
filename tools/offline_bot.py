@@ -489,7 +489,7 @@ class StatsLogger:
 
     def player_state(self, turn: int, p: Player) -> None:
         self._w({"type": "player_state", "turn": turn,
-                 "hp": p.hp, "max_hp": p.max_hp,
+                 "hp": p.hp, "max_hp": p.effective_max_hp,
                  "level": p.level, "xp": p.xp, "gold": p.gold,
                  "style": p.active_style, "style_prof": dict(p.style_prof),
                  "skills": dict(p.skills),
@@ -1147,17 +1147,17 @@ class BotRunner:
                 break
 
             # 1a. Heal via potion when below 40% HP (out of combat or in)
-            if p.hp < p.max_hp * 0.40:
+            if p.hp < p.effective_max_hp * 0.40:
                 potion = next(
                     (i for i in p.inventory if i.get("id") == "health_potion"), None
                 )
                 if potion:
-                    print(f"{C_SIDE}  [heal] use Health Potion (HP {p.hp}/{p.max_hp}){RESET}")
+                    print(f"{C_SIDE}  [heal] use Health Potion (HP {p.hp}/{p.effective_max_hp}){RESET}")
                     self._cmd("use Health Potion")
                     continue
 
             # 1b. Low-HP flee check
-            if p.hp < p.max_hp * 0.20 and self._hostile():
+            if p.hp < p.effective_max_hp * 0.20 and self._hostile():
                 exits = self._model.room_exits.get(p.room_id, {})
                 if exits:
                     flee_dir = next(iter(exits))
@@ -1172,7 +1172,7 @@ class BotRunner:
                 continue
 
             # 1c. Rest at inn when very low HP, no potions, and not already heading there
-            if p.hp < p.max_hp * 0.30 and not self._hostile():
+            if p.hp < p.effective_max_hp * 0.30 and not self._hostile():
                 already_going_inn = any(
                     mtype == "go_to" and margs.get("room") == "inn"
                     for mtype, margs in self._stack
@@ -1240,7 +1240,7 @@ class BotRunner:
             if command.startswith("get "):
                 self._push("equip_check")
 
-        self._player.save()
+        self._proc.save_game()
         return {
             "turns":  self._turn,
             "quests": sorted(self._player.completed_quests),
@@ -1332,8 +1332,8 @@ def main() -> None:
         player.world_id = world_path.name
         player.room_id  = world.start_room
 
-    player.save()
     world.attach_player(player)
+    player.save()
     bus       = EventBus()
     capture   = OutputCapture(bus)
     html_log  = HtmlLogger(bus)

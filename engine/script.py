@@ -183,7 +183,8 @@ class GameContext:
     bus:    "EventBus"
     quests: "QuestTracker"
     round:  int = 0              # current combat round (0 = outside combat)
-    npc:    "dict | None" = None # NPC being fought, set by CombatSession
+    npc:    "dict | None" = None # NPC being fought; None outside a combat round
+    end_combat: bool = False     # set by the end_combat op, read by CombatSession
     # Mutable state dict shared between CombatSession and combat-only script ops.
     # Set by _run_passives(); None outside of passive execution.
     combat_ctx: "dict | None" = None
@@ -326,21 +327,21 @@ class ScriptRunner:
 
         elif name == "heal":
             amount = int(op.get("amount", 0))
-            p.hp = min(p.max_hp, p.hp + amount)
-            emit(Tag.SYSTEM, f"  You feel better. ({p.hp}/{p.max_hp} HP)")
+            p.heal(amount)
+            emit(Tag.SYSTEM, f"  You feel better. ({p.hp}/{p.effective_max_hp} HP)")
 
         elif name == "set_hp":
-            p.hp = min(p.max_hp, max(0, int(op.get("amount", p.hp))))
+            p.hp = min(p.effective_max_hp, max(0, int(op.get("amount", p.hp))))
 
         elif name == "damage":
             # { op = "damage", amount = N }  optional: message = "...", silent = true
             amount = int(op.get("amount", 0))
-            p.hp   = max(0, p.hp - amount)
+            p.hurt(amount)
             msg    = op.get("message", "")
             if msg:
                 emit(Tag.COMBAT_RECV, msg)
             if not op.get("silent"):
-                emit(Tag.COMBAT_RECV, f"  You take {amount} damage. ({p.hp}/{p.max_hp} HP)")
+                emit(Tag.COMBAT_RECV, f"  You take {amount} damage. ({p.hp}/{p.effective_max_hp} HP)")
 
         elif name == "temp_stat":
             # { op = "temp_stat", stat = "attack"|"defense"|"max_hp",
@@ -368,13 +369,10 @@ class ScriptRunner:
 
         elif name == "take_item":
             item_id = op.get("item_id", "")
-            for item in list(p.inventory):
-                if item.get("id") == item_id:
-                    p.remove_item(item)
-                    for slot, eq in p.equipped.items():
-                        if eq and eq.get("id") == item_id:
-                            p.equipped[slot] = None
-                    break
+            held = [i for i in p.inventory if i.get("id") == item_id]
+            if held:
+                # Take a spare copy before one the player is wearing.
+                p.remove_item(min(held, key=p.is_equipped))
 
         elif name == "spawn_item":
             # Spawn item into current room; falls back to player inventory.
@@ -436,22 +434,10 @@ class ScriptRunner:
 
         # ── World ─────────────────────────────────────────────────────────────
         elif name == "unlock_exit":
-            room_id   = op.get("room_id", "")
-            direction = op.get("direction", "")
-            room      = w.get_room(room_id)
-            if room:
-                exit_val = room.get("exits", {}).get(direction)
-                if isinstance(exit_val, dict):
-                    exit_val["locked"] = False
+            w.set_exit_locked(op.get("room_id", ""), op.get("direction", ""), False)
 
         elif name == "lock_exit":
-            room_id   = op.get("room_id", "")
-            direction = op.get("direction", "")
-            room      = w.get_room(room_id)
-            if room:
-                exit_val = room.get("exits", {}).get(direction)
-                if isinstance(exit_val, dict):
-                    exit_val["locked"] = True
+            w.set_exit_locked(op.get("room_id", ""), op.get("direction", ""), True)
 
         # ── Companions ────────────────────────────────────────────────────────
         elif name == "give_companion":
@@ -687,27 +673,8 @@ class ScriptRunner:
 
         elif name == "move_npc":
             # { op = "move_npc", npc_id = "...", to_room = "..." }
-            # Finds the first live instance of npc_id in any loaded room and moves it.
-            npc_id  = op.get("npc_id", "")
-            dest_id = op.get("to_room", "")
-            found = None
-            for zone_rooms in ctx.world._loaded_zones.values():
-                for room in zone_rooms.values():
-                    for npc in list(room.get("_npcs") or []):
-                        if npc.get("id") == npc_id:
-                            room["_npcs"].remove(npc)
-                            found = npc
-                            break
-                    if found:
-                        break
-                if found:
-                    break
-            if found:
-                dest = ctx.world.prepare_room(dest_id, ctx.player)
-                if dest:
-                    if dest.get("_npcs") is None:
-                        dest["_npcs"] = []
-                    dest["_npcs"].append(found)
+            # Finds a living npc_id anywhere in the world and moves it there for good.
+            w.move_npc(op.get("npc_id", ""), op.get("to_room", ""))
 
         elif name == "move_item":
             # { op = "move_item", item_id = "...", to_room = "...", from_room = "current" }
@@ -738,8 +705,8 @@ class ScriptRunner:
 
         elif name == "end_combat":
             # Signals the active CombatSession to end the fight after this script run.
-            # CombatSession clears the flag and closes the round.
-            p.flags.add("_end_combat")
+            # Ignored outside a fight.
+            ctx.end_combat = ctx.npc is not None
 
         # ── Cutscene pause ────────────────────────────────────────────────────
         elif name == "pause":
@@ -862,16 +829,12 @@ class ScriptRunner:
         # ── Light mechanic ────────────────────────────────────────────────────
         elif name == "set_room_light":
             # { op = "set_room_light", room_id = "...", value = N }
-            import engine.log as log
-            room_id = op.get("room_id", ctx.player.room_id)
-            value   = max(0, min(10, int(op.get("value", 10))))
-            target  = ctx.world.prepare_room(room_id, ctx.player)
-            if target is not None:
-                target["light"] = value
-                log.debug("light", "set_room_light", room_id=room_id, value=value)
+            # Lasting: saved with the world.
+            w.set_room_light(op.get("room_id", p.room_id), int(op.get("value", 10)))
 
         elif name == "adjust_light":
-            # { op = "adjust_light", amount = N }  — affects current room
+            # { op = "adjust_light", amount = N }  — affects current room.
+            # Temporary: undone when the room's zone is next loaded.
             import engine.log as log
             room   = ctx.world.prepare_room(ctx.player.room_id, ctx.player)
             amount = int(op.get("amount", 0))

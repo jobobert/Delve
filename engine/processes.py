@@ -46,18 +46,16 @@ Script ops that control processes (from any script context)
 
 State persistence
 ─────────────────
-Per-player process state is stored in
-  data/players/<name>/zone_state/_processes.json
-alongside the zone state sidecars.  It is loaded at CommandProcessor
-initialisation and written whenever the player saves.
+Per-player process state is stored by engine/saves.py under the key "_processes",
+alongside the zone state.  It is loaded at CommandProcessor initialisation and
+written whenever the game is saved.
 
 Notes
 ─────
 - Processes fire only on action ticks (not read-only commands like look/inventory).
 - ``interval = N`` means the script or route step fires every N action ticks.
 - Route-based NPC movement uses the existing ``move_npc`` script op internally.
-  The NPC must be in a currently-loaded zone; if its zone is evicted and later
-  reloaded the NPC will be placed by the normal spawn system, not the route.
+  The NPC is moved wherever it is, and stays where the route put it.
 - Unknown process IDs in script ops are silently ignored.
 - Both ``script`` and ``route`` may be defined on the same process; the route
   advances first, then the script runs.
@@ -65,10 +63,10 @@ Notes
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import engine.saves as saves
 from engine.toml_io import load as toml_load
 
 if TYPE_CHECKING:
@@ -81,9 +79,9 @@ _SKIP_DIRS = {"zone_state", "players"}
 class ProcessManager:
     """Loads process definitions from all zone folders and manages per-player state."""
 
-    def __init__(self, world_path: Path, state_dir: Path) -> None:
+    def __init__(self, world_path: Path, character: str) -> None:
         self._world_path = world_path
-        self._state_dir  = state_dir
+        self._character  = character   # whose saved timers these are
         self._defs:  dict[str, dict] = {}   # process_id → process definition
         self._state: dict[str, dict] = {}   # process_id → runtime state
         self._load_definitions()
@@ -124,13 +122,7 @@ class ProcessManager:
         }
 
     def _load_state(self) -> None:
-        path = self._state_dir / "_processes.json"
-        saved: dict = {}
-        if path.exists():
-            try:
-                saved = json.loads(path.read_text())
-            except Exception:
-                pass
+        saved = saves.store.read_state(self._character, "_processes")
         for pid, proc in self._defs.items():
             st = self._default_state(proc)
             if pid in saved:
@@ -138,9 +130,7 @@ class ProcessManager:
             self._state[pid] = st
 
     def save_state(self) -> None:
-        """Write process state to _processes.json in the player's zone_state dir."""
-        path = self._state_dir / "_processes.json"
-        path.write_text(json.dumps(self._state, indent=2))
+        saves.store.write_state(self._character, "_processes", self._state)
 
     # ── Control API (called by process_start / process_stop / process_pause) ──
 

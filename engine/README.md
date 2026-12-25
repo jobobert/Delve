@@ -64,7 +64,7 @@ _cmd_direction(verb, args)
        ├─ world.prepare_room(new_room_id, player)
        │    ├─ load zone if not in memory
        │    ├─ deepcopy NPC templates into room["_npcs"] on first visit
-       │    ├─ apply zone_state sidecar (persisted HP / items)
+       │    ├─ apply what this player changed there (NPCs, items, locks, light)
        │    └─ evict zones no longer adjacent
        ├─ player.room_id = new_room_id
        ├─ auto-set bind point if room has "town" flag
@@ -87,9 +87,11 @@ _cmd_attack(verb, args)
             │    run npc["kill_script"] via ScriptRunner
             │    give XP / gold, level-up check
             │    emit COMBAT_KILL
-            └─ if player hp ≤ 0:
-                 bus.emit(Event.PLAYER_DIED)
-                 _on_player_died() → respawn, corpse spawn
+            └─ if player hp ≤ 0: the fight ends
+
+process() then calls _resolve_defeat(), whatever took the last HP
+  └─ defeat.handle_defeat(ctx)     gear, XP debt, wake in the bind room
+  └─ run the [defeat] script, bus.emit(Event.PLAYER_DIED)
 ```
 
 ### Dialogue
@@ -141,7 +143,9 @@ ScriptRunner(ctx).run(ops)
 | `quests.py` | `QuestTracker` — load quest TOML files, track step progress, emit journal updates. |
 | `room_flags.py` | Room flag constants: `safe_combat`, `no_combat`, `healing`, `town`, `reduced_stats`. |
 | `script.py` | `ScriptRunner(ctx).run(ops)`. 75 ops. `fail` aborts cleanly. `require_tag` gates on item tag. Combat-only ops require `GameContext.combat_ctx`. |
-| `defeat.py` | `handle_defeat(ctx)` applies a world's `[defeat]` settings: gear, XP debt, waking in the bind room. Never called in worlds without that table. |
+| `defeat.py` | `handle_defeat(ctx)` applies a world's `[defeat]` settings: gear, XP debt, waking in the bind room. The only code that decides what dying means. |
+| `harm.py` | `roll_hit(attack, defense)` — the damage of every blow, whoever throws it. |
+| `saves.py` | The only code that knows where and how saves are stored. `store` (a `FileStore`) reads and writes characters and world state; `use(other)` swaps in another kind of storage with the same methods. Files are replaced whole, so a crash can't leave half a save. |
 | `world_config.py` | `init(world_path)` loads world `config.toml` (or legacy `config.py`) and exposes `WORLD_NAME`, `SKILLS`, `NEW_CHAR_HP`, `CURRENCY_NAME`, `DEFAULT_STYLE`, `VISION_THRESHOLD`, `EQUIPMENT_SLOTS`, `PLAYER_ATTRS`, `STATUS_EFFECTS`, `USE_CURRENCY`, `DEFEAT`. `attr_visible(attr, flags)` honours `hidden_until`. `get_status_effect(id)` returns the named effect dict. Must be called before `World()`. |
 | `skills.py` | Seven adventuring skills (0–100). `grow(skill, amount)`, `check(skill, dc)` → d20 + bonus vs DC. |
 | `styles.py` | 7 fighting styles with matchup tables, gear affinity, and passive abilities unlocking at proficiency thresholds. |
@@ -188,9 +192,13 @@ Override colours for any tag in `frontend/config.py → COLOR_OVERRIDES`.
 
 Each zone is a folder under `data/`. The engine scans `data/` at startup; no
 registry to update. Only the player's current zone and immediate neighbours live
-in RAM. Zones load on approach and evict on departure. Live NPC HP and room item
-lists persist to `data/players/<name>/zone_state/<zone_id>.json` between sessions
-(per-player — isolated from other characters).
+in RAM. Zones load on approach and evict on departure. What the player
+changed (NPCs, items on the floor, locks, lights) is kept in memory per room and
+written by `World.save_all_zone_state()` when the game saves, per character.
+Everything else comes from the world files, so edits to a world reach old saves.
+Scripts and commands change rooms through `World` methods (`move_npc`,
+`spawn_npc_in_room`, `set_exit_locked`, `set_room_light`, `npc_flees`), which also
+work for zones that aren't loaded.
 
 All rooms are auto-placed on maps by both the in-game `map` command and
 `tools/map.py` using exit topology (BFS from neighbours). An optional
@@ -206,6 +214,7 @@ room visit (not at world load). Startup is instant regardless of world size.
 
 **Item filtering:** Items with `respawn = false` that the player already picked
 up are suppressed via `player.looted_items` (a set of `"room_id:item_id"` keys).
+Items with `respawn = true` are placed again each time the zone loads.
 
 ### Dialogue system (dialogue.py)
 
@@ -449,8 +458,8 @@ def run(ctx):
 ```
 Module is reloaded from disk on every fire. All exceptions are silently caught.
 
-State (active, tick counters, route position) is persisted per-player in
-`data/players/<name>/zone_state/_processes.json` and saved on every player save.
+State (active, tick counters, route position) is saved per player with the rest of the
+game (`CommandProcessor.save_game()`).
 
 ### Fighting styles (styles.py)
 
@@ -503,16 +512,15 @@ normally (quest flags, XP) but the NPC stays in the room.
 
 ### Death and respawn
 
-On death: a timed corpse spawns in the death room containing all non-`no_drop`
-items; 25% XP debt is applied; player respawns at their bind room at full HP
-with zero gold. XP debt blocks new XP accrual until repaid through kills. Bind
-point auto-sets on first entry to any `town`-flagged room.
+At 0 HP the player wakes at full HP in their bind room and play goes on. By default a
+corpse with all non-`no_drop` items lies where they fell for 10 minutes, carried currency is
+lost, and 25% of current XP becomes a debt that is paid off before new XP counts. The bind
+point is the last `town`-flagged room entered.
 
-**Opt-in defeat.** The rules above, and the session ending on death, apply to worlds without a
-`[defeat]` table in `config.toml`. With one, `CommandProcessor._resolve_defeat()` checks for 0 HP
-after the command handler, room effects and ticks, and calls `engine/defeat.py`. Combat, first
-strikes, hazards, poison and script damage then all wake the player in their bind room without
-ending the session. Gear set to `"kept"` is saved in the player's `zone_state/_kept_gear.json`.
+`CommandProcessor._resolve_defeat()` checks for 0 HP after the command handler, room effects
+and ticks, so combat, first strikes, hazards, poison and script damage all end the same way.
+Code that hurts the player calls `player.hurt(n)` and nothing else. A world's `[defeat]` table
+changes the details (`gear = "kept"` never decays).
 
 ### Bank system
 
@@ -598,6 +606,9 @@ Available categories: `combat`, `autoattack`, `dialogue`, `script`, `world`,
 5. If the command is **read-only** (no world state change), add the verb (and any
    aliases) to `_NO_TICK_COMMANDS` at the top of `commands.py` so status effects
    and hazards don't tick while the player checks information.
+6. Find items by name with `_match_items`, take them with `player.remove_item(item)`, and
+   change HP with `player.hurt` / `player.heal`.
+7. Add a scene for it to `tests/test_engine.py`.
 
 ## Adding a new frontend
 

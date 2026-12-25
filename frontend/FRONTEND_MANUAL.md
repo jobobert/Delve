@@ -39,6 +39,7 @@ from engine.events import EventBus, Event
 from engine.world import World
 from engine.player import Player
 from engine.commands import CommandProcessor
+import engine.saves as saves
 import engine.world_config as wc
 
 # 1. Load world config
@@ -52,14 +53,18 @@ bus.subscribe(Event.PLAYER_DIED, on_death)
 
 # 3. Create world and player
 world  = World(world_path)
-player = Player.load("alice")
-is_new = player is None
-if is_new:
-    player = Player.create_new("alice")
-player.world_id = world_path.name
-player.room_id  = world.start_room
-player.save()
-world.attach_player(player)   # switch zone state to player's folder
+name   = "alice"
+if saves.name_problem(name):          # "" if the name can be used
+    ...                               # show the text and ask again
+try:
+    player = Player.load(name)        # None if there is no such character
+    is_new = player is None
+    if is_new:
+        player = Player.create_new(name)
+        player.room_id = world.start_room
+    world.attach_player(player)       # brings back the player's own copy of the world
+except saves.SaveError as e:          # damaged save, or a character from another world
+    ...                               # show str(e) and ask again
 
 # 4. Create command processor with optional input_fn
 def my_input_fn(prompt: str, choices=None) -> str:
@@ -245,6 +250,9 @@ http://localhost:7374/     → game.html (web game client)
 
 All game endpoints are root-relative. All responses are JSON unless noted.
 
+The server answers only its own page: requests from another website, or through another host name
+than `localhost`, get status 403.
+
 ### `GET /worlds`
 
 List all available worlds.
@@ -315,6 +323,9 @@ Start a new game session. Fails if a session is already active.
 {"ok": false, "error": "A session is already active — quit it first"}
 ```
 
+Other errors: a name that can't be used, a damaged save, or a character that belongs to another
+world. Show `error` as it is.
+
 After a successful login, connect to the SSE stream immediately so you do
 not miss the initial `look` output that the engine emits automatically.
 
@@ -334,7 +345,7 @@ data: <JSON>\n\n
 {"type": "msg",         "tag": "room_name", "text": "Millhaven Market Square"}
 {"type": "msg",         "tag": "blank",     "text": ""}
 {"type": "prompt",      "text": "  > "}
-{"type": "player_died"}
+{"type": "player_died", "title": "YOU HAVE BEEN SLAIN"}
 {"type": "error",       "text": "Engine error: ..."}
 {"type": "quit"}
 {"type": "no_session"}
@@ -344,9 +355,8 @@ data: <JSON>\n\n
 - `prompt` — the engine is in a blocking-input state (dialogue, crafting).
   Display the prompt text; the player's next POST to `/command` provides
   the response.
-- `player_died` — the player's HP reached 0. Show a death notice. The engine
-  automatically follows with a `look` of the respawn room. Worlds with a
-  `[defeat]` table also send `title`: show that instead of "you have been slain".
+- `player_died` — the player's HP reached 0. Show `title`, the world's own wording. The engine
+  has already moved and healed the player and follows with a `look` of the room they woke in.
 - `error` — the engine thread threw an unhandled exception.
 - `quit` — the session has ended (player typed `quit` or the engine exited).
   Close the SSE connection.
@@ -465,18 +475,27 @@ Responses are typically a number (`"1"`, `"2"`) or `"0"` / `"quit"` to exit.
 
 | SSE event | Suggested frontend action |
 |-----------|--------------------------|
-| `player_died` | Show a death banner; update HP to 0 in status bar |
+| `player_died` | Show `title` as a banner; refresh the status bar |
 | `quit` | Close SSE connection; show "session ended" message |
 | `error` | Show full error text; allow page refresh to start fresh |
 | First `room_name` after `player_died` | Clear death state; player has respawned |
 
 ---
 
-### Defeat in worlds with a `[defeat]` table
+### Defeat
 
-`wc.DEFEAT` is `None` for most worlds. When it is set, `Event.PLAYER_DIED` arrives *after* the
-player has been moved and healed, `processor.quit_requested` stays false, and the session goes on.
+`Event.PLAYER_DIED` arrives *after* the player has been moved and healed, and the session goes on.
 Show `wc.DEFEAT["title"]`, call `processor.process("look")`, and stop any auto-attack loop.
+`wc.DEFEAT` always holds every setting, whether or not the world has a `[defeat]` table.
+
+### Saving
+
+`save` and `quit` store everything. To save from the frontend call `processor.save_game()`:
+`player.save()` alone stores the character without what they changed in the world. Call
+`processor.close()` before you replace a processor. Where saves are kept is up to
+`engine/saves.py`; a frontend never opens save files itself (`saves.store.names()` lists characters).
+
+Show HP against `player.effective_max_hp`, which includes gear and buffs, not `player.max_hp`.
 
 Also respect `wc.USE_CURRENCY`, and `wc.attr_visible(attr_def, player.flags)` before showing an
 entry from `wc.PLAYER_ATTRS`.

@@ -39,13 +39,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import engine.world_config as wc
 import engine.log as log
+import engine.saves as saves
 from engine.toml_io import load as toml_load
 from engine.world import World
 from engine.player import Player
 from engine.events import EventBus, Event
 from engine.msg import Msg, Tag
-from engine.quests import QuestTracker
-from engine.script import ScriptRunner, GameContext
+from engine.commands import CommandProcessor
+from engine.script import ScriptRunner
 
 
 def _find_worlds(data_dir: Path) -> list[Path]:
@@ -106,17 +107,14 @@ def _load_script(script_arg: str, world_path: Path) -> list[dict] | None:
     return ops
 
 
-def _make_bus(dry_run: bool) -> EventBus:
+def _make_bus() -> EventBus:
     """Create an EventBus that prints OUTPUT events to stdout."""
     bus = EventBus()
 
     def _on_output(msg: Msg) -> None:
-        if not dry_run:
-            print(f"  [{msg.tag}] {msg.text}")
-        else:
-            print(f"  [dry-run/{msg.tag}] {msg.text}")
+        print(f"  [{msg.tag}] {msg.text}")
 
-    bus.on(Event.OUTPUT, _on_output)
+    bus.subscribe(Event.OUTPUT, _on_output)
     return bus
 
 
@@ -140,29 +138,23 @@ def main() -> int:
     args = parser.parse_args()
 
     data_dir     = Path(__file__).parent.parent / "data"
-    players_dir  = data_dir / "players"
-    player_path  = players_dir / args.player / "player.toml"
 
-    # ── Load or create player ────────────────────────────────────────────────
-    player: Player | None = None
-    saved_world_id: str | None = None
-
-    if player_path.exists():
-        try:
-            player = Player.load(player_path)
-            saved_world_id = player.world_id
-            print(f"Loaded player '{player.name}' (world: {saved_world_id or '?'})")
-        except Exception as e:
-            print(f"[error] Failed to load player '{args.player}': {e}")
-            return 1
-    elif args.create:
-        print(f"Player '{args.player}' not found — will create after world loads.")
-    else:
+    # ── Look up the character ────────────────────────────────────────────────
+    try:
+        saved = saves.store.read_character(args.player)
+    except saves.SaveError as e:
+        print(f"[error] {e}")
+        return 1
+    problem = saves.name_problem(args.player)
+    if problem:
+        print(f"[error] {problem}")
+        return 1
+    if not saved and not args.create:
         print(f"[error] Player '{args.player}' not found. Use --create to make one.")
         return 1
 
     # ── Resolve world ────────────────────────────────────────────────────────
-    world_path = _resolve_world(args.world, data_dir, saved_world_id)
+    world_path = _resolve_world(args.world, data_dir, (saved or {}).get("world_id"))
     if world_path is None:
         return 1
 
@@ -175,20 +167,19 @@ def main() -> int:
 
     print(f"World: {wc.WORLD_NAME} ({world_path.name})")
 
-    # ── Create player now if needed ──────────────────────────────────────────
-    if player is None:
-        player = Player.create_new(args.player)
-        player.world_id = world_path.name
-        print(f"Created new player '{player.name}'.")
-
-    # ── Load world (needed for spawn_item, move_npc, etc.) ──────────────────
+    # ── Load world and character (after the config: both depend on it) ───────
     try:
-        zone_state_dir = players_dir / args.player / "zone_state"
-        world = World(world_path, zone_state_dir=zone_state_dir)
+        world = World(world_path)
+        if saved:
+            player = Player.load(args.player)
+        else:
+            player = Player.create_new(args.player)
+            player.room_id = world.start_room
         world.attach_player(player)
     except Exception as e:
-        print(f"[error] Failed to load world '{world_path.name}': {e}")
+        print(f"[error] Failed to load '{args.player}' in world '{world_path.name}': {e}")
         return 1
+    print(f"{'Loaded' if saved else 'Created'} player '{player.name}'.")
 
     # ── Load script file ─────────────────────────────────────────────────────
     ops = _load_script(args.script_file, world_path)
@@ -204,13 +195,11 @@ def main() -> int:
         return 0
 
     # ── Execute ──────────────────────────────────────────────────────────────
-    bus    = _make_bus(dry_run=False)
-    quests = QuestTracker(player, world, bus)
-    ctx    = GameContext(player=player, world=world, bus=bus, quests=quests)
+    game = CommandProcessor(world, player, _make_bus())
 
     print("Running script...")
     try:
-        ScriptRunner(ctx).run(ops)
+        ScriptRunner(game._ctx).run(ops)
     except Exception as e:
         print(f"[error] Script execution failed: {e}")
         log.warn("run_script", f"Script execution error: {e}",
@@ -218,10 +207,9 @@ def main() -> int:
         return 1
 
     # ── Save player ──────────────────────────────────────────────────────────
-    player_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        player.save(player_path)
-        print(f"Player '{player.name}' saved to {player_path}")
+        game.save_game()
+        print(f"Player '{player.name}' saved.")
     except Exception as e:
         print(f"[error] Failed to save player: {e}")
         return 1
