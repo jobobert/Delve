@@ -123,7 +123,7 @@ Three tiers: narrative (story only), utility (exploration abilities), combat
 Rooms have a `light` level (0–10, default 10). Items can add or subtract from
 effective light via `light_add`. Players have a `vision_threshold` (default 3,
 script-modifiable). When `effective_light < vision_threshold` the player is blind:
-room descriptions are replaced, map shows `[???]`, and combat accuracy drops 20%.
+room descriptions are replaced, the map can't be read, and combat accuracy drops 20%.
 
 ### Status effects
 Worlds define named conditions in `config.toml` via `[[status_effect]]` blocks:
@@ -205,7 +205,7 @@ Structured debug logger writing to `delve.log`. Per-category control:
 | | `upgrade [confirm]` | Expand slot capacity |
 | **Quests** | `journal` / `j` | Quest log with commission status |
 | | `talk <npc>` | Branching dialogue |
-| **World** | `map` | Fog-of-war ASCII map |
+| **World** | `map` | Map of the zone as far as you know it, with stairs and locked doors |
 | | `alias <n> <cmd>` / `unalias` / `aliases` | Shorthand commands; use `;` to chain: `alias combo cmd1; cmd2` |
 | | `save` / `quit` | Save and exit |
 

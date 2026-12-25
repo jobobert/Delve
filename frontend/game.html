@@ -459,7 +459,7 @@
       const css = getComputedStyle(mapDisplay);
       const pen = document.createElement('canvas').getContext('2d');
       pen.font = `${css.fontSize} ${css.fontFamily}`;
-      const x = pen.measureText(lines[row].slice(0, lines[row].indexOf('@'))).width;
+      const x = pen.measureText(lines[row].slice(0, lines[row].indexOf('[ @ ]') + 2)).width;
       mapDisplay.scrollLeft = x - mapDisplay.clientWidth / 2;
       mapDisplay.scrollTop = (row + 0.5) * parseFloat(css.lineHeight) - mapDisplay.clientHeight / 2;
     }

@@ -353,7 +353,7 @@ data: <JSON>\n\n
 ```
 
 - `msg` — a tagged engine message. Apply tag-based styling and append to output.
-- `map` — the current map, for a map panel. Sent when the player has moved or can see again, and
+- `map` — the current map, for a map panel. Sent when it has changed, and
   once more when a stream is opened. Where there is no map to show, `lines` says why (too dark).
   Do not send a `map` command to fill a panel: if a conversation has started, the engine takes
   it as the player's answer. A `map` the player types arrives as ordinary `msg` events.
@@ -413,44 +413,52 @@ stream. Each message is one line of the ASCII grid. The grid uses box-drawing
 characters and these special markers:
 
 ```
-[ @ ] — current room (where the player is)
-[XYZ] — a visited room (abbreviated name)
-[ ? ] — an unvisited frontier room (reachable from a visited room)
+[ @ ]    — current room (where the player is)
+[XYZ]    — a visited room (abbreviated name)
+[ ? ]    — a room the player has seen an exit to but not visited
+[XYZ]^v  — a room with stairs up and down
+── | / \  — exits; ":" is stairs, "x" or "xx" a locked door
 ```
 
 Render consecutive `Tag.MAP` messages in a single `<pre>` element with a
 monospace font. Do not word-wrap or strip leading spaces.
 
-The map is **zone-scoped**: it shows only the current zone. Rooms in
-adjacent zones appear as `[ ? ]` regardless of their actual visit status.
+The map shows only the current zone, and the first room of each neighbouring zone a
+compass exit leads to. Exits the player can't see (`show_if`) are left out. Ways out of
+the current room that can't be drawn are listed below the map ("Also from here: ...").
 
-### JSON map data
+**Width.** Set `processor.map_width` to the number of characters a line may have, and a
+wider map is cut to the part around the player. Leave it at 0 if the map can scroll.
 
-For a graphical renderer (canvas, SVG), you can call `build_map_data()`
-directly from `engine/map_builder.py` to get a renderer-agnostic grid:
+### Map data
+
+For a graphical renderer (canvas, SVG), call `build_map_data()` from
+`engine/map_builder.py`, as `engine/commands/mapping.py` does:
 
 ```python
 from engine.map_builder import build_map_data
 
-grid = build_map_data(
-    rooms,           # dict of room_id → room_dict (from world.py)
-    visited=set(),   # set of room IDs the player has been in
-    current=None,    # current room ID (marks "here")
+data = build_map_data(
+    world.rooms_of_zone(zone_id),    # {room_id: room}; not changed
+    visited = player.visited_rooms,
+    current = player.room_id,
+    sees    = sees,                  # called with an exit; False if show_if hides it
+    names   = world.room_name,       # for rooms in other zones
 )
 
-# grid is a dict[(x, y) → cell]:
-# {
-#   "id":          "ashwood_gate",
-#   "name":        "Gate to Ashwood",
-#   "visited":     True,
-#   "here":        False,
-#   "exits":       {"north": "ashwood_crossroads", "west": "millhaven_east_road"},
-#   "auto_placed": True,   # True when position was inferred, not explicit
-# }
+# data.cells: {(x, y): {
+#   "id": "ashwood_gate", "name": "Gate to Ashwood",
+#   "visited": True, "here": False,
+#   "up": False, "down": True,       # has stairs
+# }}
+# data.links: [{
+#   "from": "ashwood_gate", "to": "ashwood_crossroads", "direction": "north",
+#   "locked": False,
+#   "drawn": True,                   # False: no straight line fits; tell it in words
+# }]
 ```
 
-`build_map_data` applies BFS auto-layout: rooms without explicit `coord`
-fields in their TOML are placed algorithmically based on exit directions.
+Rooms without a `coord` in their TOML are placed from their exits.
 Coordinates are (x, y) where east = +x and north = +y.
 
 ---

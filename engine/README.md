@@ -153,7 +153,7 @@ ScriptRunner(ctx).run(ops)
 | `styles.py` | 7 fighting styles with matchup tables, gear affinity, and passive abilities unlocking at proficiency thresholds. |
 | `toml_io.py` | Custom TOML parser. Beyond the standard: inline tables over several lines; triple-quoted texts become one line. `load(path)` raises `ValueError` naming the line of a mistake; `load(path, problems)` adds it to the list and returns the rest. **Always use this, never `tomllib`.** |
 | `world.py` | Zone-streaming manager. `prepare_room(room_id, player)` loads a zone if needed and returns the live room dict. Evicts zones no longer adjacent to the player. |
-| `map_builder.py` | Topology-aware map data builder. `apply_auto_layout(rooms)` places all rooms on a grid using exit-direction BFS. `build_map_data(rooms, visited, current)` returns a renderer-agnostic `{(x,y): cell_dict}` grid consumed by the in-game `map` command, `tools/map.py`, and any future HTML/web frontend. |
+| `map_builder.py` | Where rooms go on a map (`layout(rooms)`; `apply_auto_layout(rooms)` for the tools) and what the player knows of it (`build_map_data(...)` -> cells and links). Draws nothing: `commands/mapping.py` draws it as text. |
 
 ---
 

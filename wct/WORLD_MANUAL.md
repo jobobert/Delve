@@ -328,7 +328,7 @@ exits = {
 | `desc` | string | `""` | Door description shown when player examines the exit |
 | `locked` | bool | `false` | Whether the door starts locked |
 | `lock_tag` | string | `""` | Tag matched against item `tags` array for unlock |
-| `show_if` | condition dict | none | Exit is invisible and impassable unless condition passes |
+| `show_if` | condition dict | none | Exit is invisible (also on the map) and impassable unless condition passes |
 | `on_look` | script array | `[]` | Script run when player examines this exit (`look north`) |
 | `on_exit` | script array | `[]` | Script run in the **source** room before the player leaves |
 | `on_enter` | script array | `[]` | Script run in the **destination** room after the player arrives |
@@ -4002,7 +4002,7 @@ usually `3`). When `effective_light < vision_threshold` the player is blind.
 **Effects of blindness:**
 - `look`: "It is pitch black. You cannot see anything."
 - `examine <target>`: "You cannot see well enough to make that out."
-- `map`: all cells show as `[???]`
+- `map`: "It is too dark to read the map."
 - Room items are not listed (but can still be picked up by name)
 - Combat: 20% chance to miss per attack
 

@@ -920,6 +920,89 @@ class Web(unittest.TestCase):
             self.assertIn('"ok": false', text)
 
 
+class Maps(LabCase):
+    """What `map` shows, and what it must not."""
+
+    start = BrokenWorldFiles.start
+
+    def see(self, *visited, at="a1") -> str:
+        self.g.player.visited_rooms = {at, *visited}
+        self.g.player.room_id = at
+        return self.g.do("map")
+
+    def picture(self, rooms: dict, width: int = 0) -> str:
+        from engine.commands.mapping import draw
+        from engine.map_builder import build_map_data
+        return "\n".join(draw(build_map_data(rooms, current="a"), width)[0])
+
+    def test_hidden_exits_stay_hidden(self):
+        self.edit("a/rooms.toml", 'north = { to = "a2", locked = true, ',
+                  'north = { to = "a2", show_if = { op = "has_flag", flag = "found" }, ')
+        self.start()
+        self.assertEqual(self.see().count("[ ? ]"), 3)      # b1, a4 and the legend
+        self.assertNotIn("|", self.see("a2"))               # nor a line to a room known otherwise
+        self.g.player.flags.add("found")
+        self.assertEqual(self.see().count("[ ? ]"), 4)
+
+    def test_stairs_and_other_zones(self):
+        out = self.see()
+        self.assertIn("[ @ ]v──[ ? ]", out)                 # stairs down; b1 is in the next zone
+        self.assertIn("  x\n", out)                         # the locked door north
+        self.assertIn("[ @ ]v──[B1 ]", self.see("b1"))      # its name once visited
+        self.edit("b/rooms.toml", 'exits = { west = "a1", east = "c1" }', 'exits = { up = "a1", enter = "c1" }')
+        self.start()
+        out = self.see("a1", at="b1")
+        self.assertIn("[ @ ]^", out)
+        self.assertNotIn("[ ? ]", out)
+        self.assertIn("Also from here: up to A1, enter (unexplored)", out)
+
+    def test_locks_follow_the_game(self):
+        self.assertIn("x=locked", self.see("a2"))
+        self.g.world.set_exit_locked("a1", "north", False)
+        self.g.world.set_exit_locked("a2", "south", False)
+        self.assertNotIn("x=locked", self.see("a2"))
+
+    def test_map_reads_no_files(self):
+        self.see()
+        with mock.patch.object(self.g.world.content, "read", side_effect=AssertionError("read a file")):
+            self.assertIn("[ @ ]", self.see("b1"))
+
+    def test_every_room_has_its_own_place(self):
+        from engine.map_builder import layout
+        places = layout({
+            "a": {"coord": [0, 0], "exits": {"east": "b"}}, "b": {"coord": [0, 0]},     # the same place
+            "c": {"coord": ["x", 0]}, "d": {"coord": "here"}, "e": {"coord": [1]},      # not a place
+            "f": {"exits": {"enter": "g"}}, "g": {"exits": {"north": "h"}}, "h": {},    # reached by name only
+        })
+        self.assertEqual(len(set(places.values())), 8)
+        self.assertEqual((places["a"], places["b"]), ((0, 0), (1, 0)))
+        self.assertEqual(places["h"], (places["g"][0], places["g"][1] + 1))             # still together
+
+    def test_lines(self):
+        def room(*coord, **exits):
+            return {"name": "Room", "coord": list(coord), "exits": exits}
+        self.assertEqual(self.picture({"a": room(0, 0, east="b"), "b": room(2, 0)}), "[ @ ]─────────[ROO]")
+        self.assertEqual(self.picture({"a": room(0, 1, southeast="d"), "b": room(1, 1, southwest="c"),
+                                       "c": room(0, 0), "d": room(1, 0)}),
+                         "[ @ ]  [ROO]\n      X\n[ROO]  [ROO]")
+        # A room in the way: no line, rather than one that seems to lead there
+        self.assertEqual(self.picture({"a": room(0, 0, east="c"), "b": room(1, 0), "c": room(2, 0)}),
+                         "[ @ ]  [ROO]  [ROO]")
+        self.assertEqual(self.picture({"a": room(0, 0, up="b"), "b": room(0, 2)}),
+                         "[ROO]\n  :\n[ @ ]^")
+
+    def test_wide_maps_show_the_part_around_you(self):
+        from engine.commands.mapping import draw
+        from engine.map_builder import build_map_data
+        rooms = {f"r{i}": {"name": f"R{i}", "coord": [i, 0], "exits": {"east": f"r{i + 1}"}} for i in range(30)}
+        for at, sides in ((0, "east"), (15, "west and east"), (29, "west")):
+            lines, cut = draw(build_map_data(rooms, current=f"r{at}"), 60)
+            self.assertLessEqual(len(lines[0]), 60)
+            self.assertIn("[ @ ]", lines[0])
+            self.assertEqual(cut, sides)
+        self.assertEqual(draw(build_map_data(rooms), 0)[1], "")
+
+
 class WebSession(LabCase):
     def test_the_map_never_answers_a_conversation(self):
         from frontend.web_server import GameSession

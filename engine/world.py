@@ -402,6 +402,16 @@ class World:
         self._ensure_loaded(room_id)
         return self.get_room(room_id)
 
+    def rooms_of_zone(self, zone_id: str) -> dict[str, dict]:
+        """The rooms of a zone as this character has changed them, {room_id: room}."""
+        self._load_zone(zone_id)
+        return self._loaded_zones.get(zone_id, {})
+
+    def room_name(self, room_id: str) -> str:
+        """A room's name, without loading its zone."""
+        zone = self.content.zones.get(self._room_to_zone.get(room_id, ""))
+        return zone.names.get(room_id, "?") if zone else "?"
+
     def zone_for_room(self, room_id: str) -> str | None:
         return self._room_to_zone.get(room_id)
 

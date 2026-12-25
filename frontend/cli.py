@@ -9,6 +9,7 @@ Configuration is in frontend/config.py (word wrap, auto-attack, colors, aliases)
 
 from __future__ import annotations
 import re
+import shutil
 import textwrap
 import sys
 import time
@@ -770,6 +771,7 @@ class CLIFrontend:
                     # so the engine can emit its own "no such target" error.
 
             _elog.section(f"CMD: {raw}")
+            self.processor.map_width = shutil.get_terminal_size().columns - 1
             self.processor.process(raw)
 
         _elog.close()  # normal quit path

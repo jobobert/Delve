@@ -47,6 +47,7 @@ class Zone:
     folder:   Path
     name:     str                  = ""
     room_ids: list[str]            = field(default_factory=list)
+    names:    dict[str, str]       = field(default_factory=dict)   # {room_id: room name}
     spawns:   dict[str, list[str]] = field(default_factory=dict)   # {room_id: NPC ids}
 
 
@@ -138,6 +139,7 @@ class Content:
                 for room in data["room"]:
                     if room.get("id"):
                         zone.room_ids.append(room["id"])
+                        zone.names[room["id"]] = room.get("name", "?")
                         zone.spawns[room["id"]] = spawn_ids(room)
                         if room.get("start") and not start:
                             start = room["id"]
