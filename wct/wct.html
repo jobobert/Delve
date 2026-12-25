@@ -135,7 +135,7 @@
   <div id="map-view">
     <div id="map-toolbar">
       <button class="hbtn" onclick="toggleMap()">&#8592; Editor</button>
-      <select id="map-zone-select" class="field-select" style="width:150px" onchange="_mapScale=1;_mapPanX=0;_mapPanY=0;renderMap(this.value)">
+      <select id="map-zone-select" class="field-select" style="width:150px" onchange="renderMap(this.value);fitMapAll()">
         <option value="">All zones</option>
       </select>
       <select id="map-quest-select" class="field-select" style="width:170px" onchange="_mapQuestFilter=this.value;_applyMapQuestFilter()">
@@ -803,9 +803,10 @@
       _panels = []; _reverseExits = {};
 
       // Rooms moved on the map but not saved yet keep their new place
-      for (const m of _mapUnsaved.values()) {
+      for (const m of [..._mapUnsaved.values()]) {
         const room = _findObject('room', m.zone_id, m.id);
         if (room) room.coord = m.coord;
+        else _mapUnsaved.delete(m.id);   // deleted since
       }
 
       // Build lookup maps
@@ -845,7 +846,7 @@
       const _mv = document.getElementById('map-view');
       if (_mv && _mv.style.display === 'flex') {
         _mapSessionLayout = null;
-        renderMap(_mapZoneFilter);
+        renderMap(WORLD_DATA.zones?.[_mapZoneFilter] ? _mapZoneFilter : '');
       }
     }
 
@@ -7515,13 +7516,15 @@ async function save() {
       '#d4a44a', '#7d7db8', '#b87d7d', '#4ab87d', '#c4944a', '#7db8b8',
     ];
 
+    // Grid steps: +x = east, +y = north, as in a room's coord and in DIR_DELTA in
+    // engine/map_builder.py (a test compares the two). toSvg() turns y over for drawing.
     const MAP_DIR_DELTA = {
-      north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0],
-      northeast: [1, -1], northwest: [-1, -1], southeast: [1, 1], southwest: [-1, 1],
-      up: [0, -2], down: [0, 2],
-      n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0],
-      ne: [1, -1], nw: [-1, -1], se: [1, 1], sw: [-1, 1],
-      u: [0, -2], d: [0, 2],
+      north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0],
+      northeast: [1, 1], northwest: [-1, 1], southeast: [1, -1], southwest: [-1, -1],
+      up: [0, 2], down: [0, -2],
+      n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0],
+      ne: [1, 1], nw: [-1, 1], se: [1, -1], sw: [-1, -1],
+      u: [0, 2], d: [0, -2],
     };
 
     // Fractional offset from room CENTER toward the exit face (SVG: +y = down).
@@ -7944,6 +7947,7 @@ async function save() {
         _mapSelectedRoom = null;
         _mapSelectedEdge = null;
         renderMap(_mapZoneFilter);
+        fitMapAll();
       } else {
         _mapSessionLayout = null;   // release memory on close
         _mapQuestFilter = null;
@@ -8034,7 +8038,8 @@ async function save() {
 
       for (const rid of Object.keys(posOf)) enqueueNeighbors(rid, posOf[rid]);
 
-      if (!queue.length) {
+      // Nothing has a place yet: begin at the start room
+      if (!Object.keys(posOf).length) {
         const seed = Object.values(rooms).find(r => r.start) || Object.values(rooms)[0];
         if (seed && unplaced.has(seed.id)) {
           place(seed.id, [0, 0]); unplaced.delete(seed.id);
@@ -8058,6 +8063,7 @@ async function save() {
           if (explicitIds.has(rid)) continue;
           const cur = posOf[rid];
           for (const [dir, ev] of Object.entries(rooms[rid].exits)) {
+            if (_isVertDir(dir)) continue;  // another floor: no say in where this room goes
             const dest = typeof ev === 'string' ? ev : (ev?.to || '');
             if (!dest || !posOf[dest]) continue;
             const d = MAP_DIR_DELTA[dir];
@@ -8087,6 +8093,7 @@ async function save() {
         for (let qi = 0; qi < cq.length; qi++) {
           const [crid, cpos] = cq[qi];
           for (const [dir, ev] of Object.entries(rooms[crid].exits)) {
+            if (_isVertDir(dir)) continue;  // the floor above or below is an island of its own
             const dest = typeof ev === 'string' ? ev : (ev?.to || '');
             if (!dest || !unplaced.has(dest)) continue;
             const d = MAP_DIR_DELTA[dir];
@@ -8128,7 +8135,7 @@ async function save() {
         dot += `    label=${_dq(zid)}\n    style=dashed\n`;
         for (const r of rlist) {
           const attrs = [`label=${_dq(r.name || r.id)}`];
-          if (r._pos) attrs.push(`pos="${r._pos[0] * 2},${-r._pos[1] * 2}!"`);
+          if (r._pos) attrs.push(`pos="${r._pos[0] * 2},${r._pos[1] * 2}!"`);
           else attrs.push('style="rounded,dashed"');
           dot += `    ${_dq(r.id)} [${attrs.join(', ')}]\n`;
         }
@@ -8197,7 +8204,7 @@ async function save() {
         leg.innerHTML = zoneIds.map(z => {
           const active = _mapZoneFilter === z;
           return `<span style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-right:8px"
-                    onclick="renderMap(${active ? "''" : `'${z}'`})">
+                    onclick="renderMap(${active ? "''" : `'${z}'`});fitMapAll()">
                 <span style="width:11px;height:11px;border-radius:2px;background:${zoneColor[z]};display:inline-block;${active ? 'outline:1px solid #fff;' : ''}">\u200b</span>
                 <span style="color:${active ? '#fff' : '#bbb'};font-size:11px">${z}</span>
               </span>`;
@@ -8604,11 +8611,11 @@ async function save() {
       // Reject if any target cell is occupied by a room not in the drag set
       if (_mapLastLayout) {
         for (const { newGx, newGy } of targets) {
-          const occupied = Object.entries(_mapLastLayout).some(([id, r]) =>
-            !draggedIds.has(id) && r._pos && r._pos[0] === newGx && r._pos[1] === newGy);
-          if (occupied) {
+          const there = Object.values(_mapLastLayout).find(r =>
+            !draggedIds.has(r.id) && r._pos && r._pos[0] === newGx && r._pos[1] === newGy);
+          if (there) {
             nodes.forEach(nd => { nd.node.setAttribute('transform', `translate(${nd.svgX},${nd.svgY})`); nd.node.style.opacity = ''; });
-            setStatus('Grid cell occupied — try another position', 'err');
+            setStatus(`${there.name} (${there.zone_id}) is already there — try another place`, 'err');
             return;
           }
         }
@@ -8637,6 +8644,13 @@ async function save() {
       if (!_mapUnsaved.size) { setStatus('Nothing to save', 'ok'); return; }
       if (btn) btn.disabled = true;
 
+      // Fix the other rooms of these zones where they are drawn. A room without a coord is
+      // placed anew around those that have one, so it would jump the next time the map opens.
+      const zones = new Set([..._mapUnsaved.values()].map(m => m.zone_id));
+      for (const [id, { zone_id, coord, _pos }] of Object.entries(_buildMapLayout())) {
+        if (!coord && _pos && zones.has(zone_id) && ALL_ROOMS[id]?._file) _mapUnsaved.set(id, { id, zone_id, coord: [..._pos] });
+      }
+
       const saves = {};
       for (const { id, coord } of _mapUnsaved.values()) {
         const { _file: file, _idx: idx } = ALL_ROOMS[id];
@@ -8645,9 +8659,16 @@ async function save() {
       const j = await _post('/api/save_records', { saves: Object.values(saves) });
       if (btn) btn.disabled = false;
       if (!j.ok) { setStatus('Error saving: ' + j.error, 'err'); return; }
+      for (const { id, zone_id, coord } of _mapUnsaved.values()) {
+        const room = _findObject('room', zone_id, id);
+        if (room) room.coord = coord;
+        if (SELECTED?.type === 'room' && SELECTED.data?.id === id) SELECTED.data.coord = coord;
+      }
+      const count = _mapUnsaved.size;
       _mapUnsaved.clear();
       if (btn) { btn.textContent = 'Save Map'; btn.classList.remove('active'); }
-      _savedStatus('Map coords saved', j);
+      renderMap();
+      _savedStatus(`Map saved: ${count} room${count === 1 ? '' : 's'} in ${[...zones].join(', ')} fixed in place`, j);
     }
 
     let _mapSelectedRoom = null;

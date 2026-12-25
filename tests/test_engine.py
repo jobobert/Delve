@@ -727,6 +727,15 @@ class Editor(unittest.TestCase):
         self.assertEqual(set(re.findall(r"'(\w+)'", block)), set(VERBS) - set(DIRECTIONS))
 
 
+    def test_map_directions(self):
+        from engine.map_builder import DIR_DELTA, REVERSE_DIR
+        block = self.page.split("const MAP_DIR_DELTA = {")[1].split("};")[0]
+        self.assertEqual({d: (int(x), int(y)) for d, x, y in re.findall(r"(\w+): \[(-?\d), (-?\d)\]", block)},
+                         DIR_DELTA)
+        block = self.page.split("const MAP_REVERSE_DIR = {")[1].split("};")[0]
+        self.assertEqual(dict(re.findall(r"(\w+): '(\w+)'", block)), REVERSE_DIR)
+
+
 class Tools(LabCase):
     def test_ai_player_plays(self):
         from tools import ai_player
@@ -911,6 +920,30 @@ class Web(unittest.TestCase):
             self.assertIn('"ok": false', text)
 
 
+class WebSession(LabCase):
+    def test_the_map_never_answers_a_conversation(self):
+        from frontend.web_server import GameSession
+        session, seen = GameSession(self.path, "Webby"), []
+
+        def until(kind, text=""):
+            while True:
+                event = session.output_queue.get(timeout=5)
+                seen.append(event)
+                if event["type"] == kind and text in str(event):
+                    return event
+
+        self.assertIn("[ @ ]", "".join(until("map")["lines"]))
+        self.assertFalse([e for e in seen if e.get("tag") == "map"])   # not among the game's text
+        session.send("look")
+        session.send("map")
+        until("msg", "[ @ ]")                       # a map the player types is
+        session.send("east")
+        self.assertIn("[ @ ]", "".join(until("map")["lines"]))
+        self.assertIs(session.last_map, seen[-1])   # for a page that is refreshed
+        session.send("quit")
+        until("quit")
+
+
 class ScriptFilesInTools(unittest.TestCase):
     """tools/validate.py and tools/critical_path.py must look inside script files, as the engine does."""
     FILES = {
@@ -953,6 +986,18 @@ ops = [
             found = " ".join(validate.errors)
         self.assertIn("can't find 'scripts/gone.toml'", found)
         self.assertIn("unknown script op 'no_such_op'", found)
+
+    def test_validate_checks_coords(self):
+        from tools import validate
+        room = '[[room]]\nid = "%s"\nname = "R"\ndescription = "R."\ncoord = %s\n'
+        for name, text in {"y/rooms.toml": room % ("a", "[0, 1]") + room % ("b", "[0, 1]") + room % ("c", '["x", 1]'),
+                           "x/rooms.toml": room % ("d", "[0, 1]")}.items():
+            (self.world / name).parent.mkdir()
+            (self.world / name).write_text(text, encoding="utf-8")
+        with mock.patch.multiple(validate, DATA_DIR=self.world.parent, _CURRENT_WORLD=self.world,
+                                 errors=[], warnings=[], _mistakes_told=set()):
+            validate.validate_coords()
+            self.assertEqual(len(validate.errors), 2, validate.errors)   # another zone may use the same place
 
     def test_critical_path_follows_script_files(self):
         from tools.critical_path import CriticalPathAnalyzer

@@ -344,6 +344,7 @@ data: <JSON>\n\n
 ```json
 {"type": "msg",         "tag": "room_name", "text": "Millhaven Market Square"}
 {"type": "msg",         "tag": "blank",     "text": ""}
+{"type": "map",         "lines": ["── Map: Millhaven ──", "  [ @ ]──[ ? ]"]}
 {"type": "prompt",      "text": "  > "}
 {"type": "player_died", "title": "YOU HAVE BEEN SLAIN"}
 {"type": "error",       "text": "Engine error: ..."}
@@ -352,6 +353,10 @@ data: <JSON>\n\n
 ```
 
 - `msg` — a tagged engine message. Apply tag-based styling and append to output.
+- `map` — the current map, for a map panel. Sent when the player has moved or can see again, and
+  once more when a stream is opened. Where there is no map to show, `lines` says why (too dark).
+  Do not send a `map` command to fill a panel: if a conversation has started, the engine takes
+  it as the player's answer. A `map` the player types arrives as ordinary `msg` events.
 - `prompt` — the engine is in a blocking-input state (dialogue, crafting).
   Display the prompt text; the player's next POST to `/command` provides
   the response.

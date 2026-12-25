@@ -29,6 +29,7 @@ Graphviz rendering examples (after --dot):
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -108,6 +109,17 @@ def render_ascii(world: dict, zone_filter: str = "", full: bool = False) -> None
           + ", ".join(zones) + RESET)
 
 
+def _short_labels(rooms: dict) -> dict[str, str]:
+    """Up to four letters per room, without the prefix a zone's room IDs share (d3_core -> CORE)."""
+    labels = {}
+    for zone in {r.get("_zone") for r in rooms.values()}:
+        ids    = [rid for rid, r in rooms.items() if r.get("_zone") == zone]
+        prefix = os.path.commonprefix(ids) if len(ids) > 1 else ""
+        prefix = prefix[:prefix.rfind("_") + 1]
+        labels.update({rid: rid[len(prefix):][:4].upper() for rid in ids})
+    return labels
+
+
 def _render_grid(world: dict, rooms: dict, full: bool) -> None:
     # Build coord map using _display_coord (set by auto-layout for all rooms)
     coords: dict[tuple, dict] = {}
@@ -138,86 +150,53 @@ def _render_grid(world: dict, rooms: dict, full: bool) -> None:
     print(C_HEADER + "=" * 60 + RESET)
     print()
 
-    for y in range(max_y, min_y - 1, -1):
-        row_cells  = []
-        row_hconns = []
+    labels = _short_labels(rooms)
 
+    def link(a, b, there: str, back: str, mark: str) -> str:
+        """The connector between two neighbouring cells: *mark*, 'x' if locked, or blank."""
+        if not a or not b:
+            return ""
+        doors = [ev for ev, dest in ((a.get("exits", {}).get(there), b["id"]),
+                                     (b.get("exits", {}).get(back), a["id"]))
+                 if ev and exit_dest(ev) == dest]
+        if not doors:
+            return ""
+        return C_LOCKED + "x" + RESET if any(map(exit_locked, doors)) else C_CONN + mark + RESET
+
+    # A cell is "[ABCD*]~" (8 characters, and 6 more with --full); 3 characters separate two cells
+    cell_w = 14 if full else 8
+    for y in range(max_y, min_y - 1, -1):
+        line = ""
         for x in range(min_x, max_x + 1):
             room = coords.get((x, y))
             if room:
-                rid  = room.get("id", "")
-                zone = room.get("_zone", "")
-                zc   = zone_colors.get(zone, "")
-                abbr = rid[:4].upper()
+                zc    = zone_colors.get(room.get("_zone", ""), "")
                 start = "*" if room.get("start") else " "
                 auto  = "~" if room.get("_auto_placed") else " "
-
+                cell  = f"{zc}[{labels[room['id']]:<4}{start}]{auto}{RESET}"
                 if full:
-                    ni   = len([i for i in room.get("items",  []) if isinstance(i, str)])
-                    ns   = len(room.get("spawns", []))
-                    cell = f"{zc}[{abbr}{start}]{RESET}{C_DETAIL}i{ni}n{ns}{RESET}"
-                else:
-                    cell = f"{zc}[{abbr}{start}]{auto}{RESET}"
-
-                row_cells.append(cell)
-
-                east      = room.get("exits", {}).get("east")
-                east_dest = exit_dest(east)
-                has_east  = coords.get((x + 1, y)) is not None
-                if east_dest and has_east:
-                    hconn = C_LOCKED + "-x-" + RESET if exit_locked(east) else C_CONN + "---" + RESET
-                else:
-                    hconn = "   "
-                row_hconns.append(hconn)
+                    counts = f"i{len(room.get('items', []))}n{len(room.get('spawns', []))}"
+                    cell += f"{C_DETAIL}{counts:<6}{RESET}"
             else:
-                row_cells.append("      ")
-                row_hconns.append("   ")
-
-        line = ""
-        for cell, conn in zip(row_cells, row_hconns):
-            line += cell + conn
+                cell = " " * cell_w
+            mark  = link(room, coords.get((x + 1, y)), "east", "west", "-")
+            line += cell + (f"{C_CONN}-{RESET}{mark}{C_CONN}-{RESET}" if mark else "   ")
         print("  " + line)
 
         if y > min_y:
             vline = ""
             for x in range(min_x, max_x + 1):
-                room      = coords.get((x, y))
-                below     = coords.get((x, y - 1))
-                right     = coords.get((x + 1, y))
-                below_right = coords.get((x + 1, y - 1))
-                below_left  = coords.get((x - 1, y - 1))
-
-                # 6-char cell area: south connector
-                if room and below:
-                    south  = room.get("exits", {}).get("south") or room.get("exits", {}).get("s")
-                    s_dest = exit_dest(south) if south else ""
-                    if s_dest:
-                        vline += C_LOCKED + "  x   " + RESET if exit_locked(south) else C_CONN + "  |   " + RESET
-                    else:
-                        vline += "      "
-                else:
-                    vline += "      "
-
-                # 3-char connector area: SE diagonal (from this column) or SW diagonal (from next)
-                has_se = has_sw = False
-                if room and below_right:
-                    se = room.get("exits", {}).get("southeast") or room.get("exits", {}).get("se")
-                    has_se = bool(exit_dest(se) if se else "")
-                if right and below:
-                    sw = right.get("exits", {}).get("southwest") or right.get("exits", {}).get("sw")
-                    has_sw = bool(exit_dest(sw) if sw else "")
-                if has_se and has_sw:
-                    vline += C_CONN + " X " + RESET
-                elif has_se:
-                    vline += C_CONN + " \\ " + RESET
-                elif has_sw:
-                    vline += C_CONN + " / " + RESET
-                else:
-                    vline += "   "
+                room, right = coords.get((x, y)), coords.get((x + 1, y))
+                below, below_right = coords.get((x, y - 1)), coords.get((x + 1, y - 1))
+                down = link(room, below, "south", "north", "|") or " "
+                se   = link(room, below_right, "southeast", "northwest", "\\")
+                sw   = link(right, below, "southwest", "northeast", "/")
+                diag = C_CONN + "X" + RESET if se and sw else se or sw or " "
+                vline += "   " + down + " " * (cell_w - 4) + " " + diag + " "
             print("  " + vline)
 
     print()
-    print(C_DETAIL + "  Legend:  [ABCD] room-id   * = start room   ~ = auto-placed   -x- = locked   \\ / X = diagonal exits" + RESET)
+    print(C_DETAIL + "  Legend:  [ABCD] room-id   * = start room   ~ = auto-placed   x = locked   \\ / X = diagonal exits" + RESET)
     if full:
         print(C_DETAIL + "           i# = items   n# = NPCs" + RESET)
     print()
@@ -735,12 +714,20 @@ def main() -> None:
             if idx + 1 < len(args):
                 world_arg = args[idx + 1]
 
+    zone_filter = ""
+    if "--zone" in args:
+        idx = args.index("--zone")
+        if idx + 1 < len(args):
+            zone_filter = args[idx + 1]
+
     world_path = pick_world(world_arg)
     html_mode  = "--html" in args
     dot_mode   = "--dot"  in args
 
     print(f"Loading '{world_path.name}'...", end=" ", flush=True)
     world = load_world(world_path)
+    if zone_filter:   # on its own, as the game's map does: other zones must not push rooms aside
+        apply_auto_layout({rid: r for rid, r in world["rooms"].items() if r["_zone"] == zone_filter})
     n_auto = sum(1 for r in world["rooms"].values() if r.get("_auto_placed"))
     auto_note = f", {n_auto} auto-placed" if n_auto else ""
     print(f"{len(world['rooms'])} rooms{auto_note}, {len(world['npcs'])} NPCs, {len(world['items'])} items")
@@ -770,22 +757,11 @@ def main() -> None:
         return
 
     if dot_mode:
-        zone_filter = ""
-        if "--zone" in args:
-            idx = args.index("--zone")
-            if idx + 1 < len(args):
-                zone_filter = args[idx + 1]
         out = output_path or ROOT / "tools" / "map.dot"
         generate_dot(world, world_name, out, zone_filter=zone_filter)
         return
 
     # ASCII mode
-    zone_filter = ""
-    if "--zone" in args:
-        idx = args.index("--zone")
-        if idx + 1 < len(args):
-            zone_filter = args[idx + 1]
-
     full = "--full" in args or "-f" in args
     render_ascii(world, zone_filter=zone_filter, full=full)
 

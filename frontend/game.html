@@ -154,8 +154,6 @@
     // ── State ─────────────────────────────────────────────────────────────────────
 
     let players = [];
-    let sidebarMapBuf = [];     // accumulates Tag.MAP lines destined for sidebar
-    let mapFlushTimer = null;
     let history = [];
     let histIdx = -1;
     let sse = null;
@@ -453,11 +451,17 @@
 
     // ── Map display (sidebar) ─────────────────────────────────────────────────────
 
-    function flushSidebarMap() {
-      if (mapFlushTimer) { clearTimeout(mapFlushTimer); mapFlushTimer = null; }
-      if (!sidebarMapBuf.length) return;
-      mapDisplay.textContent = sidebarMapBuf.join('\n');
-      sidebarMapBuf = [];
+    /** Show the map the server sent, scrolled so that the player is in the middle. */
+    function updateMap(lines) {
+      mapDisplay.textContent = lines.join('\n');
+      const row = lines.findIndex(l => l.includes('[ @ ]'));
+      if (row < 0) return;
+      const css = getComputedStyle(mapDisplay);
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${css.fontSize} ${css.fontFamily}`;
+      const x = pen.measureText(lines[row].slice(0, lines[row].indexOf('@'))).width;
+      mapDisplay.scrollLeft = x - mapDisplay.clientWidth / 2;
+      mapDisplay.scrollTop = (row + 0.5) * parseFloat(css.lineHeight) - mapDisplay.clientHeight / 2;
     }
 
     // ── Output helpers ────────────────────────────────────────────────────────────
@@ -496,16 +500,20 @@
       scrollDown();
     }
 
-    /** Add one tagged engine line to the output area (or sidebar for map). */
+    /** Add one tagged engine line to the output area. */
     function addLine(tag, text) {
-      // Map lines accumulate in the sidebar, not the main output
+      // The lines of a map the player asked for form one block
       if (tag === 'map') {
-        sidebarMapBuf.push(text);
-        if (mapFlushTimer) clearTimeout(mapFlushTimer);
-        mapFlushTimer = setTimeout(flushSidebarMap, 80);
+        let block = outputEl.lastElementChild;
+        if (block?.className !== 'map-block tag-map') {
+          block = document.createElement('pre');
+          block.className = 'map-block tag-map';
+          outputEl.appendChild(block);
+        }
+        block.textContent += text + '\n';
+        scrollDown();
         return;
       }
-      flushSidebarMap();
 
       if (tag === 'blank') {
         const el = document.createElement('div');
@@ -545,7 +553,6 @@
 
     /** Echo the player's own command back dimmed. */
     function addEcho(text) {
-      flushSidebarMap();
       const el = document.createElement('div');
       el.className = 'line echo';
       el.textContent = '> ' + text;
@@ -567,12 +574,9 @@
         switch (ev.type) {
           case 'msg':
             addLine(ev.tag, ev.text);
-            // When entering a new room, refresh the sidebar map silently
-            if (ev.tag === 'room_name') {
-              mapDisplay.textContent = '';
-              sidebarMapBuf = [];
-              sendSilent('map');
-            }
+            break;
+          case 'map':
+            updateMap(ev.lines);
             break;
           case 'room_snapshot':
             updateSidebar(ev);
@@ -581,21 +585,17 @@
             updateCharPanel(ev);
             break;
           case 'prompt':
-            flushSidebarMap();
             addLine('system', ev.text);
             break;
           case 'player_died':
-            flushSidebarMap();
             addLine('combat_death', `*** ${ev.title || 'YOU HAVE BEEN SLAIN'} ***`);
             updateStatus();
             break;
           case 'quit':
-            flushSidebarMap();
             addLine('system', '[Session ended — refresh the page to start a new session.]');
             sse.close(); sse = null;
             break;
           case 'error':
-            flushSidebarMap();
             addLine('error', ev.text);
             break;
           case 'no_session':
@@ -605,7 +605,6 @@
 
       sse.onerror = () => {
         if (!document.hidden) {
-          flushSidebarMap();
           addLine('system', '[Connection lost — reconnecting in 3 s...]');
         }
         sse.close();
@@ -636,7 +635,7 @@
       }
     }
 
-    /** Send a command silently (no echo, no history entry). Used for auto-map. */
+    /** Send a command silently (no echo, no history entry). */
     function sendSilent(cmd) {
       fetch('/command', {
         method: 'POST',

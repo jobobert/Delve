@@ -205,7 +205,8 @@ work for zones that aren't loaded.
 All rooms are auto-placed on maps by both the in-game `map` command and
 `tools/map.py` using exit topology (BFS from neighbours). An optional
 `coord = [x, y]` field (east = +x, north = +y) can pin a room's position
-on the admin map permanently; it is not required or validated.
+on every map. It is optional; `tools/validate.py` checks its form and that no two
+rooms of a zone share a place.
 
 **Zone eviction policy:** Keep current zone + all directly adjacent zones in RAM.
 Evict everything else. "Adjacent" = any zone reachable by a single exit from any

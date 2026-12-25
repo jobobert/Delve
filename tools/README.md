@@ -49,6 +49,7 @@ fine, does nothing"** as an error:
 | Check | Catches |
 |-------|---------|
 | Unknown script op | `temp_stat_boost`, `if_has_item`, `if_light_at_least` — lines that do nothing |
+| Room `coord` | Not two whole numbers, or the same place as another room in the zone |
 | Missing script file | A `run_script_file` path that is not in the world folder |
 | Unknown attribute on a known op | `apply_status status=` (reads `effect`), `adjust_attr attr=` (reads `name`), `prestige delta=` (reads `amount`) |
 | `show_if` on a `[[response]]` | Responses are filtered on `condition`; a "gated" response is always visible |
@@ -108,6 +109,8 @@ python tools/map.py --world <name>           # select world by folder name
 python tools/map.py --dot                    # export Graphviz .dot file
 ```
 
+Rooms are labelled with the first letters of their ID, without the prefix the zone's IDs share.
+With `--zone` the zone is laid out on its own, as on the game's map.
 Auto-placed rooms appear with a `~` marker.  An optional `coord = [x, y]`
 field (east = +x, north = +y) in the room TOML can pin a room's position.
 

@@ -247,7 +247,8 @@ def _dot_to_svg(dot_str: str) -> str | None:
 
 # ── Static SVG zone map ───────────────────────────────────────────────────────
 
-_CELL_W, _CELL_H = 130, 72
+_CELL_W, _CELL_H = 130, 72     # a room
+_GAP_X,  _GAP_Y  = 34,  34     # between rooms, where the exits are drawn
 _PAD_X,  _PAD_Y  = 50,  50
 
 
@@ -265,12 +266,12 @@ def _zone_svg(zone_id: str, all_rooms: dict, color: str) -> str:
     min_x, max_x = min(xs), max(xs)
     min_y, max_y = min(ys), max(ys)
 
-    grid_w = (max_x - min_x + 1) * _CELL_W + 2 * _PAD_X
-    grid_h = (max_y - min_y + 1) * _CELL_H + 2 * _PAD_Y
+    grid_w = (max_x - min_x + 1) * (_CELL_W + _GAP_X) + 2 * _PAD_X
+    grid_h = (max_y - min_y + 1) * (_CELL_H + _GAP_Y) + 2 * _PAD_Y
 
     def cell_center(x: int, y: int) -> tuple[int, int]:
-        cx = _PAD_X + (x - min_x) * _CELL_W + _CELL_W // 2
-        cy = _PAD_Y + (max_y - y) * _CELL_H + _CELL_H // 2  # SVG Y-down
+        cx = _PAD_X + (x - min_x) * (_CELL_W + _GAP_X) + _CELL_W // 2
+        cy = _PAD_Y + (max_y - y) * (_CELL_H + _GAP_Y) + _CELL_H // 2  # SVG Y-down
         return cx, cy
 
     svg_lines: list[str] = []
@@ -293,10 +294,26 @@ def _zone_svg(zone_id: str, all_rooms: dict, color: str) -> str:
                 continue
             drawn_edges.add(edge_key)
 
+            fo  = FACE_OFFSET.get(direction, (0.0, 0.0))
+            if dest_room.get("_zone") != zone_id:
+                # Each zone is laid out on its own, so the other room has no place on this
+                # map: draw a short stub in the exit's direction, with the zone's name.
+                ux, uy = fo if any(fo) else (0.0, 1.0)
+                x1, y1 = cx + int(ux * _CELL_W / 2), cy + int(uy * _CELL_H / 2)
+                if direction in ("up", "down"):
+                    x1 -= _CELL_W // 3      # beside a north or south exit
+                x2, y2 = x1 + int(ux * 16), y1 + int(uy * 16)
+                svg_lines.append(
+                    f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
+                    f'stroke="#999" stroke-width="1.5" stroke-dasharray="2,2"/>'
+                    f'<text x="{x2}" y="{y2 + (10 if uy > 0 else -3)}" font-size="8" '
+                    f'fill="#777" text-anchor="middle">[{_h(dest_room.get("_zone", ""))}]</text>'
+                )
+                continue
+
             dgx, dgy = dest_room["_display_coord"]
             dcx, dcy = cell_center(dgx, dgy)
 
-            fo  = FACE_OFFSET.get(direction, (0.0, 0.0))
             x1  = cx + int(fo[0] * _CELL_W / 2)
             y1  = cy + int(fo[1] * _CELL_H / 2)
             rev = REVERSE_DIR.get(direction, direction)
@@ -311,14 +328,6 @@ def _zone_svg(zone_id: str, all_rooms: dict, color: str) -> str:
                 f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
                 f'stroke="{lc}" stroke-width="1.5" {l_extra}/>'
             )
-            if dest_room.get("_zone") != zone_id:
-                mid_x = (x1 + x2) // 2
-                mid_y = (y1 + y2) // 2 - 3
-                other_zone = _h(dest_room.get("_zone", ""))
-                svg_lines.append(
-                    f'<text x="{mid_x}" y="{mid_y}" font-size="8" '
-                    f'fill="#999" text-anchor="middle">[{other_zone}]</text>'
-                )
 
         is_start = room.get("start", False)
         is_auto  = room.get("_auto_placed", False)

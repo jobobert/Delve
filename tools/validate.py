@@ -284,6 +284,23 @@ def validate_rooms(rooms, items, npcs, styles):
                      f"or move them to separate rooms.")
 
 
+def validate_coords() -> None:
+    """A coord must be two whole numbers, and only one room of a zone can be in a place."""
+    for zone in zone_dirs():
+        places: dict[tuple, str] = {}
+        for path in sorted(zone.glob("*.toml")):
+            for room in (load_safe(path) or {}).get("room", []):
+                rid, coord = room.get("id", ""), room.get("coord")
+                if coord is None:
+                    continue
+                if (not isinstance(coord, list) or len(coord) != 2
+                        or not all(type(n) is int for n in coord)):
+                    err(f"Room '{rid}' coord must be two whole numbers, like [2, -1]")
+                elif places.setdefault(tuple(coord), rid) != rid:
+                    err(f"Rooms '{places[tuple(coord)]}' and '{rid}' in {zone.name} have the same "
+                        f"coord {coord}: only one of them shows on the map")
+
+
 def _check_script_item_refs(script_ops: list, items: dict, context: str) -> None:
     """Recursively check give_item / spawn_item ops reference known item IDs."""
     for op in script_ops:
@@ -1508,6 +1525,7 @@ def _validate_world(world_path: Path) -> None:
     validate_orphaned_tables()
     validate_duplicate_keys()
     validate_script_ops()
+    validate_coords()
     validate_silent_key_mistakes()
     validate_quests(quests, npcs)
     validate_quest_filenames()

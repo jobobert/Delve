@@ -179,6 +179,7 @@ body {
 #output::-webkit-scrollbar-thumb { background: #383838; border-radius: 3px; }
 
 .line       { white-space: pre-wrap; word-break: break-word; }
+.map-block  { margin: 0; font: inherit; line-height: 1.2; white-space: pre; overflow-x: auto; }
 .line.blank { height: 0.55em; display: block; }
 .echo       { color: #3a5a6a; }
 
@@ -317,7 +318,8 @@ body {
 }
 
 /* Map pane */
-#map-section { flex-shrink: 0; overflow: hidden; }
+/* The map takes what the exit buttons below it leave, and scrolls */
+#map-section { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 
 #map-display {
   font-family: 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
@@ -326,6 +328,8 @@ body {
   white-space: pre;
   line-height: 1.2;
   padding: 0.2rem 0.5rem 0.4rem;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 

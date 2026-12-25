@@ -214,7 +214,7 @@ Rooms are defined in `[[room]]` blocks inside a zone's `rooms.toml`.
 | `name` | string | **Yes** | — | Short display name (shown as room title) |
 | `description` | string | **Yes** | — | Room description shown on entry and `look` |
 | `desc_long` | string | No | falls back to `description` | Extended description; shown with `examine room` |
-| `coord` | [x, y] | No | — | Optional map hint: east = +x, north = +y. If present, pins the room's position on the admin map. If absent, the engine auto-places the room using exit topology. Not required and not validated. |
+| `coord` | [x, y] | No | — | Optional map hint: east = +x, north = +y. If present, fixes the room's place on every map (the game's and the editor's). If absent, the room is placed from its exits. Must be two whole numbers, and no two rooms in a zone may share a place. |
 | `exits` | dict | No | `{}` | See [Section 4](#4-exits--doors) |
 | `items` | list | No | `[]` | Item IDs present in the room on zone load |
 | `spawns` | list | No | `[]` | NPC IDs (or spawn dicts) to populate on first visit |
@@ -5047,7 +5047,7 @@ Sections:
 
 ### I.10 Map View
 
-Click **Map** to open the full-screen world map (all zones stitched together by room coordinates). Use the **zone filter** dropdown to focus on a single zone; leave blank for all zones.
+Click **Map** to open the full-screen world map (all zones stitched together by room coordinates). Use the **zone filter** dropdown to focus on a single zone; leave blank for all zones. The map opens, and changes zone, zoomed to fit. North is up, as in the game's own map.
 
 **Navigation**
 
@@ -5069,9 +5069,9 @@ Click **Map** to open the full-screen world map (all zones stitched together by 
 
 **Moving rooms**
 
-- **Drag a room** — snaps it to the nearest free grid cell. The move is kept, but not written, until you click **Save Map**
+- **Drag a room** — snaps it to the nearest free grid cell. The move is kept, but not written, until you click **Save Map**. If a room is already there, the move is refused and the status bar names that room
 - **Drag a multi-selected set** — all selected rooms move together, preserving their relative positions
-- **Save Map** — writes the updated `coord` fields back to the relevant `rooms.toml` files on disk. The button shows a dot (●) when there are unsaved moves. Saving other objects does not affect unsaved moves.
+- **Save Map** — writes the updated `coord` fields back to the relevant `rooms.toml` files on disk. In each zone where you moved something, every room gets a `coord` where it is drawn: rooms without one are placed anew around those that have one, so they would jump the next time the map is opened. The button shows a dot (●) when there are unsaved moves. Saving other objects does not affect unsaved moves.
 
 **Exit line colours**
 

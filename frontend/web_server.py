@@ -117,6 +117,7 @@ class GameSession:
 
     Event dicts pushed to ``output_queue``:
       {"type": "msg",         "tag": str, "text": str}   — engine Msg
+      {"type": "map",         "lines": [str]}             — the map, when it changed
       {"type": "prompt",      "text": str}                — blocking input prompt
       {"type": "player_died", "title": str}               — player HP reached 0
       {"type": "error",       "text": str}                — engine crash
@@ -132,6 +133,9 @@ class GameSession:
         self._player             = None   # set once engine initialises in _run
         self._processor          = None   # set once engine initialises in _run
         self._last_char_snapshot = None   # cached by game thread; read safely by HTTP thread
+        self.last_map            = None   # the latest "map" event, for a page that was refreshed
+        self._map_key            = None   # what the latest map depended on
+        self._map_output         = None   # a list while _emit_map draws, else None
         self._thread = threading.Thread(
             target=self._run, daemon=True, name=f"game-{player_name}"
         )
@@ -170,6 +174,7 @@ class GameSession:
             self._processor.on_session_start(new_player=new_player)
             self._emit_room_snapshot(world, player)
             self._emit_char_snapshot(player)
+            self._emit_map(world, player)
 
             while not self._processor.quit_requested:
                 try:
@@ -179,6 +184,7 @@ class GameSession:
                 self._processor.process(cmd)
                 self._emit_room_snapshot(world, player)
                 self._emit_char_snapshot(player)
+                self._emit_map(world, player)
 
         except Exception as exc:
             import traceback
@@ -262,7 +268,34 @@ class GameSession:
             print(f"[web] room_snapshot error: {exc}\n{traceback.format_exc()}",
                   file=sys.stderr)
 
+    def _emit_map(self, world, player) -> None:
+        """Push a map event when the player has moved or can see again.
+
+        The map is drawn here, between commands. The page must not ask for it with a
+        `map` command: that would be taken as the answer if a conversation has started.
+        """
+        from engine.player import is_blind
+        if self._processor.quit_requested:
+            return
+        room = world.prepare_room(player.room_id, player)
+        key  = (player.room_id, len(player.visited_rooms), is_blind(player, room))
+        if key == self._map_key:
+            return
+        self._map_key    = key
+        self._map_output = []
+        try:
+            self._processor.process("map", expand_aliases=False)
+        finally:
+            drawn, self._map_output = self._map_output, None
+        # Without a map, the reason: too dark to read it
+        lines = [m.text for m in drawn if m.tag == "map"] or [m.text for m in drawn if m.text.strip()]
+        self.last_map = {"type": "map", "lines": lines}
+        self.output_queue.put(self.last_map)
+
     def _on_output(self, msg) -> None:
+        if self._map_output is not None:
+            self._map_output.append(msg)
+            return
         self.output_queue.put({"type": "msg", "tag": msg.tag, "text": msg.text})
 
     def _on_player_died(self) -> None:
@@ -331,6 +364,10 @@ class GameHandler(BaseHTTPRequestHandler):
             self.wfile.write(b'data: {"type":"no_session"}\n\n')
             self.wfile.flush()
             return
+
+        if session.last_map:
+            self.wfile.write(f"data: {json.dumps(session.last_map, ensure_ascii=False)}\n\n".encode())
+            self.wfile.flush()
 
         while True:
             try:
