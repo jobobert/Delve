@@ -49,17 +49,6 @@ from engine.commands import CommandProcessor
 from engine.script import ScriptRunner
 
 
-def _find_worlds(data_dir: Path) -> list[Path]:
-    """Return all world directories (contain config.toml or config.py)."""
-    worlds = []
-    for p in sorted(data_dir.iterdir()):
-        if not p.is_dir():
-            continue
-        if (p / "config.toml").exists() or (p / "config.py").exists():
-            worlds.append(p)
-    return worlds
-
-
 def _resolve_world(args_world: str | None, data_dir: Path,
                    player_world_id: str | None) -> Path | None:
     """Pick a world path from the CLI flag, player save, or available worlds."""
@@ -75,7 +64,7 @@ def _resolve_world(args_world: str | None, data_dir: Path,
         if candidate.is_dir():
             return candidate
 
-    worlds = _find_worlds(data_dir)
+    worlds = wc.list_worlds(data_dir)
     if len(worlds) == 1:
         return worlds[0]
 

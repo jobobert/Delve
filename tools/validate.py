@@ -51,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from engine.toml_io import load as toml_load
 import engine.world_config as wc
+import engine.content as content
 from engine.validate_world import validate_world as _run_core_checks
 
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -1008,22 +1009,16 @@ def validate_quest_triggers(quests: dict) -> None:
 
 def validate_companions() -> None:
     """Check companion definition files for required fields and logical consistency."""
-    # wc.init() has already pointed the loader at this world and cleared its cache.
-    from engine.companion import all_companion_ids, load_def
     required = ("id", "name", "type", "desc_short",
                 "attack", "defense", "hp", "max_hp",
                 "carry_bonus", "style", "style_prof", "restrictions",
                 "join_message", "wait_message", "rejoin_message")
     valid_types = {"narrative", "utility", "combat"}
-    ids = all_companion_ids()
-    if not ids:
+    companions = content.current.companions     # wc.init() has loaded this world
+    if not companions:
         return
-    print(f"Loaded: {len(ids)} companion(s)")
-    for cid in ids:
-        cdef = load_def(cid)
-        if not cdef:
-            err(f"Companion '{cid}' failed to load")
-            continue
+    print(f"Loaded: {len(companions)} companion(s)")
+    for cid, cdef in companions.items():
         for f in required:
             if f not in cdef:
                 err(f"Companion '{cid}' missing field '{f}'")

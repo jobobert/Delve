@@ -50,6 +50,7 @@ Status effect fields (per [[status_effect]] block in config.toml):
 from __future__ import annotations
 
 import importlib.util
+import engine.content as content
 from pathlib import Path
 
 # ── Defaults ──────────────────────────────────────────────────────────────────
@@ -118,7 +119,6 @@ STATUS_EFFECTS:   list[dict]     = list(_DEFAULTS["STATUS_EFFECTS"])
 USE_CURRENCY:     bool           = True
 DEFEAT:           dict           = dict(_DEFEAT_DEFAULTS)
 
-_world_path: Path | None = None
 
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -302,28 +302,7 @@ def init(world_path: Path) -> None:
     Must be called before World() is instantiated or any game logic runs.
     Safe to call multiple times (e.g., switching worlds between sessions).
     """
-    global _world_path
-    _world_path = world_path
-
-    # Propagate world path to content-scanning modules so they look in the
-    # right world folder instead of the top-level data/ directory.
-    import engine.quests as _q
-    import engine.dialogue as _d
-    import engine.crafting as _c
-    import engine.companion as _co
-    import engine.styles as _s
-    _q._DATA_ROOT        = world_path
-    _q._QUEST_CACHE      = {}
-    _d._DATA_ROOT        = world_path
-    _d._CACHE            = {}
-    _d._PATH_MAP         = None
-    _c._DATA_ROOT        = world_path
-    _c._COMMISSION_CACHE = None
-    _co._DATA_ROOT       = world_path
-    _co._DEF_CACHE       = {}
-    _co._PATH_MAP_BUILT  = False
-    _s._DATA_ROOT        = world_path
-    _s._STYLES           = {}
+    content.use(world_path)
 
     # Try TOML first, fall back to legacy Python config.
     toml_cfg = _load_toml_cfg(world_path / "config.toml")

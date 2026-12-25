@@ -80,13 +80,9 @@ Per-line conditions:
 from __future__ import annotations
 import random
 import re
-from pathlib import Path
-from engine.toml_io import load as toml_load
+import engine.content as content
 import engine.log as log
 import engine.quests as quests_mod
-
-_DATA_ROOT = Path(__file__).parent.parent / "data"
-_SKIP_DIRS = {"zone_state", "players"}
 
 # Matches {entity_id.field} — entity_id and field may contain letters, digits, underscores.
 _ENTITY_FIELD_RE = re.compile(r"\{([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\}")
@@ -124,94 +120,6 @@ def _no_dialogue_line(npc: dict) -> str:
     name = npc.get("name", "They")
     pool = _HOSTILE_BRUSHOFFS if npc.get("hostile") else _GENERIC_BRUSHOFFS
     return random.choice(pool).replace("{name}", name)
-
-# Two-level cache: npc_id → tree dict (None = confirmed absent)
-_CACHE:    dict[str, dict | None] = {}
-# Path cache: npc_id → file path, built once on first miss
-_PATH_MAP: dict[str, Path] | None = None
-
-
-def _build_path_map() -> dict[str, Path]:
-    """
-    Walk every zone folder looking for dialogues/<npc_id>.toml files.
-    Build a flat {npc_id: path} mapping. If the same npc_id appears in
-    multiple zones (shouldn't happen, but could), first alphabetical zone wins.
-    """
-    result: dict[str, Path] = {}
-    for zone_folder in sorted(_DATA_ROOT.iterdir()):
-        if not zone_folder.is_dir() or zone_folder.name in _SKIP_DIRS:
-            continue
-        dialogues_dir = zone_folder / "dialogues"
-        if not dialogues_dir.exists():
-            continue
-        for path in sorted(dialogues_dir.glob("*.toml")):
-            npc_id = path.stem
-            if npc_id not in result:
-                result[npc_id] = path
-    return result
-
-
-def _load_tree_from_path(path: Path) -> dict | None:
-    """Load a dialogue tree from an explicit path. Cached by resolved path string.
-
-    Used when an NPC sets `dialogue_file` to a shared file rather than the
-    default zone-local dialogues/<npc_id>.toml.
-    """
-    cache_key = str(path.resolve())
-    if cache_key in _CACHE:
-        return _CACHE[cache_key]
-    if not path.exists():
-        _CACHE[cache_key] = None
-        return None
-    raw   = toml_load(path)
-    nodes = {n["id"]: n for n in raw.get("node", []) if n.get("id")}
-    for resp in raw.get("response", []):
-        parent_id = resp.get("node", "")
-        if parent_id in nodes:
-            nodes[parent_id].setdefault("response", []).append(resp)
-    _CACHE[cache_key] = nodes
-    return nodes
-
-
-def load_tree(npc_id: str) -> dict | None:
-    """Return {node_id: node_dict} for an NPC's dialogue tree, or None.
-
-    Searches all zone folders' dialogues/ subdirectories. Results are cached
-    after first load. Supports flat [[response]] with node= field — responses
-    are attached to their parent node dict under the "response" key.
-    """
-    global _PATH_MAP
-    if npc_id in _CACHE:
-        return _CACHE[npc_id]
-
-    if _PATH_MAP is None:
-        _PATH_MAP = _build_path_map()
-
-    path = _PATH_MAP.get(npc_id)
-    if not path or not path.exists():
-        _CACHE[npc_id] = None
-        return None
-
-    raw   = toml_load(path)
-    nodes = {n["id"]: n for n in raw.get("node", []) if n.get("id")}
-    for resp in raw.get("response", []):
-        parent_id = resp.get("node", "")
-        if parent_id in nodes:
-            nodes[parent_id].setdefault("response", []).append(resp)
-    _CACHE[npc_id] = nodes
-    return nodes
-
-
-def reload_tree(npc_id: str) -> None:
-    """Invalidate cached tree for one NPC (re-scans on next access)."""
-    _CACHE.pop(npc_id, None)
-
-
-def reload_all() -> None:
-    """Invalidate all cached trees and the path map (re-scans everything)."""
-    global _PATH_MAP
-    _CACHE.clear()
-    _PATH_MAP = None
 
 
 # ── Condition evaluation ──────────────────────────────────────────────────────
@@ -305,9 +213,9 @@ class DialogueSession:
         self.ctx    = ctx
         dlg_file = npc.get("dialogue_file")
         if dlg_file:
-            self._tree = _load_tree_from_path(_DATA_ROOT / dlg_file)
+            self._tree = content.current.dialogue_file(dlg_file)
         else:
-            self._tree = load_tree(npc.get("id", ""))
+            self._tree = content.current.dialogue(npc.get("id", ""))
         self._node: str = "root"
         self.done   = False
         self._pending_output: list[tuple[str,str]] = []

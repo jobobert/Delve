@@ -27,6 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
 import engine.world_config as _wc
 from engine.commands   import CommandProcessor
@@ -34,13 +35,13 @@ from engine.events     import EventBus, Event
 from engine.map_builder import exit_dest
 from engine.msg        import Msg, Tag
 from engine.player     import Player
-from engine.quests     import load_all as _load_all_quests
+import engine.content as content
 from engine.toml_io    import load as toml_load
 from engine.world      import World
+from graph_common      import pick_world
 
 DATA_DIR      = ROOT / "data"
 SESSIONS_DIR  = ROOT / "tools" / "ai_sessions"
-SKIP_DIRS     = {"zone_state", "players", "__pycache__"}
 
 # ── ANSI colours for console output ─────────────────────────────────────────
 
@@ -126,14 +127,8 @@ class WorldModel:
 
     # ── Scanning ──────────────────────────────────────────────────────────────
 
-    def _zone_dirs(self) -> list[Path]:
-        return sorted(
-            p for p in self.world_path.iterdir()
-            if p.is_dir() and p.name not in SKIP_DIRS
-        )
-
     def _scan(self) -> None:
-        for zone_dir in self._zone_dirs():
+        for zone_dir in content.zone_dirs(self.world_path):
             self._scan_zone(zone_dir)
             self._scan_dialogues(zone_dir)
 
@@ -144,7 +139,7 @@ class WorldModel:
             self._scan_zone_states(zone_state_dir)
 
         # Overlay giver field from engine quest definitions
-        for qid, qdef in _load_all_quests().items():
+        for qid, qdef in content.current.quests.items():
             giver = qdef.get("giver", "")
             if giver:
                 self.quest_givers[qid] = giver
@@ -701,7 +696,7 @@ class BotRunner:
     def _decide(self) -> None:
         """Fill the stack when empty."""
         p = self._player
-        all_q = _load_all_quests()
+        all_q = content.current.quests
 
         # 1. Quests
         if self._qfilter:
@@ -982,7 +977,7 @@ class BotRunner:
         self._stack.pop()
         qid   = args["quest_id"]
         p     = self._player
-        all_q = _load_all_quests()
+        all_q = content.current.quests
         qdef  = all_q.get(qid)
         if not qdef or qid in p.completed_quests:
             return
@@ -1257,40 +1252,8 @@ class BotRunner:
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _quest_title(quest_id: str) -> str:
-    qdef = _load_all_quests().get(quest_id, {})
+    qdef = content.current.quests.get(quest_id, {})
     return qdef.get("title", quest_id)
-
-
-def _discover_worlds() -> list[Path]:
-    return sorted(
-        p for p in DATA_DIR.iterdir()
-        if p.is_dir() and ((p / "config.toml").exists() or (p / "config.py").exists())
-    )
-
-
-def _pick_world(world_arg: str | None) -> Path:
-    worlds = _discover_worlds()
-    if not worlds:
-        print("[error] No worlds found in data/.", file=sys.stderr)
-        sys.exit(1)
-    if world_arg:
-        for w in worlds:
-            if w.name == world_arg:
-                return w
-        print(f"[error] World '{world_arg}' not found.", file=sys.stderr)
-        sys.exit(1)
-    if len(worlds) == 1:
-        return worlds[0]
-    print("Available worlds:")
-    for i, w in enumerate(worlds):
-        print(f"  {i+1}. {w.name}")
-    try:
-        idx = int(input("Select: ").strip()) - 1
-        if idx < 0 or idx >= len(worlds):
-            raise IndexError("out of range")
-        return worlds[idx]
-    except (ValueError, IndexError):
-        return worlds[0]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1314,7 +1277,7 @@ def main() -> None:
     ap.add_argument("--verbose", action="store_true", help="Print all game output")
     args = ap.parse_args()
 
-    world_path = _pick_world(args.world)
+    world_path = pick_world(args.world, ask=True)
     print(f"World: {world_path.name}")
 
     # ── Engine setup ──────────────────────────────────────────────────────────

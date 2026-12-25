@@ -63,50 +63,23 @@ Notes
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+import engine.content as content
 import engine.saves as saves
-from engine.toml_io import load as toml_load
 
 if TYPE_CHECKING:
     from engine.script import GameContext
 
 
-_SKIP_DIRS = {"zone_state", "players"}
-
-
 class ProcessManager:
-    """Loads process definitions from all zone folders and manages per-player state."""
+    """Runs the world's processes and keeps their per-player state."""
 
-    def __init__(self, world_path: Path, character: str) -> None:
-        self._world_path = world_path
+    def __init__(self, character: str) -> None:
         self._character  = character   # whose saved timers these are
-        self._defs:  dict[str, dict] = {}   # process_id → process definition
+        self._defs       = content.current.processes   # process_id → definition
         self._state: dict[str, dict] = {}   # process_id → runtime state
-        self._load_definitions()
         self._load_state()
-
-    # ── Definition loading ────────────────────────────────────────────────────
-
-    def _load_definitions(self) -> None:
-        """Scan every zone folder for processes.toml and collect definitions."""
-        for zone_folder in sorted(self._world_path.iterdir()):
-            if not zone_folder.is_dir():
-                continue
-            if zone_folder.name in _SKIP_DIRS:
-                continue
-            proc_file = zone_folder / "processes.toml"
-            if not proc_file.exists():
-                continue
-            try:
-                data = toml_load(proc_file)
-            except Exception:
-                continue
-            for proc in data.get("process", []):
-                pid = proc.get("id", "")
-                if pid and pid not in self._defs:
-                    self._defs[pid] = proc
 
     # ── State loading / saving ────────────────────────────────────────────────
 
@@ -183,19 +156,12 @@ class ProcessManager:
 
         script_file = proc.get("script_file", "")
         if script_file:
-            script_path = self._world_path / script_file
-            if script_path.exists():
-                try:
-                    data = toml_load(script_path)
-                    ops  = data.get("ops", data.get("script", []))
-                    from engine.script import ScriptRunner
-                    ScriptRunner(ctx).run(ops)
-                except Exception:
-                    pass
+            from engine.script import ScriptRunner
+            ScriptRunner(ctx).run(content.current.script_ops(script_file))
 
         script_py = proc.get("script_py", "")
         if script_py:
-            py_path = self._world_path / script_py
+            py_path = content.current.path / script_py
             if py_path.exists():
                 try:
                     import importlib.util

@@ -1,5 +1,5 @@
 """
-graph_common.py — Shared utilities for dialogue_graph.py and quest_graph.py.
+graph_common.py — What the tools share: picking a world, finding its files, drawing graphs.
 
 Import pattern in sibling tools:
     _tools = Path(__file__).parent
@@ -23,9 +23,9 @@ _TOOLS = Path(__file__).parent
 _ROOT  = _TOOLS.parent
 sys.path.insert(0, str(_ROOT))
 
-from engine.toml_io import load as _toml_load  # noqa: E402 (after sys.path)
-
-_SKIP_DIRS = {"zone_state", "players"}
+import engine.world_config as wc                 # noqa: E402 (after sys.path)
+from engine.content import zone_dirs             # noqa: E402
+from engine.toml_io import load as _toml_load    # noqa: E402
 
 
 def data_root() -> Path:
@@ -34,74 +34,49 @@ def data_root() -> Path:
 
 # ── World discovery ───────────────────────────────────────────────────────────
 
-def find_worlds(root: Path | None = None) -> list[Path]:
-    """Return sorted world Paths — subfolders of data_root() containing config.py."""
-    root = root or data_root()
-    return sorted(p for p in root.iterdir()
-                  if p.is_dir() and (p / "config.py").exists())
-
-
-def pick_world(world_arg: str | None, root: Path | None = None) -> Path:
-    """Return the world Path matching world_arg, or the first world if None."""
-    worlds = find_worlds(root)
+def pick_world(world_arg: str | None, ask: bool = False) -> Path:
+    """The world folder named world_arg. Without a name: the only world, the one the
+    user picks when ask is set, or else the first."""
+    worlds = wc.list_worlds(data_root())
     if not worlds:
-        print("No worlds found in data/.", file=sys.stderr)
-        sys.exit(1)
-    if world_arg is None:
+        sys.exit("No worlds found in data/.")
+    if world_arg:
+        for w in worlds:
+            if w.name == world_arg:
+                return w
+        sys.exit(f"World '{world_arg}' not found. Available: {', '.join(w.name for w in worlds)}")
+    if len(worlds) == 1 or not ask:
         return worlds[0]
-    for w in worlds:
-        if w.name == world_arg:
-            return w
-    names = ", ".join(w.name for w in worlds)
-    print(f"World '{world_arg}' not found.  Available: {names}", file=sys.stderr)
-    sys.exit(1)
-
-
-def peek_world_name(world_path: Path) -> str:
-    """Read WORLD_NAME from a world's config.py without full engine init."""
-    cfg = world_path / "config.py"
-    if not cfg.exists():
-        return world_path.name
+    print("Available worlds:")
+    for i, w in enumerate(worlds, 1):
+        print(f"  {i}. {w.name}")
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("_wc_peek", cfg)
-        mod  = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return getattr(mod, "WORLD_NAME", world_path.name)
-    except Exception:
-        return world_path.name
+        choice = int(input("Select: "))
+        if 1 <= choice <= len(worlds):
+            return worlds[choice - 1]
+    except (ValueError, EOFError):
+        pass
+    sys.exit("Invalid selection.")
 
 
 # ── File discovery ────────────────────────────────────────────────────────────
 
 def find_dialogue_files(world_path: Path) -> dict[str, Path]:
     """Return {npc_id: path} for every dialogue TOML in the given world folder."""
-    result: dict[str, Path] = {}
-    for zone in sorted(world_path.iterdir()):
-        if not zone.is_dir() or zone.name in _SKIP_DIRS:
-            continue
-        d = zone / "dialogues"
-        if not d.exists():
-            continue
-        for f in sorted(d.glob("*.toml")):
-            if f.stem not in result:
-                result[f.stem] = f
-    return result
+    return _files_by_name(world_path, "dialogues")
 
 
 def find_quest_files(world_path: Path) -> dict[str, Path]:
     """Return {quest_id: path} keyed by the file stem."""
-    result: dict[str, Path] = {}
-    for zone in sorted(world_path.iterdir()):
-        if not zone.is_dir() or zone.name in _SKIP_DIRS:
-            continue
-        d = zone / "quests"
-        if not d.exists():
-            continue
-        for f in sorted(d.glob("*.toml")):
-            if f.stem not in result:
-                result[f.stem] = f
-    return result
+    return _files_by_name(world_path, "quests")
+
+
+def _files_by_name(world_path: Path, folder: str) -> dict[str, Path]:
+    found: dict[str, Path] = {}
+    for zone in zone_dirs(world_path):
+        for path in sorted((zone / folder).glob("*.toml")):
+            found.setdefault(path.stem, path)
+    return found
 
 
 def load_dialogue_tree(path: Path) -> dict[str, dict]:
@@ -220,6 +195,17 @@ def format_condition(cond: dict | list | None) -> str:
         elif k == "no_affinity":    parts.append(f"no_affinity: {v}")
         elif k == "step":           pass   # consumed by "quest" branch
     return ", ".join(parts)
+
+
+def line_texts(node: dict) -> list[str]:
+    """What a node can say, each with its condition in front when it has one."""
+    texts = []
+    for line in [node["line"]] if node.get("line") else node.get("lines", []):
+        if isinstance(line, dict):
+            cond = format_condition(line.get("show_if"))
+            line = (f"[{cond}] " if cond else "") + line.get("text", "")
+        texts.append(line)
+    return texts
 
 
 # ── Script op formatting ──────────────────────────────────────────────────────

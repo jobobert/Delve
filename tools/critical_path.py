@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(_TOOLS))
 
 import engine.world_config as _wc
+from engine.content import zone_dirs
 from engine.map_builder import exit_dest
 from engine.toml_io import load as toml_load
 from graph_common import (
@@ -36,10 +37,10 @@ from graph_common import (
     find_quest_files,
     load_dialogue_tree,
     load_quest,
+    pick_world,
 )
 
 DATA_DIR  = ROOT / "data"
-SKIP_DIRS = {"zone_state", "players", "__pycache__"}
 
 # Every key under which a script op can nest a further list of ops: the two
 # conditional branches, the two skill_check outcomes, and an [[item.commands]]
@@ -199,14 +200,8 @@ class CriticalPathAnalyzer:
     # Phase 1 — Load data
     # ─────────────────────────────────────────────────────────────────────────
 
-    def _zone_dirs(self) -> list[Path]:
-        return sorted(
-            p for p in self.world_path.iterdir()
-            if p.is_dir() and p.name not in SKIP_DIRS
-        )
-
     def _load_all(self) -> None:
-        for zone_dir in self._zone_dirs():
+        for zone_dir in zone_dirs(self.world_path):
             self._load_zone(zone_dir)
 
         # Load dialogues
@@ -244,7 +239,7 @@ class CriticalPathAnalyzer:
         # A commission whose materials are all obtainable makes its output
         # obtainable too — without this, every quest gated on a crafted part
         # looks unreachable.
-        for zone_dir in self._zone_dirs():
+        for zone_dir in zone_dirs(self.world_path):
             craft_dir = zone_dir / "crafting"
             if not craft_dir.is_dir():
                 continue
@@ -256,7 +251,7 @@ class CriticalPathAnalyzer:
                 self.commissions.extend(data.get("commission", []))
 
         # Load quests. Key by the quest's own `id` field, which is what the engine
-        # uses (engine/quests.py::load_all) and what advance_quest/complete_quest
+        # uses (engine/content.py) and what advance_quest/complete_quest
         # reference — NOT the filename. Where the two differ, keying by filename
         # silently detaches every trigger from its quest and reports the whole
         # chain as missing.
@@ -1496,39 +1491,6 @@ class CriticalPathAnalyzer:
 # Entry point
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _discover_worlds() -> list[Path]:
-    return sorted(
-        p for p in DATA_DIR.iterdir()
-        if p.is_dir() and (
-            (p / "config.toml").exists() or (p / "config.py").exists()
-        )
-    )
-
-
-def _pick_world(world_arg: str | None) -> Path:
-    worlds = _discover_worlds()
-    if not worlds:
-        print("No worlds found in data/.", file=sys.stderr)
-        sys.exit(1)
-    if world_arg:
-        for w in worlds:
-            if w.name == world_arg:
-                return w
-        names = ", ".join(w.name for w in worlds)
-        print(f"World '{world_arg}' not found. Available: {names}", file=sys.stderr)
-        sys.exit(1)
-    if len(worlds) == 1:
-        return worlds[0]
-    print("Available worlds:")
-    for i, w in enumerate(worlds):
-        print(f"  {i+1}. {w.name}")
-    try:
-        idx = int(input("Select: ").strip()) - 1
-        return worlds[max(0, min(idx, len(worlds) - 1))]
-    except (ValueError, EOFError):
-        return worlds[0]
-
-
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         try:
@@ -1545,7 +1507,7 @@ def main() -> None:
     ap.add_argument("--verbose", action="store_true", help="Show analysis progress")
     args = ap.parse_args()
 
-    world_path = _pick_world(args.world)
+    world_path = pick_world(args.world, ask=True)
     _wc.init(world_path)
 
     analyzer = CriticalPathAnalyzer(world_path, verbose=args.verbose)

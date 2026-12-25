@@ -57,57 +57,17 @@ The final step is usually marked complete by the quest-giver NPC's dialogue.
 """
 
 from __future__ import annotations
-import copy
-from pathlib import Path
+import engine.content as content
 from engine.events import Event
 from engine.msg import Msg, Tag
-from engine.toml_io import load as toml_load
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from engine.script import GameContext
 
-_DATA_ROOT  = Path(__file__).parent.parent / "data"
-_SKIP_DIRS  = {"zone_state", "players"}
-
-_QUEST_CACHE: dict[str, dict] = {}
-
-
-def load_all() -> dict[str, dict]:
-    """
-    Scan every zone folder for a quests/ subdirectory and load all *.toml
-    files found. First definition of a quest id wins (alphabetical zone order).
-    """
-    global _QUEST_CACHE
-    if _QUEST_CACHE:
-        return _QUEST_CACHE
-    result: dict[str, dict] = {}
-    for zone_folder in sorted(_DATA_ROOT.iterdir()):
-        if not zone_folder.is_dir() or zone_folder.name in _SKIP_DIRS:
-            continue
-        quests_dir = zone_folder / "quests"
-        if not quests_dir.exists():
-            continue
-        for path in sorted(quests_dir.glob("*.toml")):
-            try:
-                raw = toml_load(path)
-            except Exception:
-                continue
-            qid = raw.get("id", "")
-            if qid and qid not in result:
-                result[qid] = raw
-    _QUEST_CACHE = result
-    return result
-
 
 def get(quest_id: str) -> dict | None:
-    return load_all().get(quest_id)
-
-
-def reload():
-    global _QUEST_CACHE
-    _QUEST_CACHE = {}
-    load_all()
+    return content.current.quests.get(quest_id)
 
 
 class QuestTracker:
@@ -240,7 +200,7 @@ class QuestTracker:
         """Return list of (tag, text) lines for the journal display."""
         from engine.msg import Tag
         lines = []
-        all_quests = load_all()
+        all_quests = content.current.quests
 
         active = {qid: self.current_step(qid)
                   for qid in self.player.active_quests}

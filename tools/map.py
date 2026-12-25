@@ -34,12 +34,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
-from engine.toml_io    import load as toml_load
+import engine.content as content
 from engine.map_builder import apply_auto_layout, exit_dest, FACE_OFFSET, REVERSE_DIR
-
-DATA_DIR  = ROOT / "data"
-SKIP_DIRS = {"zone_state", "players"}
+from graph_common import pick_world
 
 # ── Colours (ASCII output only) ───────────────────────────────────────────────
 
@@ -57,43 +56,6 @@ C_DETAIL = DIM  + _fg(160, 160, 160)
 C_AUTO   = DIM  + _fg(200, 140,  60)
 C_HEADER =        _fg(180, 200, 255)
 
-# ── World / zone discovery ────────────────────────────────────────────────────
-
-def _discover_worlds() -> list[Path]:
-    """Return sorted world folder Paths — subfolders of DATA_DIR with config.py."""
-    if not DATA_DIR.is_dir():
-        return []
-    return sorted(
-        p for p in DATA_DIR.iterdir()
-        if p.is_dir() and (p / "config.py").exists()
-    )
-
-
-def _pick_world(world_arg: str | None) -> Path:
-    worlds = _discover_worlds()
-    if not worlds:
-        print(
-            "[error] No world folders found in data/ "
-            "(subfolders must contain config.py).",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    if world_arg:
-        for w in worlds:
-            if w.name == world_arg:
-                return w
-        names = [w.name for w in worlds]
-        print(f"[error] World '{world_arg}' not found. Available: {names}", file=sys.stderr)
-        sys.exit(1)
-    return worlds[0]
-
-
-def _zone_dirs(world_path: Path) -> list[Path]:
-    return sorted(
-        p for p in world_path.iterdir()
-        if p.is_dir() and p.name not in SKIP_DIRS
-    )
-
 # ── Exit helpers (rendering-only) ─────────────────────────────────────────────
 # exit_dest is imported from engine.map_builder above.
 
@@ -105,38 +67,14 @@ def exit_locked(exit_val) -> bool:
 
 def load_world(world_path: Path) -> dict:
     """Load all rooms, items, and NPCs from a world's zone folders."""
-    world = {
-        "rooms":      {},
-        "items":      {},
-        "npcs":       {},
-        "zone_rooms": {},
-        "zone_list":  [],
-    }
-    for zone_folder in _zone_dirs(world_path):
-        zone_id   = zone_folder.name
-        has_rooms = False
-        for path in sorted(zone_folder.glob("*.toml")):
-            try:
-                d = toml_load(path)
-            except Exception:
-                continue
-            for item in d.get("item", []):
-                iid = item.get("id", "")
-                if iid and iid not in world["items"]:
-                    world["items"][iid] = item
-            for npc in d.get("npc", []):
-                nid = npc.get("id", "")
-                if nid and nid not in world["npcs"]:
-                    world["npcs"][nid] = npc
-            for room in d.get("room", []):
-                rid = room.get("id", "")
-                if not rid:
-                    continue
-                world["zone_rooms"].setdefault(zone_id, []).append(rid)
-                world["rooms"][rid] = {**room, "_zone": zone_id}
-                has_rooms = True
-        if has_rooms and zone_id not in world["zone_list"]:
-            world["zone_list"].append(zone_id)
+    files = content.Content(world_path)
+    world = {"rooms": {}, "items": files.items, "npcs": files.npcs,
+             "zone_rooms": {}, "zone_list": sorted(files.zones)}
+    for zone_id in world["zone_list"]:
+        for room in files.read_rooms(zone_id):
+            if room.get("id"):
+                world["zone_rooms"].setdefault(zone_id, []).append(room["id"])
+                world["rooms"][room["id"]] = {**room, "_zone": zone_id}
 
     apply_auto_layout(world["rooms"])
     return world
@@ -797,7 +735,7 @@ def main() -> None:
             if idx + 1 < len(args):
                 world_arg = args[idx + 1]
 
-    world_path = _pick_world(world_arg)
+    world_path = pick_world(world_arg)
     html_mode  = "--html" in args
     dot_mode   = "--dot"  in args
 

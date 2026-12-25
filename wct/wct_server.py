@@ -47,6 +47,7 @@ def _zone_comment_template() -> str:
 
 sys.path.insert(0, str(ROOT))
 from engine.toml_io import load as toml_load
+from engine import content as world_content
 import engine.world_config as wc
 import refs
 import toml_edit
@@ -1393,13 +1394,9 @@ class WCTHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": f"World '{world_id}' not found"}, 404)
                 return
             wc.init(world_path)
-            # Load styles for this world
-            import engine.styles as _styles
-            _styles._STYLES = {}
-            _styles.reload()
             styles_list = [
                 {"id": sid, "name": s.get("name", sid)}
-                for sid, s in sorted(_styles.get_all().items())
+                for sid, s in sorted(world_content.current.styles.items())
             ]
             self._send_json({
                 "world_name":      wc.WORLD_NAME,

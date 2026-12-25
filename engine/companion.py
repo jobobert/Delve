@@ -52,75 +52,17 @@ Active companion state (stored on Player.companion):
 """
 
 from __future__ import annotations
-from pathlib import Path
 from typing import Any
 
 from engine.events import Event
 from engine.msg import Msg, Tag
 from engine.harm import roll_hit
-from engine.toml_io import load as toml_load
+import engine.content as content
 
 
 def _emit(bus, tag: str, text: str) -> None:
     """Emit a single output message on the bus."""
     bus.emit(Event.OUTPUT, Msg(tag, text))
-
-
-# Set to the active world folder by engine.world_config.init(), which also clears
-# the caches below so that switching worlds never leaves the old companions behind.
-_DATA_ROOT = Path(__file__).parent.parent / "data"
-
-
-# ── Definition loading ────────────────────────────────────────────────────────
-
-_DEF_CACHE: dict[str, dict | None] = {}
-
-
-def _scan_companion_defs() -> dict[str, Path]:
-    """Walk all zone folders for companions/<id>.toml files."""
-    result: dict[str, Path] = {}
-    for zone_dir in sorted(_DATA_ROOT.iterdir()):
-        if not zone_dir.is_dir():
-            continue
-        comp_dir = zone_dir / "companions"
-        if not comp_dir.exists():
-            continue
-        for path in comp_dir.glob("*.toml"):
-            cid = path.stem
-            if cid not in result:
-                result[cid] = path
-    return result
-
-
-_PATH_MAP: dict[str, Path] = {}
-_PATH_MAP_BUILT = False
-
-
-def _ensure_path_map() -> None:
-    global _PATH_MAP, _PATH_MAP_BUILT
-    if not _PATH_MAP_BUILT:
-        _PATH_MAP = _scan_companion_defs()
-        _PATH_MAP_BUILT = True
-
-
-def load_def(companion_id: str) -> dict | None:
-    """Load and cache a companion definition by id."""
-    _ensure_path_map()
-    if companion_id in _DEF_CACHE:
-        return _DEF_CACHE[companion_id]
-    path = _PATH_MAP.get(companion_id)
-    if not path:
-        _DEF_CACHE[companion_id] = None
-        return None
-    data = toml_load(path)
-    _DEF_CACHE[companion_id] = data
-    return data
-
-
-def all_companion_ids() -> list[str]:
-    """Return all known companion ids (for validation)."""
-    _ensure_path_map()
-    return list(_PATH_MAP.keys())
 
 
 # ── Active companion helpers ───────────────────────────────────────────────────
@@ -197,7 +139,7 @@ def create_active(companion_id: str) -> dict | None:
     Build a fresh active companion state dict from a definition.
     Returns None if the definition doesn't exist.
     """
-    cdef = load_def(companion_id)
+    cdef = content.current.companions.get(companion_id)
     if not cdef:
         return None
     return {
@@ -306,7 +248,7 @@ def deserialise(raw: dict) -> dict | None:
     if not raw:
         return None
     cid  = raw.get("id", "")
-    cdef = load_def(cid)
+    cdef = content.current.companions.get(cid)
     if not cdef:
         return None   # companion definition removed — drop silently
     return {**raw, "_def": cdef}

@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import argparse
 import html as _html_mod
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -34,18 +33,19 @@ sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_TOOLS))
 
 from engine.toml_io     import load as toml_load                                   # noqa: E402
+from engine.content      import zone_dirs                                           # noqa: E402
+from engine.world_config import peek_world_name                                   # noqa: E402
 from engine.map_builder import apply_auto_layout, exit_dest, FACE_OFFSET, REVERSE_DIR  # noqa: E402
 from graph_common       import (                                                    # noqa: E402
     load_dialogue_tree, reachable_nodes,
     format_script_ops, format_condition,
-    node_header_color,
+    line_texts, node_header_color, pick_world,
 )
 import md2html                                                                      # noqa: E402
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 _DATA_DIR  = _ROOT / "data"
-_SKIP_DIRS = {"zone_state", "players"}
 
 _DLG_LEGEND_HTML = (
     '<div class="dlg-legend">'
@@ -71,51 +71,6 @@ _ZONE_COLORS = [
     "#4a7fd4", "#7db87d", "#c27a3a", "#a05090",
     "#5bb8c4", "#c44f4f", "#c4a83a", "#7a7aaa",
 ]
-
-# ── World discovery ───────────────────────────────────────────────────────────
-
-def _find_worlds(data_dir: Path = _DATA_DIR) -> list[Path]:
-    if not data_dir.is_dir():
-        return []
-    return sorted(
-        p for p in data_dir.iterdir()
-        if p.is_dir() and ((p / "config.toml").exists() or (p / "config.py").exists())
-    )
-
-
-def _pick_world(world_arg: str | None) -> Path:
-    worlds = _find_worlds()
-    if not worlds:
-        print("[error] No world folders found in data/.", file=sys.stderr)
-        sys.exit(1)
-    if world_arg:
-        for w in worlds:
-            if w.name == world_arg:
-                return w
-        names = [w.name for w in worlds]
-        print(f"[error] World '{world_arg}' not found. Available: {names}", file=sys.stderr)
-        sys.exit(1)
-    return worlds[0]
-
-
-def _peek_world_name(world_path: Path) -> str:
-    cfg_toml = world_path / "config.toml"
-    if cfg_toml.exists():
-        try:
-            return toml_load(cfg_toml).get("world_name", world_path.name)
-        except Exception:
-            pass
-    cfg_py = world_path / "config.py"
-    if cfg_py.exists():
-        try:
-            spec = importlib.util.spec_from_file_location("_wc_peek", cfg_py)
-            mod  = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            return getattr(mod, "WORLD_NAME", world_path.name)
-        except Exception:
-            pass
-    return world_path.name
-
 
 # ── Data loading ──────────────────────────────────────────────────────────────
 
@@ -218,12 +173,9 @@ def _load_zone(zone_dir: Path) -> dict:
 
 def _load_world(world_path: Path, zone_filter: str | None = None) -> dict:
     """Load all zones in a world and apply auto-layout. Returns world dict."""
-    world_name = _peek_world_name(world_path)
+    world_name = peek_world_name(world_path)
     zones: list[dict] = []
-    for zone_dir in sorted(
-        p for p in world_path.iterdir()
-        if p.is_dir() and p.name not in _SKIP_DIRS
-    ):
+    for zone_dir in zone_dirs(world_path):
         if zone_filter and zone_dir.name != zone_filter:
             continue
         print(f"  loading zone: {zone_dir.name}")
@@ -560,7 +512,7 @@ def _dialogue_tree_fallback(npc_id: str, nodes: dict) -> str:
         hcolor       = node_header_color(node.get("script", []))
         cond         = node.get("condition")
         cond_html    = (_fmt_cond_html(cond) + " &rarr; ") if cond else ""
-        line         = node.get("line", "") or " | ".join(node.get("lines", []))
+        line         = " | ".join(line_texts(node))
         script       = node.get("script", [])
         responses    = node.get("response", [])
         orphan_badge = " <em>(orphan)</em>" if unreachable else ""
@@ -1534,7 +1486,7 @@ def main() -> None:
                         help="Output file path (default: tools/world_reviews/<world_id>.html)")
     args = parser.parse_args()
 
-    world_path = _pick_world(args.world)
+    world_path = pick_world(args.world)
     if args.output:
         output_path = Path(args.output)
     else:

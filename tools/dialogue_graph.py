@@ -56,8 +56,9 @@ _root  = _tools.parent
 sys.path.insert(0, str(_root))
 sys.path.insert(0, str(_tools))
 
+from engine.world_config import peek_world_name   # noqa: E402
 from graph_common import (          # noqa: E402
-    find_worlds, pick_world, peek_world_name,
+    line_texts, pick_world,
     find_dialogue_files, load_dialogue_tree, reachable_nodes,
     node_header_color, wrap_html, h, dot_id, dot_attr,
     format_condition, format_script_ops,
@@ -78,7 +79,7 @@ def _node_label(node_id: str, node: dict, reachable: set[str]) -> str:
     script = node.get("script", [])
     cond   = node.get("condition")
     line   = node.get("line", "")
-    lines  = node.get("lines", [])
+    lines  = line_texts(node)
     cycle  = node.get("cycle", False)
 
     header_color = node_header_color(script)

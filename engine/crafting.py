@@ -108,64 +108,21 @@ from __future__ import annotations
 
 import copy
 import random
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from engine.toml_io import load as toml_load
+import engine.content as content
 
 if TYPE_CHECKING:
     from engine.player import Player
 
-# ── Loading ────────────────────────────────────────────────────────────────────
-
-_DATA_ROOT = Path(__file__).parent.parent / "data"
-_SKIP_DIRS = {"zone_state", "players"}
-
-# Cache: npc_id → list of commission defs
-_COMMISSION_CACHE: dict[str, list[dict]] | None = None
-
-
-def _load_all() -> dict[str, list[dict]]:
-    """
-    Scan all zone crafting/ subdirs and build a map of npc_id → [commission, ...].
-    """
-    global _COMMISSION_CACHE
-    if _COMMISSION_CACHE is not None:
-        return _COMMISSION_CACHE
-
-    result: dict[str, list[dict]] = {}
-
-    for zone_dir in sorted(_DATA_ROOT.iterdir()):
-        if not zone_dir.is_dir() or zone_dir.name in _SKIP_DIRS:
-            continue
-        crafting_dir = zone_dir / "crafting"
-        if not crafting_dir.exists():
-            continue
-        for path in sorted(crafting_dir.glob("*.toml")):
-            try:
-                data = toml_load(path)
-            except Exception:
-                continue
-            for commission in data.get("commission", []):
-                npc_id = commission.get("npc_id", "")
-                if not npc_id:
-                    continue
-                # Attach zone_id so we can reference it later
-                commission = {**commission, "_zone": zone_dir.name}
-                result.setdefault(npc_id, []).append(commission)
-
-    _COMMISSION_CACHE = result
-    return result
-
-
 def commissions_for_npc(npc_id: str) -> list[dict]:
     """Return all commission definitions available from a given NPC."""
-    return _load_all().get(npc_id, [])
+    return content.current.commissions.get(npc_id, [])
 
 
 def commission_by_id(commission_id: str) -> dict | None:
     """Find a commission definition by its id across all NPCs."""
-    for commissions in _load_all().values():
+    for commissions in content.current.commissions.values():
         for c in commissions:
             if c.get("id") == commission_id:
                 return c
@@ -378,13 +335,3 @@ def materials_still_needed(commission_rec: dict) -> list[str]:
         if mat in needed:
             needed.remove(mat)
     return needed
-
-
-def reload_cache() -> None:
-    """Force-reload all commission definitions (for testing / hot-reload)."""
-    global _COMMISSION_CACHE
-    _COMMISSION_CACHE = None
-
-
-
-

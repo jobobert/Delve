@@ -25,49 +25,20 @@ NPC styles
 
 from __future__ import annotations
 import random
-from pathlib import Path
-import engine.log as log
-from engine.toml_io import load as toml_load
+import engine.content as content
 
-_DATA_ROOT    = Path(__file__).parent.parent / "data"   # the world folder; set by world_config.init()
 BASE_GAIN     = 12.0
 TRAINING_RATE = 0.4
 MAX_PROF      = 100.0
 
-_SKIP_DIRS    = {"zone_state", "players"}
-_STYLES: dict[str, dict] = {}
-
-
-def reload() -> None:
-    """Load every style the current world defines, from <zone>/styles/*.toml.
-
-    Zones are read alphabetically and the first definition of a style id wins.
-    """
-    global _STYLES
-    _STYLES = {}
-    for zone_folder in sorted(_DATA_ROOT.iterdir()):
-        if not zone_folder.is_dir() or zone_folder.name in _SKIP_DIRS:
-            continue
-        for path in sorted(zone_folder.glob("styles/*.toml")):
-            try:
-                data = toml_load(path)
-            except Exception as e:
-                log.warn("styles", f"skipped unreadable file: {e}", path=str(path))
-                continue
-            for style in data.get("style", []):
-                sid = style.get("id", "")
-                if sid and sid not in _STYLES:
-                    _STYLES[sid] = style
-
 
 def get_all() -> dict[str, dict]:
-    if not _STYLES:
-        reload()
-    return _STYLES
+    """{style_id: style} for the world being played."""
+    return content.current.styles
 
 
 def get(style_id: str) -> dict | None:
-    return get_all().get(style_id)
+    return content.current.styles.get(style_id)
 
 
 # ── Matchup ───────────────────────────────────────────────────────────────────

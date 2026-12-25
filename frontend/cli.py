@@ -20,6 +20,7 @@ from engine.player import Player
 from engine.commands import CommandProcessor
 from engine.msg import Msg, Tag
 from engine.room_flags import RoomFlags
+import engine.content as content
 import engine.saves as saves
 import engine.world_config as _wc
 from engine.world_config import list_worlds, peek_world_name
@@ -186,8 +187,7 @@ def _format_prompt(player: "Player") -> str:
     """Build the input prompt, substituting PROMPT_FORMAT tokens."""
     fmt = PROMPT_FORMAT
     if "{quest}" in fmt:
-        from engine.quests import load_all as _load_all_quests
-        all_q = _load_all_quests()
+        all_q = content.current.quests
         first_qid = next(iter(player.active_quests), None)
         quest_title = all_q[first_qid].get("title", first_qid) if first_qid and first_qid in all_q else ""
     else:

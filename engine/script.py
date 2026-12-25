@@ -898,21 +898,9 @@ class ScriptRunner:
         elif name == "run_script_file":
             # { op = "run_script_file", path = "scripts/event.toml" }
             # Path is relative to the world root folder.
-            import engine.log as log
-            import engine.world_config as _wc
-            from engine.toml_io import load as _toml_load
-            rel_path = op.get("path", "")
-            if rel_path and _wc._world_path:
-                script_path = _wc._world_path / rel_path
-                try:
-                    sdata = _toml_load(script_path)
-                    sub_ops = sdata.get("ops", [])
-                    log.debug("script", "run_script_file",
-                              path=str(script_path), ops=len(sub_ops))
-                    self.run(sub_ops)
-                except Exception as e:
-                    import engine.log as log
-                    log.warn("script", f"run_script_file failed: {e}", path=rel_path)
+            import engine.content as content
+            if op.get("path"):
+                self.run(content.current.script_ops(op["path"]))
 
         # ── World processes ───────────────────────────────────────────────────
         elif name == "process_start":

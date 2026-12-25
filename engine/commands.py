@@ -134,9 +134,11 @@ class CommandProcessor:
         self._quit_requested = False
         self._defeats        = 0   # counts _resolve_defeat, so chained commands can stop
 
+        self._problems_told  = 0   # how many of the world's unreadable files were reported
+
         # Build GameContext for scripts/dialogues/quests
         self._quests    = QuestTracker(player)
-        self._processes = ProcessManager(world._world_path, player.name)
+        self._processes = ProcessManager(player.name)
         self._ctx       = GameContext(player=player, world=world, bus=bus,
                                       quests=self._quests, processes=self._processes)
 
@@ -233,9 +235,12 @@ class CommandProcessor:
         self._processes.save_state()
         self.player.save()
 
-    def _report_save_problems(self) -> None:
-        for text in saves.store.take_problems():
+    def _report_problems(self) -> None:
+        """Tell the player about saves and world files that couldn't be read."""
+        found = self.world.content.problems
+        for text in saves.store.take_problems() + found[self._problems_told:]:
             self._out(Tag.ERROR, text)
+        self._problems_told = len(found)
 
     def process(self, raw: str) -> None:
         raw = raw.strip()
@@ -271,7 +276,7 @@ class CommandProcessor:
         elif not self._try_item_command(verb, args):
             self._out(Tag.ERROR, f"Unknown command '{raw}'. Type 'help' for a list.")
             takes_time = False
-        self._report_save_problems()
+        self._report_problems()
         # Before room effects: a healing room must not undo a defeat.
         if self._resolve_defeat():
             return
@@ -308,7 +313,7 @@ class CommandProcessor:
         """Call once after the processor is ready. Shows the starting room and,
         for brand-new players, fires the start room's on_enter script."""
         self.do_look()
-        self._report_save_problems()
+        self._report_problems()
         if new_player:
             room = self.world.prepare_room(self.player.room_id, self.player)
             if room:
@@ -2072,24 +2077,22 @@ class CommandProcessor:
             self._out(Tag.SYSTEM, "It is too dark to read the map.")
             return
 
-        from engine.toml_io import load as toml_load
         visited = self.player.visited_rooms
 
-        # Load all room data; track which zone each room belongs to
+        # This zone's rooms, and those of the zones its exits lead to
+        world        = self.world
+        current_zone = world.zone_for_room(self.player.room_id) or ""
         all_rooms: dict[str, dict] = {}
         room_zone: dict[str, str]  = {}
-        for zone_id, meta in self.world._zone_index.items():
-            for room_file in meta.room_files:
-                for room in toml_load(room_file).get("room", []):
-                    rid = room.get("id", "")
-                    if rid:
-                        all_rooms[rid] = room
-                        room_zone[rid] = zone_id
+        for zone_id in sorted({current_zone} | world.adjacent_zone_ids(current_zone)):
+            for room in world.content.read_rooms(zone_id) if zone_id else []:
+                if room.get("id"):
+                    all_rooms[room["id"]] = room
+                    room_zone[room["id"]] = zone_id
 
         # Scope to the current zone so cross-zone coord collisions don't overlap.
         # Frontier rooms (one exit away, different zone) are included so they
         # appear as [ ? ] nodes at zone boundaries.
-        current_zone  = room_zone.get(self.player.room_id, "")
         zone_room_ids = {rid for rid, z in room_zone.items() if z == current_zone}
         zone_rooms    = {rid: r for rid, r in all_rooms.items()
                          if rid in zone_room_ids}
@@ -2241,7 +2244,7 @@ class CommandProcessor:
                 self._out(Tag.MAP, "  " + line)
         self._out(Tag.MAP, footer)
         self._out(Tag.MAP, "  [ @ ]=you  [XYZ]=visited  [ ? ]=unexplored")
-        zone_name = self.world._zone_index[current_zone].name if current_zone else current_zone
+        zone_name = self.world.content.zones[current_zone].name if current_zone else current_zone
         explored  = len(visited_in_zone)
         total     = len(zone_room_ids)
         self._out(Tag.MAP, f"  Explored: {explored}/{total} rooms in {zone_name}")

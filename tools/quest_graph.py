@@ -50,8 +50,9 @@ _root  = _tools.parent
 sys.path.insert(0, str(_root))
 sys.path.insert(0, str(_tools))
 
+from engine.world_config import peek_world_name   # noqa: E402
 from graph_common import (          # noqa: E402
-    find_worlds, pick_world, peek_world_name,
+    pick_world,
     find_dialogue_files, find_quest_files,
     load_dialogue_tree, load_quest,
     h, wrap_html, dot_id, dot_attr,

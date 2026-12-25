@@ -3,15 +3,14 @@ world.py — Zone-streaming world manager for Delve.
 
 Memory model
 ────────────
-The world is divided into zones, one TOML file per zone (data/rooms/*.toml).
-Only the player's current zone plus its immediate neighbours are kept in RAM.
-Zones load on demand and evict automatically when the player moves away.
+The world is divided into zones, one folder each. Only the player's current zone and its
+immediate neighbours are kept in RAM. Zones load on demand and evict automatically when
+the player moves away. What the files define comes from engine/content.py; this module
+keeps the live copy the player changes.
 
 Always in memory (tiny):
-  _zone_index    {zone_id → ZoneMeta}   file path + set of room IDs
+  content        what the world files define: item and NPC templates, the list of zones
   _room_to_zone  {room_id → zone_id}    fast room→zone lookup
-  items          {item_id → template}   global item templates
-  npcs           {npc_id  → template}   global NPC templates
 
 Loaded on demand:
   _loaded_zones  {zone_id → {room_id → room_dict}}
@@ -57,11 +56,11 @@ import random
 import time
 from collections import Counter
 from copy import deepcopy
-from dataclasses import dataclass
 from pathlib import Path
+import engine.content as content
 import engine.log as log
 import engine.saves as saves
-from engine.toml_io import load as toml_load
+from engine.content import spawn_ids
 
 # NPC fields that are normally scalar. If the TOML supplies a list for any of
 # these, _resolve_random_fields() picks one element at random on each spawn.
@@ -89,26 +88,6 @@ def _resolve_random_fields(inst: dict) -> None:
             inst[field] = random.choice(val)
 
 
-# ── Zone metadata (always in memory, one line per zone) ───────────────────────
-
-@dataclass
-class ZoneMeta:
-    zone_id:    str
-    folder:     Path              # data/<zone_id>/
-    name:       str               = ""    # display name from zone.toml; falls back to zone_id
-    room_files: list              = None   # .toml files containing [[room]] blocks
-    room_ids:   set               = None
-    spawns:     dict              = None   # {room_id: NPC ids placed there}
-    loaded:     bool              = False
-
-    def __post_init__(self):
-        if not self.name:
-            self.name = self.zone_id.replace("_", " ").title()
-        if self.room_files is None: self.room_files = []
-        if self.room_ids   is None: self.room_ids   = set()
-        if self.spawns     is None: self.spawns     = {}
-
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _short(obj: dict) -> str:
@@ -123,11 +102,6 @@ def _exit_dest(exit_val) -> str:
         return exit_val.get("to", "")
     return exit_val or ""
 
-def _spawn_ids(room: dict) -> list[str]:
-    """IDs of the creatures the world files place in a room."""
-    ids = [s if isinstance(s, str) else s.get("id") for s in room.get("spawns", [])]
-    return [i for i in ids if i]
-
 def _drop_removed(records: list[dict], then: list[str], now: list[str]) -> list[dict]:
     """Drop one record for each ID the world files placed here then but don't now."""
     gone, kept = Counter(then) - Counter(now), []
@@ -139,34 +113,10 @@ def _drop_removed(records: list[dict], then: list[str], now: list[str]) -> list[
     return kept
 
 
-def _records_from_folder(zone_folder, key: str) -> list:
-    """
-    Collect all [[key]] records from every .toml file in zone_folder.
-    Only the top-level *.toml files are scanned here; subdirectory files
-    (styles/, quests/, dialogues/) are handled by their own loaders.
-    Returns (records, room_file_paths) where room_file_paths is only
-    populated when key == "room".
-    """
-    records: list = []
-    room_files: list = []
-    for path in sorted(zone_folder.glob("*.toml")):
-        try:
-            data = toml_load(path)
-        except Exception:
-            continue
-        if key in data:
-            records.extend(data[key])
-            if key == "room":
-                room_files.append(path)
-    return records, room_files
-
-
-
 # ── World ─────────────────────────────────────────────────────────────────────
 
 class World:
     def __init__(self, world_path: Path):
-        self._world_path = world_path
         self._player     = None      # set by attach_player()
 
         # What this character changed, by zone. Read from the save when first needed;
@@ -174,13 +124,13 @@ class World:
         self._zone_state: dict[str, dict] = {}
         self._unsaved:    set[str]        = set()
 
-        # Global lightweight catalogues — always in memory
-        self.items: dict[str, dict] = {}   # item templates
-        self.npcs:  dict[str, dict] = {}   # npc templates
-
-        # Zone index — tiny, always in memory
-        self._zone_index:  dict[str, ZoneMeta]        = {}  # zone_id → meta
-        self._room_to_zone: dict[str, str]             = {}  # room_id → zone_id
+        # The world as its files define it. The world being played is loaded already.
+        self.content = (content.current if content.current.path == world_path
+                        else content.Content(world_path))
+        self.items = self.content.items    # item templates
+        self.npcs  = self.content.npcs     # npc templates
+        self._room_to_zone = {rid: zone.id for zone in self.content.zones.values()
+                              for rid in zone.room_ids}
 
         # Live zone data — only loaded zones
         self._loaded_zones: dict[str, dict[str, dict]] = {}  # zone_id → {room_id → room}
@@ -188,107 +138,34 @@ class World:
         # Corpse dict: room_id → list of corpse dicts
         # Each corpse: {owner, items, expires_at}; expires_at None = never decays.
         self._corpses: dict[str, list[dict]] = {}
-        self._build_index()
 
     def attach_player(self, player) -> None:
         """Make this the player's own copy of the world, as they last saved it.
 
         Raises saves.SaveError if the character belongs to a different world.
         """
-        world_id = self._world_path.name
+        world_id = self.content.path.name
         if player.world_id and player.world_id != world_id:
             raise saves.SaveError(
                 f"{player.name} belongs to another world ({player.world_id}).")
         player.world_id = world_id
         self._player = player
-        for zone_id in list(self._loaded_zones):
-            self._unload_zone(zone_id)
+        self._loaded_zones.clear()
         self._zone_state.clear()
         self._unsaved.clear()
         player._resolve_items(self.items)
         self._corpses = saves.store.read_state(player.name, "_kept_gear")
 
-    # ── Zone discovery ────────────────────────────────────────────────────────
-
-    def _zone_dirs(self) -> list:
-        """Return sorted zone folder Paths inside the world folder, skipping runtime dirs."""
-        _SKIP = {"zone_state", "players"}
-        return sorted(
-            p for p in self._world_path.iterdir()
-            if p.is_dir() and p.name not in _SKIP
-        )
-
-    # ── Index construction (startup — fast, no room data loaded) ─────────────
-
-    def _build_index(self) -> None:
-        """
-        Scan all zone folders; build item/npc templates and zone index.
-
-        Discovery order: zone folders sorted alphabetically (millhaven < training …).
-        For items and NPCs, first definition of a given id wins — duplicates are
-        silently ignored here (validate.py warns about them).
-
-        Room files within a zone are also discovered by scanning each zone folder
-        for .toml files containing [[room]] blocks. Any number of room files per
-        zone is supported.
-        """
-        for zone_folder in self._zone_dirs():
-            zone_id = zone_folder.name
-
-            # ── Items and NPCs: first-definition-wins ─────────────────────────
-            item_records, _ = _records_from_folder(zone_folder, "item")
-            for item in item_records:
-                iid = item.get("id", "")
-                if iid and iid not in self.items:
-                    self.items[iid] = item
-
-            npc_records, _ = _records_from_folder(zone_folder, "npc")
-            for npc in npc_records:
-                nid = npc.get("id", "")
-                if nid and nid not in self.npcs:
-                    self.npcs[nid] = npc
-
-            # ── Zone index: collect room IDs and room file paths ──────────────
-            room_records, room_files = _records_from_folder(zone_folder, "room")
-            if not room_files:
-                continue   # folder has no room data (e.g. a dialogues-only zone)
-
-            zone_toml = zone_folder / "zone.toml"
-            zone_name = ""
-            if zone_toml.exists():
-                try:
-                    zone_name = toml_load(zone_toml).get("name", "")
-                except Exception:
-                    pass
-            meta = ZoneMeta(zone_id=zone_id, folder=zone_folder,
-                            name=zone_name, room_files=room_files)
-            for room in room_records:
-                rid = room.get("id", "")
-                if rid:
-                    meta.room_ids.add(rid)
-                    meta.spawns[rid] = _spawn_ids(room)
-                    self._room_to_zone[rid] = zone_id
-            self._zone_index[zone_id] = meta
-
     # ── Zone loading / unloading ──────────────────────────────────────────────
 
     def _load_zone(self, zone_id: str) -> None:
         """Load a zone's rooms into memory from all room files, then restore state."""
-        meta = self._zone_index.get(zone_id)
-        if not meta or meta.loaded:
+        if zone_id in self._loaded_zones or zone_id not in self.content.zones:
             return
 
-        # Collect rooms from all room files in this zone folder
-        rooms: list[dict] = []
-        for room_file in meta.room_files:
-            try:
-                rooms.extend(toml_load(room_file).get("room", []))
-            except Exception:
-                pass
         zone_rooms: dict[str, dict] = {}
 
-        for room in rooms:
-            room = dict(room)   # shallow copy — we'll mutate
+        for room in self.content.read_rooms(zone_id):
             rid  = room.get("id", "")
 
             # Resolve item templates (don't deepcopy yet — done in prepare_room)
@@ -315,7 +192,6 @@ class World:
             zone_rooms[rid] = room
 
         self._loaded_zones[zone_id] = zone_rooms
-        meta.loaded = True
 
         for rid, entry in self._state_of(zone_id).items():
             if rid in zone_rooms:
@@ -335,7 +211,7 @@ class World:
         """Lazily spawn NPC instances into a room on first entry."""
         if room.get("_npcs") is not None:
             return
-        authored = _spawn_ids(room)
+        authored = spawn_ids(room)
         records  = [{"id": i} for i in authored]
         saved    = room["_saved"]
         if "spawned" in saved:
@@ -354,18 +230,13 @@ class World:
         live = [self._make_npc(rec["id"], rec) for rec in records]
         room["_npcs"] = [n for n in live if n]
 
-    def _unload_zone(self, zone_id: str) -> None:
-        self._loaded_zones.pop(zone_id, None)
-        if zone_id in self._zone_index:
-            self._zone_index[zone_id].loaded = False
-
     def _evict_zone(self, zone_id: str) -> None:
         """Remember a zone's live state and free its rooms."""
         if zone_id in self._loaded_zones:
             self._remember_zone(zone_id)
-            self._unload_zone(zone_id)
+            del self._loaded_zones[zone_id]
 
-    def _adjacent_zone_ids(self, zone_id: str) -> set[str]:
+    def adjacent_zone_ids(self, zone_id: str) -> set[str]:
         """Find zones that share an exit target with any room in this zone."""
         zone_rooms = self._loaded_zones.get(zone_id, {})
         adjacent   = set()
@@ -379,7 +250,7 @@ class World:
 
     def evict_distant_zones(self, current_zone_id: str) -> None:
         """Keep current + adjacent zones; evict everything else."""
-        keep = {current_zone_id} | self._adjacent_zone_ids(current_zone_id)
+        keep = {current_zone_id} | self.adjacent_zone_ids(current_zone_id)
         for zid in list(self._loaded_zones.keys()):
             if zid not in keep:
                 self._evict_zone(zid)
@@ -410,7 +281,7 @@ class World:
                 {**saves.slim(n, self.npcs, skip=("status_effects",)), "hp": n.get("hp", 1)}
                 for n in room["_npcs"] if n.get("hp", 1) > 0
             ] + [{"id": i} for i in room.get("_fled", [])]
-            entry["spawned"] = _spawn_ids(room)
+            entry["spawned"] = spawn_ids(room)
         if room["items"] is None:
             entry.update({k: saved[k] for k in ("items", "placed", "item_ids") if k in saved})
         else:
@@ -465,7 +336,7 @@ class World:
     def _ensure_loaded(self, room_id: str) -> None:
         """Make sure the zone containing room_id is in memory."""
         zone_id = self._room_to_zone.get(room_id)
-        if zone_id and not self._zone_index[zone_id].loaded:
+        if zone_id:
             self._load_zone(zone_id)
 
     def _init_room_items(self, room: dict, player) -> None:
@@ -571,7 +442,7 @@ class World:
     def _find_npc(self, npc_id: str, not_in: str) -> tuple:
         """(room, npc) for a living npc_id, looking in loaded zones before the others."""
         already_there = False
-        for zone_id in list(self._loaded_zones) + [z for z in self._zone_index
+        for zone_id in list(self._loaded_zones) + [z for z in self.content.zones
                                                    if z not in self._loaded_zones]:
             if zone_id not in self._loaded_zones:
                 if already_there:
@@ -581,7 +452,7 @@ class World:
                 self._load_zone(zone_id)
             for rid, room in self._loaded_zones[zone_id].items():
                 if room["_npcs"] is None and npc_id in self._expected_npcs(
-                        room["_saved"], _spawn_ids(room)):
+                        room["_saved"], spawn_ids(room)):
                     self._spawn_npcs(room)
                 for npc in room["_npcs"] or []:
                     if npc.get("id") == npc_id and npc.get("hp", 1) > 0:
@@ -600,7 +471,7 @@ class World:
 
     def _zone_may_hold(self, zone_id: str, npc_id: str) -> bool:
         state = self._state_of(zone_id)
-        rooms = self._zone_index[zone_id].spawns
+        rooms = self.content.zones[zone_id].spawns
         return any(npc_id in self._expected_npcs(state.get(rid, {}), rooms.get(rid, []))
                    for rid in set(state) | set(rooms))
 
@@ -668,10 +539,5 @@ class World:
 
     @property
     def start_room(self) -> str:
-        """Find the room with start=true by scanning all zone room files."""
-        for meta in self._zone_index.values():
-            for room_file in meta.room_files:
-                for room in toml_load(room_file).get("room", []):
-                    if room.get("start"):
-                        return room["id"]
-        return ""
+        """The room with start = true."""
+        return self.content.start_room

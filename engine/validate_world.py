@@ -24,10 +24,8 @@ Usage:
 from __future__ import annotations
 from pathlib import Path
 
-from engine.toml_io import load as toml_load
+import engine.content as content
 import engine.world_config as wc
-
-_SKIP_DIRS = {"zone_state", "players", "__pycache__"}
 
 _NPC_REQUIRED = (
     "id", "name", "hp", "max_hp", "attack", "defense",
@@ -263,10 +261,6 @@ def validate_world(world_path: Path) -> list[dict]:
     wc.init(world_path)
 
     # ── Pass 1: collect ───────────────────────────────────────────────────────
-    all_room_ids:     set[str] = set()
-    all_npc_ids:      set[str] = set()
-    all_item_ids:     set[str] = set()
-    all_styles:       set[str] = set()
     dialogue_npc_ids: set[str] = set()
 
     zone_rooms:     dict[str, list] = {}
@@ -275,67 +269,27 @@ def validate_world(world_path: Path) -> list[dict]:
     zone_quests:    dict[str, list] = {}
     zone_dialogues: dict[str, list] = {}
 
-    for zone_dir in sorted(world_path.iterdir()):
-        if not zone_dir.is_dir() or zone_dir.name in _SKIP_DIRS:
+    world = content.current
+    for zone in content.zone_dirs(world_path):
+        for by_zone in (zone_rooms, zone_items, zone_npcs, zone_quests, zone_dialogues):
+            by_zone[zone.name] = []
+
+    for zid, path, data in world.files():
+        if path.name == "zone.toml":
             continue
-        zid = zone_dir.name
-        zone_rooms[zid]     = []
-        zone_items[zid]     = []
-        zone_npcs[zid]      = []
-        zone_quests[zid]    = []
-        zone_dialogues[zid] = []
+        zone_rooms[zid] += data.get("room", [])
+        zone_items[zid] += data.get("item", [])
+        zone_npcs[zid]  += data.get("npc", [])
+    all_room_ids = {r["id"] for rooms in zone_rooms.values() for r in rooms if r.get("id")}
+    all_item_ids = set(world.items)
+    all_npc_ids  = set(world.npcs)
+    all_styles   = set(world.styles)
 
-        for path in sorted(zone_dir.glob("*.toml")):
-            if path.name == "zone.toml":
-                continue
-            try:
-                data = toml_load(path)
-            except Exception:
-                continue
-            for room in data.get("room", []):
-                zone_rooms[zid].append(room)
-                if room.get("id"):
-                    all_room_ids.add(room["id"])
-            for item in data.get("item", []):
-                zone_items[zid].append(item)
-                if item.get("id"):
-                    all_item_ids.add(item["id"])
-            for npc in data.get("npc", []):
-                zone_npcs[zid].append(npc)
-                if npc.get("id"):
-                    all_npc_ids.add(npc["id"])
-
-        quest_dir = zone_dir / "quests"
-        if quest_dir.exists():
-            for path in sorted(quest_dir.glob("*.toml")):
-                try:
-                    data = toml_load(path)
-                    data["_id"] = path.stem
-                    zone_quests[zid].append(data)
-                except Exception:
-                    pass
-
-        dlg_dir = zone_dir / "dialogues"
-        if dlg_dir.exists():
-            for path in sorted(dlg_dir.glob("*.toml")):
-                dialogue_npc_ids.add(path.stem)
-                try:
-                    data = toml_load(path)
-                    data["_npc_id"] = path.stem
-                    zone_dialogues[zid].append(data)
-                except Exception:
-                    pass
-
-        styles_dir = zone_dir / "styles"
-        if styles_dir.exists():
-            for path in sorted(styles_dir.glob("*.toml")):
-                try:
-                    data = toml_load(path)
-                    for style in data.get("style", []):
-                        if style.get("id"):
-                            all_styles.add(style["id"])
-                except Exception:
-                    pass
+    for zid, path, data in world.files("quests"):
+        zone_quests[zid].append({**data, "_id": path.stem})
+    for zid, path, data in world.files("dialogues"):
+        zone_dialogues[zid].append({**data, "_npc_id": path.stem})
+        dialogue_npc_ids.add(path.stem)
 
     # ── Pass 2: validate ──────────────────────────────────────────────────────
     issues: list[dict] = []
