@@ -90,6 +90,9 @@ Add an `elif name == "my_op":` branch in `ScriptRunner._exec()` in `engine/scrip
 ### WCT (World Creation Tool)
 - Server: `wct/wct_server.py` on port 7373; serves `wct.html`; WCT API only (no game routes)
 - Launch with `python launch_wct.py` (starts server in new window + opens browser)
+- `wct/toml_edit.py`: edits TOML text in place (comments and layout survive). All writes go through `Edit` in `wct_server.py`, which re-reads the result with the engine's parser and backs up the old file to `wct/backups/` (gitignored)
+- `wct/refs.py`: the one list of which fields hold which IDs; drives the references panel, rename and delete warnings. **Add any new ID-holding field or script op argument here**
+- In `wct.html`, unsaved edits live only in `SELECTED.data`, `_panels` and `_reverseExits`; never write them into `WORLD_DATA`
 - Zone collapse state, tag comments persisted in `localStorage` keyed by world ID
 - `FLAG_MAP`: global `{flag_name: [usages]}` built by `buildXRef()` after world load
 - `ALL_TAGS` / `rebuildTagPalette()`: collects unique tags from all NPCs/items for the tag palette

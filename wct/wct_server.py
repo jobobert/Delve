@@ -29,12 +29,14 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import threading
+import time
 from socketserver import ThreadingMixIn
 
 ROOT         = Path(__file__).parent.parent
 DATA_DIR     = ROOT / "data"
 TOOLS_DIR    = Path(__file__).parent
-FRONTEND_DIR = ROOT / "frontend"
+BACKUP_DIR   = TOOLS_DIR / "backups"      # the version of each file before a save (not in git)
+KEEP_BACKUPS = 20                         # per file
 
 _ZONE_COMMENT_TEMPLATE_PATH = TOOLS_DIR / "zone_comment_template.md"
 def _zone_comment_template() -> str:
@@ -44,8 +46,10 @@ def _zone_comment_template() -> str:
         return "## Story Driver ##\n"
 
 sys.path.insert(0, str(ROOT))
-from engine.toml_io import load as toml_load, dump as toml_dump
+from engine.toml_io import load as toml_load
 import engine.world_config as wc
+import refs
+import toml_edit
 
 
 # ── Threading HTTP server ─────────────────────────────────────────────────────
@@ -55,13 +59,331 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
-# ── TOML helpers ──────────────────────────────────────────────────────────────
+# ── Errors and paths ──────────────────────────────────────────────────────────
+
+class WctError(Exception):
+    """A request that cannot be done. The message is shown to the user."""
+
+
+NOT_ZONES = {"zone_state", "players", "__pycache__"}
+RECORDS   = ("room", "npc", "item", "style", "process")            # [[type]] blocks in a file
+FOLDERS   = {"quest": "quests", "dialogue": "dialogues",           # one file per object
+             "crafting": "crafting", "companion": "companions"}
+
+
+def _name(value, what: str) -> str:
+    """A world, zone or object ID that is safe to use as a file name."""
+    value = str(value or "").strip()
+    if not value:
+        raise WctError(f"{what} is required")
+    if not re.fullmatch(r"[A-Za-z0-9_\-]+", value):
+        raise WctError(f"{what} '{value}' can only use letters, digits, _ and -")
+    return value
+
+
+def _world_dir(world_id) -> Path:
+    path = DATA_DIR / _name(world_id, "World ID")
+    if path.name in NOT_ZONES or not path.is_dir():
+        raise WctError(f"World '{path.name}' not found")
+    return path
+
+
+def _zone_dir(world_id, zone_id, shared_ok: bool = False) -> Path:
+    path = _world_dir(world_id) / _name(zone_id, "Zone ID")
+    if path.name == "shared" and not shared_ok:
+        raise WctError("'shared' only holds conversations. Pick a zone.")
+    if path.name in NOT_ZONES or not (path.is_dir() or path.name == "shared"):
+        raise WctError(f"Zone '{path.name}' not found")
+    return path
+
+
+def _data_file(file_rel) -> Path:
+    """An existing TOML file inside a world folder. Nothing outside data/ can be reached."""
+    path = (ROOT / str(file_rel or "")).resolve()
+    try:
+        parts = path.relative_to(DATA_DIR.resolve()).parts
+    except ValueError:
+        parts = ()
+    if len(parts) < 2 or path.suffix != ".toml" or NOT_ZONES & set(parts):
+        raise WctError(f"Not a world file: {file_rel}")
+    if not path.is_file():
+        raise WctError(f"File not found: {file_rel}")
+    return DATA_DIR.joinpath(*parts)
+
+
+def _rel(path: Path) -> str:
+    return str(path.relative_to(ROOT))
+
+
+# ── Writing files ─────────────────────────────────────────────────────────────
+
+_WRITE_LOCK = threading.RLock()
+
+
+class Edit:
+    """A set of file changes that all happen, or none do.
+
+        edit = Edit()
+        data = edit.load(path)      # change this dict in place
+        note = edit.commit()
+
+    Only the text that changed is rewritten, so comments and layout survive. Before
+    anything is replaced, every new file is read back with the game's own parser and
+    must mean exactly what was asked for. Old versions are copied to wct/backups/.
+    """
+
+    def __init__(self) -> None:
+        self._files: dict[Path, dict] = {}      # path -> {raw, text, crlf, old, new, blocks}
+        self._moves: list[tuple[Path, Path]] = []
+        self._done: list[tuple[Path, bytes | None]] = []
+
+    def load(self, path: Path) -> dict:
+        if path not in self._files:
+            raw = path.read_bytes() if path.exists() else None
+            text = (raw or b"").decode("utf-8")
+            old = toml_load(path) if raw is not None else {}
+            self._files[path] = {"raw": raw, "crlf": "\r\n" in text, "text": text.replace("\r\n", "\n"),
+                                 "old": old, "new": copy.deepcopy(old), "blocks": []}
+        return self._files[path]["new"]
+
+    def add_block(self, path: Path, type_: str, record: dict, text: str) -> None:
+        """Append a record using its own text from another file."""
+        self.load(path)
+        self._files[path]["blocks"].append((type_, record, text))
+
+    def move(self, src: Path, dst: Path) -> None:
+        if dst.exists():
+            raise WctError(f"{_rel(dst)} already exists")
+        self._moves.append((src, dst))
+
+    def _render(self, path: Path, f: dict) -> tuple[str, str]:
+        """Return (text, note) for one file, checked by reading it back."""
+        want = copy.deepcopy(f["new"])
+        for type_, record, _ in f["blocks"]:
+            want.setdefault(type_, []).append(record)
+        tmp = path.with_name(path.name + ".wct-tmp")
+        got: dict = {}
+
+        def attempt(text: str) -> str | None:
+            nonlocal got
+            tmp.write_bytes((text.replace("\n", "\r\n") if f["crlf"] else text).encode("utf-8"))
+            got = toml_load(tmp)
+            return text if toml_edit.same(got, want) else None
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            try:
+                doc = toml_edit.Document(f["text"])
+                doc.update(f["old"], f["new"])
+                for _, _, block in f["blocks"]:
+                    doc.add_text(block)
+                text = attempt(doc.render())
+            except toml_edit.TomlEditError:
+                text = None
+            if text is not None:
+                return text, ""
+            opening = re.match(r"(?:[ \t]*(?:#[^\n]*)?\n)*", f["text"]).group()
+            text = attempt(toml_edit.whole_file(want, opening))
+            if text is not None:
+                return text, f"{path.name} had to be rewritten, so its comments were lost. The old file is in wct/backups."
+        except toml_edit.TomlEditError as e:
+            raise WctError(str(e)) from None
+        finally:
+            tmp.unlink(missing_ok=True)
+        raise WctError(f"Not saved: the game would misread this text: {_first_difference(want, got)!r}. "
+                       "A backslash before n or t is the usual cause.")
+
+    def commit(self) -> str:
+        """Write everything. Returns a note for the user, usually ""."""
+        out: list[tuple[Path, bytes, bytes | None]] = []
+        notes = []
+        for path, f in self._files.items():
+            if f["raw"] is not None and not f["blocks"] and toml_edit.same(f["old"], f["new"]):
+                continue
+            text, note = self._render(path, f)
+            if note:
+                notes.append(note)
+            out.append((path, (text.replace("\n", "\r\n") if f["crlf"] else text).encode("utf-8"), f["raw"]))
+        try:
+            for path, _, raw in out:
+                if raw is not None:
+                    _backup(path)
+            for path, content, raw in out:
+                _replace(path, content)
+                self._done.append((path, raw))
+            for src, dst in self._moves:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                raw = src.read_bytes()
+                _replace(dst, raw)
+                self._done.append((dst, None))
+                src.unlink()
+                self._done.append((src, raw))
+        except OSError as e:
+            self.rollback()
+            raise WctError(f"Nothing was changed: {e}") from None
+        return " ".join(notes)
+
+    def rollback(self) -> None:
+        for path, raw in reversed(self._done):
+            if raw is None:
+                path.unlink(missing_ok=True)
+            else:
+                _replace(path, raw)
+        self._done.clear()
+
+
+def _replace(path: Path, content: bytes) -> None:
+    """Write a file in one step, so a crash cannot leave half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _parsed.pop(path, None)
+    tmp = path.with_name(path.name + ".wct-tmp")
+    try:
+        tmp.write_bytes(content)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _backup(path: Path) -> None:
+    """Copy a file into wct/backups/<world>/... and drop the oldest copies."""
+    folder = BACKUP_DIR / path.relative_to(DATA_DIR).parent
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%d_%H-%M-%S") + f"-{time.time_ns() // 1_000_000 % 1000:03d}"
+    shutil.copy2(path, folder / f"{path.stem}.{stamp}{path.suffix}")
+    copies = sorted(p for p in folder.iterdir()
+                    if re.fullmatch(re.escape(path.stem) + r"\.\d{4}(-\d\d){2}_\d\d(-\d\d){2}-\d{3}"
+                                    + re.escape(path.suffix), p.name))
+    for old in copies[:-KEEP_BACKUPS]:
+        old.unlink(missing_ok=True)
+
+
+def _first_difference(a, b):
+    """The first piece of `a` that is not the same in `b`, for an error message."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k, v in a.items():
+            if not toml_edit.same(v, b.get(k)):
+                return _first_difference(v, b.get(k))
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for x, y in zip(a, b):
+            if not toml_edit.same(x, y):
+                return _first_difference(x, y)
+    return a
+
+
+# ── Reading worlds ────────────────────────────────────────────────────────────
+
+_parsed: dict[Path, tuple] = {}
+
+
+def _read(path: Path) -> dict:
+    """toml_load(), but quick for a file that has not changed since the last call.
+
+    The result is shared: only add keys that start with _ to it. Edit has its own copies.
+    """
+    stat = path.stat()
+    version = (stat.st_mtime_ns, stat.st_size)
+    hit = _parsed.get(path)
+    if hit is None or hit[0] != version:
+        hit = _parsed[path] = (version, toml_load(path))
+    return hit[1]
+
+
+def _world_files(world_dir: Path):
+    """Yield (kind, zone_id, path) for every TOML file in a world. See refs.sources()."""
+    if (world_dir / "config.toml").exists():
+        yield "config", "", world_dir / "config.toml"
+    by_folder = {folder: kind for kind, folder in FOLDERS.items()}
+    for zone in sorted(world_dir.iterdir()):
+        if not zone.is_dir() or zone.name in NOT_ZONES:
+            continue
+        for path in sorted(zone.rglob("*.toml")):
+            parts = path.relative_to(zone).parts
+            if zone.name == "shared":
+                kind = "dialogue"
+            elif parts == ("zone.toml",):
+                kind = "zone"
+            else:
+                kind = by_folder.get(parts[0], "main") if len(parts) == 2 else "main"
+            yield kind, zone.name, path
+
+
+def _find_ids(world_dir: Path, type_: str, id_: str) -> list[tuple[Path, int]]:
+    """Everywhere an object with this type and ID is defined: (file, position in the file)."""
+    if type_ in FOLDERS:
+        return [(p, 0) for kind, _, p in _world_files(world_dir) if kind == type_ and p.stem == id_]
+    hits = []
+    for kind, _, path in _world_files(world_dir):
+        if kind == "main":
+            for i, rec in enumerate(_read(path).get(type_) or []):
+                if isinstance(rec, dict) and rec.get("id") == id_:
+                    hits.append((path, i))
+    return hits
+
+
+def _check_free(world_dir: Path, type_: str, id_: str) -> None:
+    hits = _find_ids(world_dir, type_, id_)
+    if hits:
+        raise WctError(f"Another {type_} already has the ID '{id_}' ({_rel(hits[0][0])})")
+
+
+def _record(data: dict, type_: str, id_: str, idx=None) -> int:
+    """Position of a record in its file. idx is where the browser last saw it."""
+    recs = data.get(type_) or []
+    if isinstance(idx, int) and 0 <= idx < len(recs) and recs[idx].get("id") == id_:
+        return idx
+    hits = [i for i, r in enumerate(recs) if r.get("id") == id_]
+    if len(hits) == 1:
+        return hits[0]
+    raise WctError(f"{type_} '{id_}' was not found in the file. Press Reload and try again." if not hits
+                   else f"The file has {len(hits)} {type_}s with the ID '{id_}'. Press Reload and try again.")
+
+
+def _collect_refs(world_dir: Path, world: dict) -> None:
+    """Fill world["refs"] and world["flags"]: everything that points at an object or uses a flag."""
+    names = {(t, r.get("id")): r.get("name") for z in world["zones"].values()
+             for t in RECORDS for r in z.get("processes" if t == "process" else t + "s", [])}
+    out, flags = [], []
+    for kind, zone_id, path in _world_files(world_dir):
+        try:
+            data = _read(path)
+        except Exception:
+            continue
+        stem = path.stem
+        for type_, id_, rec in refs.sources(kind, data):
+            if type_ == "zone":
+                id_, name = zone_id, data.get("name") or zone_id
+            elif type_ == "config":
+                id_, name = "config", "World config"
+            elif type_ == "file":
+                id_ = name = _rel(path)
+            elif type_ == "quest":
+                id_, name = stem, data.get("title") or stem
+            elif type_ in FOLDERS:
+                id_, name = stem, names.get(("npc", stem)) or data.get("name") or stem
+            else:
+                name = rec.get("name") or id_
+            src = {"type": type_, "zone_id": zone_id, "id": id_, "name": name}
+            for types, _, _, value, where in refs.walk(rec):
+                if types == ("flag",):
+                    flags.append({**src, "target": value, "context": where})
+                else:
+                    out.extend({**src, "target_type": t, "target": value, "context": where} for t in types)
+            if type_ == "npc" and str(rec.get("dialogue_file", "")).startswith("shared/"):
+                out.append({**src, "target_type": "dialogue", "context": "dialogue_file",
+                            "target": Path(rec["dialogue_file"]).stem})
+        if kind in ("dialogue", "crafting") and zone_id != "shared":
+            out.append({"type": kind, "zone_id": zone_id, "id": stem, "name": names.get(("npc", stem)) or stem,
+                        "target_type": "npc", "target": stem,
+                        "context": "conversation" if kind == "dialogue" else "commissions"})
+    world["refs"], world["flags"] = out, flags
+
 
 def _load_world(world_id: str) -> dict:
     """Load a world's zones into a JSON-serialisable structure."""
-    world_base = DATA_DIR / world_id
-    if not world_base.is_dir():
-        return {"error": f"World '{world_id}' not found", "zones": {}}
+    try:
+        world_base = _world_dir(world_id)
+    except WctError as e:
+        return {"error": str(e), "zones": {}, "refs": [], "flags": []}
     world = {
         "zones":  {},   # zone_id → {rooms, items, npcs, quests, dialogues, companions, crafting}
     }
@@ -88,7 +410,7 @@ def _load_world(world_id: str) -> dict:
         # Main TOML files (rooms, items, npcs, etc.)
         for path in sorted(zone_dir.glob("*.toml")):
             try:
-                data = toml_load(path)
+                data = _read(path)
             except Exception as e:
                 data = {"_error": str(e)}
             if path.name == "zone.toml":
@@ -102,14 +424,14 @@ def _load_world(world_id: str) -> dict:
                 }
                 continue
             zone["files"].append(str(path.relative_to(ROOT)))
-            for room in data.get("room", []):
-                room["_file"] = str(path.relative_to(ROOT))
+            for i, room in enumerate(data.get("room", [])):
+                room["_file"], room["_idx"] = _rel(path), i
                 zone["rooms"].append(room)
-            for item in data.get("item", []):
-                item["_file"] = str(path.relative_to(ROOT))
+            for i, item in enumerate(data.get("item", [])):
+                item["_file"], item["_idx"] = _rel(path), i
                 zone["items"].append(item)
-            for npc in data.get("npc", []):
-                npc["_file"] = str(path.relative_to(ROOT))
+            for i, npc in enumerate(data.get("npc", [])):
+                npc["_file"], npc["_idx"] = _rel(path), i
                 zone["npcs"].append(npc)
 
         # Quests
@@ -117,7 +439,7 @@ def _load_world(world_id: str) -> dict:
         if quest_dir.exists():
             for path in sorted(quest_dir.glob("*.toml")):
                 try:
-                    data = toml_load(path)
+                    data = _read(path)
                     data["_file"] = str(path.relative_to(ROOT))
                     data["_id"]   = path.stem
                     zone["quests"].append(data)
@@ -129,7 +451,7 @@ def _load_world(world_id: str) -> dict:
         if dlg_dir.exists():
             for path in sorted(dlg_dir.glob("*.toml")):
                 try:
-                    data = toml_load(path)
+                    data = _read(path)
                     data["_file"]   = str(path.relative_to(ROOT))
                     data["_npc_id"] = path.stem
                     zone["dialogues"].append(data)
@@ -141,7 +463,7 @@ def _load_world(world_id: str) -> dict:
         if comp_dir.exists():
             for path in sorted(comp_dir.glob("*.toml")):
                 try:
-                    data = toml_load(path)
+                    data = _read(path)
                     data["_file"] = str(path.relative_to(ROOT))
                     zone["companions"].append(data)
                 except Exception:
@@ -152,7 +474,7 @@ def _load_world(world_id: str) -> dict:
         if craft_dir.exists():
             for path in sorted(craft_dir.glob("*.toml")):
                 try:
-                    data = toml_load(path)
+                    data = _read(path)
                     data["_file"]   = str(path.relative_to(ROOT))
                     data["_npc_id"] = path.stem
                     zone["crafting"].append(data)
@@ -164,9 +486,9 @@ def _load_world(world_id: str) -> dict:
         if styles_dir.exists():
             for path in sorted(styles_dir.glob("*.toml")):
                 try:
-                    data = toml_load(path)
-                    for style in data.get("style", []):
-                        style["_file"] = str(path.relative_to(ROOT))
+                    data = _read(path)
+                    for i, style in enumerate(data.get("style", [])):
+                        style["_file"], style["_idx"] = _rel(path), i
                         zone["styles"].append(style)
                 except Exception:
                     pass
@@ -175,9 +497,9 @@ def _load_world(world_id: str) -> dict:
         proc_file = zone_dir / "processes.toml"
         if proc_file.exists():
             try:
-                data = toml_load(proc_file)
-                for proc in data.get("process", []):
-                    proc["_file"] = str(proc_file.relative_to(ROOT))
+                data = _read(proc_file)
+                for i, proc in enumerate(data.get("process", [])):
+                    proc["_file"], proc["_idx"] = _rel(proc_file), i
                     zone["processes"].append(proc)
             except Exception:
                 pass
@@ -192,7 +514,7 @@ def _load_world(world_id: str) -> dict:
         shared_dlgs = []
         for path in sorted(shared_dir.glob("*.toml")):
             try:
-                data = toml_load(path)
+                data = _read(path)
                 data["_file"]   = str(path.relative_to(ROOT))
                 data["_npc_id"] = path.stem
                 shared_dlgs.append(data)
@@ -208,216 +530,374 @@ def _load_world(world_id: str) -> dict:
                 "dialogues":  shared_dlgs,
             }
 
+    _collect_refs(world_base, world)
     return world
 
 
-def _rename_id_in_world(world_path: Path, old_id: str, new_id: str) -> list[str]:
+# ── Changing worlds ───────────────────────────────────────────────────────────
+# One function per POST endpoint. Each returns the reply, or raises WctError.
+
+def _public(record: dict) -> dict:
+    """A record from the browser, without its _file, _idx and other private keys."""
+    return {k: v for k, v in record.items() if not k.startswith("_") and v is not None}
+
+
+def _save_records(b: dict) -> dict:
+    """Save some [[type]] records. Every other record is left as it is on disk.
+
+    saves: [{file, type, records}], all written or none. In records, {id, idx, data}
+    replaces a record and {id, idx, set} changes only the given fields (null removes one).
     """
-    Rename an entity ID across all TOML files in a world.
-    Updates known reference fields (item_id, npc_id, room_id, exits, spawns, etc.)
-    and renames any dialogues/<old_id>.toml file.
-    Returns list of changed file paths (relative to ROOT).
-    """
-    SCALAR_FIELDS = {
-        'id', 'item_id', 'npc_id', 'room_id', 'to_room', 'from_room',
-        'quest_id', 'style_id', 'companion_id', 'learned_from', 'style',
-        'giver', 'location', 'default_style', 'result',
+    edit = Edit()
+    for save in b.get("saves", []):
+        path, type_ = _data_file(save.get("file")), save.get("type")
+        if type_ not in RECORDS:
+            raise WctError(f"Unsupported type '{type_}'")
+        data = edit.load(path)
+        for rec in save.get("records", []):
+            i = _record(data, type_, rec.get("id", ""), rec.get("idx"))
+            old = data[type_][i]
+            if "set" in rec:
+                new = {k: v for k, v in {**old, **rec["set"]}.items() if v is not None}
+            else:
+                new = toml_edit.merged(old, _public(rec["data"]))
+            if new.get("id") != old.get("id"):
+                world_dir = DATA_DIR / path.relative_to(DATA_DIR).parts[0]
+                _check_free(world_dir, type_, _name(new.get("id"), "ID"))
+            data[type_][i] = new
+    return {"ok": True, "note": edit.commit()}
+
+
+def _write_file(b: dict) -> dict:
+    """Save a file that holds one object: a quest, conversation or commission list."""
+    path = _data_file(b.get("file"))
+    if path.parent.name not in FOLDERS.values() and path.parent.name != "shared":
+        raise WctError(f"Use save_records for {path.name}")
+    edit = Edit()
+    data = edit.load(path)
+    new = toml_edit.merged(data, _public(b.get("data") or {}))
+    data.clear()
+    data.update(new)
+    return {"ok": True, "note": edit.commit()}
+
+
+CONFIG_KEYS = ("world_name", "new_char_hp", "currency_name", "currency_abbrev", "use_currency", "default_style",
+               "vision_threshold", "equipment_slots", "skills", "defeat", "player_attrs", "status_effect")
+
+
+def _config_in_use() -> dict:
+    """The world's settings as the game sees them, under their config.toml names."""
+    return {
+        "world_name": wc.WORLD_NAME, "new_char_hp": wc.NEW_CHAR_HP, "currency_name": wc.CURRENCY_NAME,
+        "currency_abbrev": wc.CURRENCY_ABBREV, "use_currency": wc.USE_CURRENCY, "default_style": wc.DEFAULT_STYLE,
+        "vision_threshold": wc.VISION_THRESHOLD, "equipment_slots": list(wc.EQUIPMENT_SLOTS),
+        "skills": wc.SKILLS, "defeat": wc.DEFEAT, "player_attrs": wc.PLAYER_ATTRS,
+        "status_effect": wc.STATUS_EFFECTS,
     }
-    LIST_FIELDS = {'reward_items', 'spawns', 'items', 'components'}
 
-    def _replace(obj):
-        """Return (new_obj, changed). Only replaces in known fields, not arbitrary strings."""
-        if isinstance(obj, list):
-            changed = False
-            result = []
-            for item in obj:
-                new_item, c = _replace(item)
-                result.append(new_item)
-                changed = changed or c
-            return result, changed
 
-        if isinstance(obj, dict):
-            changed = False
-            result = {}
-            for k, v in obj.items():
-                if k in SCALAR_FIELDS and v == old_id:
-                    result[k] = new_id
-                    changed = True
-                elif k in LIST_FIELDS and isinstance(v, list):
-                    new_list = []
-                    for item in v:
-                        if item == old_id:
-                            new_list.append(new_id)
-                            changed = True
-                        else:
-                            new_item, c = _replace(item)
-                            new_list.append(new_item)
-                            changed = changed or c
-                    result[k] = new_list
-                elif k == 'exits' and isinstance(v, dict):
-                    new_exits = {}
-                    for dir_, dest in v.items():
-                        if isinstance(dest, str) and dest == old_id:
-                            new_exits[dir_] = new_id
-                            changed = True
-                        elif isinstance(dest, dict):
-                            new_dest, c = _replace(dest)
-                            new_exits[dir_] = new_dest
-                            changed = changed or c
-                        else:
-                            new_exits[dir_] = dest
-                    result[k] = new_exits
-                elif isinstance(v, (dict, list)):
-                    new_v, c = _replace(v)
-                    result[k] = new_v
-                    changed = changed or c
-                else:
-                    result[k] = v
-            return result, changed
-
-        return obj, False
-
-    changed_files: list[str] = []
-
-    for toml_path in sorted(world_path.rglob('*.toml')):
-        try:
-            data = toml_load(toml_path)
-        except Exception:
+def _write_config(b: dict) -> dict:
+    """Save world settings. Only settings that differ from what is in use are written."""
+    world_dir = _world_dir(b.get("world_id"))
+    cfg = b.get("config") or {}
+    path = world_dir / "config.toml"
+    wc.init(world_dir)
+    using = copy.deepcopy(_config_in_use()) if path.exists() else {}
+    edit = Edit()
+    data = edit.load(path)
+    for key in CONFIG_KEYS:
+        new, now = cfg.get(key), using.get(key)
+        if toml_edit.same(new, now) or new in (None, "", [], {}) and now in (None, "", [], {}):
             continue
-        new_data, changed = _replace(data)
-        if changed:
-            try:
-                toml_dump(toml_path, new_data)
-                changed_files.append(str(toml_path.relative_to(ROOT)))
-            except Exception:
-                pass
-
-    # Rename dialogue file if one exists for old_id
-    for dlg_path in world_path.rglob(f'dialogues/{old_id}.toml'):
-        new_path = dlg_path.parent / f'{new_id}.toml'
-        try:
-            dlg_path.rename(new_path)
-            changed_files.append(f'{dlg_path.relative_to(ROOT)} -> dialogues/{new_id}.toml')
-        except Exception:
-            pass
-
-    # Rename quest file if one exists for old_id
-    for quest_path in world_path.rglob(f'quests/{old_id}.toml'):
-        new_path = quest_path.parent / f'{new_id}.toml'
-        try:
-            quest_path.rename(new_path)
-            changed_files.append(f'{quest_path.relative_to(ROOT)} -> quests/{new_id}.toml')
-        except Exception:
-            pass
-
-    return changed_files
-
-
-def _clone_entity(src_zone_path: Path, type_: str, source_id: str,
-                  new_id: str, file_rel: str,
-                  dest_zone_path: Path) -> dict:
-    """
-    Clone entity `source_id` of `type_` from `src_zone_path` into `dest_zone_path`
-    under `new_id`.  Works for both same-zone clones and cross-world copies.
-    Returns {"ok": bool, "error": str, "new_id": str}.
-    """
-    if type_ in ("room", "npc", "item", "style", "process"):
-        if not file_rel:
-            return {"ok": False, "error": "file required for room/npc/item/style/process", "new_id": ""}
-        src_file = ROOT / file_rel
-        if not src_file.exists():
-            return {"ok": False, "error": f"Source file not found: {file_rel}", "new_id": ""}
-        try:
-            data = toml_load(src_file)
-        except Exception as e:
-            return {"ok": False, "error": f"Parse error: {e}", "new_id": ""}
-
-        key = type_  # "room", "npc", "item", "style", "process"
-        arr = data.get(key, [])
-        src_obj = next((o for o in arr if o.get("id") == source_id), None)
-        if src_obj is None:
-            return {"ok": False, "error": f"{type_} '{source_id}' not found in source file", "new_id": ""}
-
-        new_obj = copy.deepcopy(src_obj)
-        new_obj["id"] = new_id
-
-        if type_ == "process":
-            target_file = dest_zone_path / "processes.toml"
-        elif type_ == "style":
-            target_file = dest_zone_path / "styles" / "styles.toml"
+        if key == "currency_abbrev" and not new and "currency_abbrev" not in data:
+            continue
+        if new in (None, "", [], {}):
+            data.pop(key, None)
+        elif isinstance(new, dict) and isinstance(now, dict) and key == "defeat":
+            block = data.setdefault(key, {})
+            for k in set(new) | set(now):
+                if new.get(k) is None:
+                    block.pop(k, None)
+                elif not toml_edit.same(new[k], now.get(k)):
+                    block[k] = new[k]
         else:
-            target_file = dest_zone_path / f"{type_}s.toml"  # rooms.toml, npcs.toml, items.toml
+            data[key] = new
+    note = edit.commit()
+    wc.init(world_dir)
+    return {"ok": True, "note": note}
 
-        target_file.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            target_data = toml_load(target_file) if target_file.exists() else {}
-        except Exception:
-            target_data = {}
 
-        # Check for duplicate ID in target
-        existing_ids = [o.get("id") for o in target_data.get(key, [])]
-        if new_id in existing_ids:
-            return {"ok": False, "error": f"{type_} '{new_id}' already exists in target", "new_id": ""}
+def _target_file(zone_dir: Path, type_: str, id_: str) -> Path:
+    """Where a new object of this type is stored."""
+    if type_ in FOLDERS:
+        return (zone_dir if zone_dir.name == "shared" else zone_dir / FOLDERS[type_]) / f"{id_}.toml"
+    if type_ == "style":
+        return zone_dir / "styles" / "styles.toml"
+    return zone_dir / ("processes.toml" if type_ == "process" else f"{type_}s.toml")
 
-        target_data.setdefault(key, []).append(new_obj)
-        ok, err = _write_file(str(target_file.relative_to(ROOT)), target_data)
-        return {"ok": ok, "error": err, "new_id": new_id}
 
-    elif type_ == "quest":
-        src_file = src_zone_path / "quests" / f"{source_id}.toml"
-        if not src_file.exists():
-            return {"ok": False, "error": f"Quest '{source_id}.toml' not found", "new_id": ""}
-        try:
-            data = copy.deepcopy(toml_load(src_file))
-        except Exception as e:
-            return {"ok": False, "error": f"Parse error: {e}", "new_id": ""}
-        data["id"] = new_id
-        dest_dir = dest_zone_path / "quests"
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest_file = dest_dir / f"{new_id}.toml"
-        if dest_file.exists():
-            return {"ok": False, "error": f"Quest '{new_id}' already exists in target", "new_id": ""}
-        ok, err = _write_file(str(dest_file.relative_to(ROOT)), data)
-        return {"ok": ok, "error": err, "new_id": new_id}
-
-    elif type_ == "dialogue":
-        src_file = src_zone_path / "dialogues" / f"{source_id}.toml"
-        if not src_file.exists():
-            return {"ok": False, "error": f"Dialogue '{source_id}.toml' not found", "new_id": ""}
-        try:
-            data = copy.deepcopy(toml_load(src_file))
-        except Exception as e:
-            return {"ok": False, "error": f"Parse error: {e}", "new_id": ""}
-        dest_dir = dest_zone_path / "dialogues"
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest_file = dest_dir / f"{new_id}.toml"
-        if dest_file.exists():
-            return {"ok": False, "error": f"Dialogue '{new_id}.toml' already exists in target", "new_id": ""}
-        ok, err = _write_file(str(dest_file.relative_to(ROOT)), data)
-        return {"ok": ok, "error": err, "new_id": new_id}
-
-    elif type_ == "crafting":
-        src_file = src_zone_path / "crafting" / f"{source_id}.toml"
-        if not src_file.exists():
-            return {"ok": False, "error": f"Crafting '{source_id}.toml' not found", "new_id": ""}
-        try:
-            data = copy.deepcopy(toml_load(src_file))
-        except Exception as e:
-            return {"ok": False, "error": f"Parse error: {e}", "new_id": ""}
-        # Rewrite npc_id on every commission entry so they reference the new NPC
-        for commission in data.get("commission", []):
-            if "npc_id" in commission:
-                commission["npc_id"] = new_id
-        dest_dir = dest_zone_path / "crafting"
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest_file = dest_dir / f"{new_id}.toml"
-        if dest_file.exists():
-            return {"ok": False, "error": f"Crafting '{new_id}.toml' already exists in target", "new_id": ""}
-        ok, err = _write_file(str(dest_file.relative_to(ROOT)), data)
-        return {"ok": ok, "error": err, "new_id": new_id}
-
+def _create(b: dict, type_: str, id_: str, record: dict) -> dict:
+    zone_dir = _zone_dir(b.get("world_id"), b.get("zone_id"), shared_ok=type_ == "dialogue")
+    id_ = _name(id_, "ID")
+    path = _target_file(zone_dir, type_, id_)
+    if type_ in ("dialogue", "crafting"):           # named after their NPC, so checked per folder
+        if path.exists():
+            raise WctError(f"{_rel(path)} already exists")
     else:
-        return {"ok": False, "error": f"Unsupported type '{type_}'", "new_id": ""}
+        _check_free(zone_dir.parent, type_, id_)
+    edit = Edit()
+    data = edit.load(path)
+    if type_ in FOLDERS:
+        data.update(record)
+    else:
+        data.setdefault(type_, []).append(record)
+    return {"ok": True, "note": edit.commit(), "file": _rel(path), "new_id": id_}
+
+
+def _create_record(type_: str):
+    def create(b: dict) -> dict:
+        record = _public(b.get(type_) or {})
+        return _create(b, type_, record.get("id"), record)
+    return create
+
+
+def _create_dialogue(b: dict) -> dict:
+    return _create(b, "dialogue", b.get("npc_id"),
+                   {"node": [{"id": "root", "line": "Hello, traveller."}], "response": []})
+
+
+def _create_crafting(b: dict) -> dict:
+    return _create(b, "crafting", b.get("npc_id"), {"commission": []})
+
+
+def _clone(b: dict, src_world, src_zone, dest_world, dest_zone) -> dict:
+    """Copy an object under a new ID, in the same zone or to another world."""
+    type_, src_id = b.get("type"), _name(b.get("source_id"), "ID")
+    if type_ in RECORDS:
+        data = toml_load(_data_file(b.get("file")))
+        record = copy.deepcopy(data[type_][_record(data, type_, src_id, b.get("idx"))])
+    elif type_ in FOLDERS:
+        path = _target_file(_zone_dir(src_world, src_zone, shared_ok=type_ == "dialogue"), type_, src_id)
+        if not path.is_file():
+            raise WctError(f"{_rel(path)} not found")
+        record = toml_load(path)
+    else:
+        raise WctError(f"Unsupported type '{type_}'")
+    new_id = _name(b.get("new_id"), "New ID")
+    if type_ in RECORDS or type_ in ("quest", "companion"):
+        record["id"] = new_id
+    for commission in record.get("commission", []) if type_ == "crafting" else []:
+        if "npc_id" in commission:
+            commission["npc_id"] = new_id
+    return _create({"world_id": dest_world, "zone_id": dest_zone}, type_, new_id, record)
+
+
+def _clone_object(b: dict) -> dict:
+    return _clone(b, b.get("world_id"), b.get("zone_id"), b.get("world_id"), b.get("zone_id"))
+
+
+def _copy_to_world(b: dict) -> dict:
+    return _clone(b, b.get("source_world_id"), b.get("source_zone_id"),
+                  b.get("target_world_id"), b.get("target_zone_id"))
+
+
+def _delete_object(b: dict) -> dict:
+    type_, id_ = b.get("type"), b.get("id", "")
+    if type_ in RECORDS:
+        edit = Edit()
+        data = edit.load(_data_file(b.get("file")))
+        data[type_].pop(_record(data, type_, id_, b.get("idx")))
+        if not data[type_]:
+            del data[type_]
+        return {"ok": True, "note": edit.commit()}
+    if type_ not in FOLDERS:
+        raise WctError(f"Unsupported type '{type_}'")
+    path = _target_file(_zone_dir(b.get("world_id"), b.get("zone_id"), shared_ok=type_ == "dialogue"),
+                        type_, _name(id_, "ID"))
+    if not path.is_file():
+        raise WctError(f"{_rel(path)} not found")
+    _backup(path)
+    path.unlink()
+    return {"ok": True}
+
+
+def _rename_id(b: dict) -> dict:
+    """Rename an object everywhere in its world: its record, every reference, and files named after it."""
+    world_dir, type_ = _world_dir(b.get("world_id")), b.get("type")
+    old, new = str(b.get("old_id") or ""), _name(b.get("new_id"), "New ID")
+    if type_ not in RECORDS and type_ != "quest":
+        raise WctError(f"A {type_} cannot be renamed here")
+    if old == new:
+        return {"ok": True, "changed": []}
+    _check_free(world_dir, type_, new)
+    home = _find_ids(world_dir, type_, old)
+    if len(home) != 1:
+        raise WctError(f"{type_} '{old}' was not found. Press Reload and try again." if not home
+                       else f"{len(home)} {type_}s use the ID '{old}'. Give one of them a new ID with 'Save ID only'.")
+
+    edit, changed = Edit(), []
+    for kind, zone_id, path in _world_files(world_dir):
+        data = edit.load(path)
+        hit = refs.rename(kind, data, type_, old, new)
+        if path == home[0][0]:
+            if type_ == "quest":
+                if "id" in data:
+                    data["id"] = new
+            else:
+                data[type_][home[0][1]]["id"] = new
+            hit = True
+        if type_ == "npc" and kind == "main":
+            for npc in data.get("npc") or []:
+                if npc.get("dialogue") == old:
+                    npc["dialogue"] = hit = new
+        if hit:
+            changed.append(path)
+        # Files named after the object
+        if path.stem == old and zone_id != "shared" and (
+                type_ == "npc" and kind in ("dialogue", "crafting") or type_ == kind == "quest"):
+            edit.move(path, path.with_name(f"{new}.toml"))
+            changed.append(path)
+    note = edit.commit()
+    return {"ok": True, "changed": sorted({_rel(p) for p in changed}), "note": note}
+
+
+# ── Zones and worlds ──────────────────────────────────────────────────────────
+
+def _create_zone(b: dict) -> dict:
+    zone_id = _name(str(b.get("zone_id") or "").strip().lower().replace(" ", "_"), "Zone ID")
+    zone_dir = _world_dir(b.get("world_id")) / zone_id
+    if zone_id == "shared" or zone_id in NOT_ZONES:
+        raise WctError(f"'{zone_id}' is a reserved name")
+    if zone_dir.exists():
+        raise WctError(f"Zone '{zone_id}' already exists")
+    name = str(b.get("name") or "").strip() or zone_id
+    zone_dir.mkdir()
+    (zone_dir / "zone.toml").write_text(toml_edit.whole_file({"id": zone_id, "name": name}), encoding="utf-8")
+    for kind in ("rooms", "items", "npcs"):
+        (zone_dir / f"{kind}.toml").write_text(f"# {zone_id} {kind}\n", encoding="utf-8")
+    return {"ok": True, "zone_id": zone_id}
+
+
+def _zone_comment(b: dict) -> dict:
+    """Save zone.toml: the zone's name, description, ID prefix and notes."""
+    zone_dir = _zone_dir(b.get("world_id"), b.get("zone_id"))
+    path = zone_dir / "zone.toml"
+    edit = Edit()
+    data = edit.load(path)
+    if not path.exists():
+        data.update({"id": zone_dir.name, "name": zone_dir.name})
+    data["admin_comment"] = b.get("admin_comment") or ""
+    if b.get("name") is not None:
+        data["name"] = b["name"] or zone_dir.name
+    for key in ("prefix", "description"):
+        if b.get(key):
+            data[key] = b[key]
+        elif b.get(key) is not None:
+            data.pop(key, None)
+    return {"ok": True, "note": edit.commit()}
+
+
+def _zone_contents(world_id, zone_id) -> list[dict]:
+    """Everything in a zone that would be lost with it: {key, type, id, name, file, idx}."""
+    zone_dir = _zone_dir(world_id, zone_id)
+    out = []
+
+    def add(type_, id_, name, path, idx=0):
+        out.append({"key": f"{type_}|{path.relative_to(zone_dir).as_posix()}|{idx}", "type": type_,
+                    "id": id_, "name": name or "", "file": _rel(path), "idx": idx})
+
+    kinds = {p: k for k, z, p in _world_files(zone_dir.parent) if z == zone_dir.name}
+    for path in sorted(p for p in zone_dir.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        kind = kinds.get(path)
+        if kind == "zone":
+            continue
+        if kind in FOLDERS:
+            data = _read(path)
+            add(kind, path.stem, data.get("title") or data.get("name"), path)
+            continue
+        data = _read(path) if kind == "main" else {}
+        records = [(t, i, r) for t in RECORDS for i, r in enumerate(data.get(t) or []) if isinstance(r, dict)]
+        for t, i, r in records:
+            add(t, r.get("id", ""), r.get("name"), path, i)
+        extra = [k for k in data if k not in RECORDS]
+        if records and extra:
+            add("other", ", ".join(extra), f"other settings in {path.name}", path)
+        elif not records and (extra or kind is None):
+            add("file", path.relative_to(zone_dir).as_posix(), "", path)
+    return out
+
+
+def _delete_zone(b: dict) -> dict:
+    """Delete a zone after moving out whatever the user chose to keep.
+
+    choices: {key: "" to delete, or the zone to move to}. It must name everything in the zone.
+    """
+    zone_dir = _zone_dir(b.get("world_id"), b.get("zone_id"))
+    contents, choices = _zone_contents(b.get("world_id"), b.get("zone_id")), b.get("choices") or {}
+    if {c["key"] for c in contents} != set(choices):
+        raise WctError("The zone's contents have changed. Close this window, press Reload and try again.")
+    edit = Edit()
+    docs: dict[Path, tuple] = {}
+    for c in contents:
+        dest = choices[c["key"]]
+        if not dest:
+            continue
+        dest_dir = _zone_dir(b.get("world_id"), dest)
+        if dest_dir == zone_dir:
+            raise WctError("Pick a different zone to move things to")
+        src = ROOT / c["file"]
+        if c["type"] == "other":
+            raise WctError(f"'{c['id']}' in {src.name} cannot be moved. Copy it by hand first, or choose Delete.")
+        if c["type"] not in RECORDS:
+            edit.move(src, dest_dir / src.relative_to(zone_dir))
+            continue
+        if src not in docs:
+            data = toml_load(src)
+            try:
+                docs[src] = data, toml_edit.Document(src.read_text(encoding="utf-8"))
+            except toml_edit.TomlEditError:
+                docs[src] = data, None
+        data, doc = docs[src]
+        record = data[c["type"]][c["idx"]]
+        text = doc.record_text(c["type"], c["idx"]) if doc else toml_edit.encode_block(f"[[{c['type']}]]", record)
+        edit.add_block(_target_file(dest_dir, c["type"], c["id"]), c["type"], record, text)
+
+    # The whole zone goes to the backups first, so moving files out of it loses nothing.
+    kept = BACKUP_DIR / zone_dir.parent.name / f"{zone_dir.name}.deleted-{time.strftime('%Y-%m-%d_%H-%M-%S')}"
+    shutil.copytree(zone_dir, kept)
+    note = edit.commit()
+    try:
+        shutil.rmtree(zone_dir)
+    except OSError as e:
+        shutil.copytree(kept, zone_dir, dirs_exist_ok=True)
+        edit.rollback()
+        raise WctError(f"Nothing was changed: {e}") from None
+    return {"ok": True, "note": note, "backup": _rel(kept)}
+
+
+def _create_world(b: dict) -> dict:
+    world_id = _name(str(b.get("world_id") or "").strip().lower().replace(" ", "_"), "World ID")
+    name = str(b.get("world_name") or "").strip()
+    if not name:
+        raise WctError("World name is required")
+    world_dir = DATA_DIR / world_id
+    if world_dir.exists() or world_id in NOT_ZONES:
+        raise WctError(f"World '{world_id}' already exists")
+    world_dir.mkdir(parents=True)
+    (world_dir / "config.toml").write_text(toml_edit.whole_file({
+        "world_name": name, "currency_name": str(b.get("currency_name") or "").strip() or "gold",
+        "default_style": "brawling", "new_char_hp": 100, "vision_threshold": 3,
+    }), encoding="utf-8")
+    _create_zone({"world_id": world_id, "zone_id": f"{world_id}_start"})
+    return {"ok": True, "world_id": world_id}
+
+
+def _write_world_md(b: dict) -> dict:
+    path = _world_dir(b.get("world_id")) / "world.md"
+    if path.exists():
+        _backup(path)
+    _replace(path, str(b.get("content") or "").encode("utf-8"))
+    return {"ok": True}
 
 
 # ── Markdown → HTML renderer (for /manual endpoint) ──────────────────────────
@@ -684,55 +1164,25 @@ hr{border:none;border-top:1px solid var(--border);margin:1.6em 0;}
 </html>"""
 
 
-def _write_field(file_rel: str, record_type: str, record_id: str,
-                 field: str, value) -> tuple[bool, str]:
-    """
-    Write a single field change back to a TOML file.
-
-    Strategy: load the file as raw text, find the [[record_type]] block with
-    matching id, update the field, write back.  For complex structures (lists,
-    dicts) this is non-trivial; we re-serialize via our toml_dump.
-
-    Returns (success, error_message).
-    """
-    path = ROOT / file_rel
-    if not path.exists():
-        return False, f"File not found: {file_rel}"
-    try:
-        data = toml_load(path)
-    except Exception as e:
-        return False, f"Parse error: {e}"
-
-    # Find the right record
-    changed = False
-    for record in data.get(record_type, []):
-        if record.get("id") == record_id:
-            record[field] = value
-            changed = True
-            break
-
-    if not changed:
-        return False, f"No {record_type} with id='{record_id}' in {file_rel}"
-
-    try:
-        toml_dump(path, data)
-        return True, ""
-    except Exception as e:
-        return False, f"Write error: {e}"
+def _guarded(t: dict, quest_op: dict) -> list:
+    """Wrap a quest op in the guard chosen in the trigger wizard."""
+    quest_id   = quest_op["quest_id"]
+    guard_flag = t.get("guard_flag")
+    guard_type = t.get("guard_type", "flag" if guard_flag else "none")
+    if guard_type == "flag" and guard_flag:
+        return [{"op": "if_not_flag", "flag": guard_flag,
+                 "then": [{"op": "set_flag", "flag": guard_flag}, quest_op]}]
+    if guard_type == "quest_active":
+        step = t.get("guard_step")
+        return [{"op": "if_quest", "quest_id": quest_id, "step": 1 if step is None else int(step),
+                 "then": [quest_op]}]
+    if guard_type == "quest_complete":
+        return [{"op": "if_quest_complete", "quest_id": quest_id, "then": [quest_op]}]
+    return [quest_op]
 
 
-def _write_file(file_rel: str, data: dict) -> tuple[bool, str]:
-    """Overwrite an entire TOML file with new data."""
-    path = ROOT / file_rel
-    try:
-        toml_dump(path, data)
-        return True, ""
-    except Exception as e:
-        return False, f"Write error: {e}"
-
-
-def _apply_quest_trigger(t: dict, world_id: str) -> None:
-    """Apply one staged trigger entry to the appropriate TOML file.
+def _apply_quest_trigger(edit: Edit, t: dict, world_id: str) -> None:
+    """Add one staged trigger to the files in `edit`.
 
     Trigger dict keys:
       trigger_type  room_enter | item_get | item_use | npc_kill | npc_dialogue | npc_give
@@ -740,7 +1190,7 @@ def _apply_quest_trigger(t: dict, world_id: str) -> None:
       entity_id     id of the room/item/npc
       quest_id      quest this advances
       step          int step number, or None → complete_quest
-      guard_flag    flag name to wrap in if_not_flag guard, or None
+      guard_type    none | flag | quest_active | quest_complete, with guard_flag / guard_step
       --- dialogue only ---
       node_id           id for the new dialogue node
       node_line         NPC's text for the new node
@@ -751,112 +1201,79 @@ def _apply_quest_trigger(t: dict, world_id: str) -> None:
       item_id         item the player gives
       accept_message  message shown on accept
     """
-    ttype     = t.get("trigger_type", "")
-    zone_id    = t.get("zone_id", "")
-    entity_id  = t.get("entity_id", "")
-    quest_id   = t.get("quest_id", "")
-    step       = t.get("step")         # None → complete_quest
-    guard_type = t.get("guard_type", "flag" if t.get("guard_flag") else "none")
-    guard_flag = t.get("guard_flag")   # used when guard_type == "flag"
-    guard_step = t.get("guard_step")   # used when guard_type == "quest_active"
+    ttype, entity_id, quest_id = t.get("trigger_type"), t.get("entity_id"), t.get("quest_id")
+    if not all([ttype, t.get("zone_id"), entity_id, quest_id]):
+        raise WctError("Missing required fields in trigger")
+    zone_dir = _zone_dir(world_id, t["zone_id"])
+    step = t.get("step")
+    ops = _guarded(t, {"op": "complete_quest", "quest_id": quest_id} if step is None else
+                      {"op": "advance_quest", "quest_id": quest_id, "step": int(step)})
 
-    if not all([ttype, zone_id, entity_id, quest_id]):
-        raise ValueError("Missing required fields in trigger")
+    fields = {"room_enter": ("room", "on_enter"), "item_get": ("item", "on_get"), "item_use": ("item", "on_use"),
+              "npc_kill": ("npc", "kill_script"), "npc_give": ("npc", "give_accepts")}
+    if ttype in fields:
+        type_, field = fields[ttype]
+        home = _find_ids(zone_dir.parent, type_, entity_id)
+        if len(home) != 1:
+            raise WctError(f"found {len(home)} {type_}s with this ID")
+        if ttype == "npc_give":
+            if not t.get("item_id"):
+                raise WctError("an item is required")
+            ops = [{"item_id": t["item_id"], "message": t.get("accept_message", ""), "script": ops}]
+        path, i = home[0]
+        record = edit.load(path)[type_][i]
+        record[field] = list(record.get(field) or []) + ops
 
-    base = DATA_DIR / world_id / zone_id
-
-    # Build the core quest op
-    if step is None:
-        quest_op: dict = {"op": "complete_quest", "quest_id": quest_id}
-    else:
-        quest_op = {"op": "advance_quest", "quest_id": quest_id, "step": int(step)}
-
-    # Optionally wrap in a guard
-    if guard_type == "flag" and guard_flag:
-        ops_block: list = [{"op": "if_not_flag", "flag": guard_flag,
-                            "then": [{"op": "set_flag", "flag": guard_flag}, quest_op]}]
-    elif guard_type == "quest_active":
-        ops_block = [{"op": "if_quest", "quest_id": quest_id,
-                      "step": int(guard_step) if guard_step is not None else 1,
-                      "then": [quest_op]}]
-    elif guard_type == "quest_complete":
-        ops_block = [{"op": "if_quest_complete", "quest_id": quest_id,
-                      "then": [quest_op]}]
-    else:
-        ops_block = [quest_op]
-
-    # ── room/item/npc-kill ──────────────────────────────────────────
-    if ttype in ("room_enter", "item_get", "item_use", "npc_kill"):
-        if ttype == "room_enter":
-            file_path = base / "rooms.toml"; arr_key = "room";  field = "on_enter"
-        elif ttype == "item_get":
-            file_path = base / "items.toml"; arr_key = "item";  field = "on_get"
-        elif ttype == "item_use":
-            file_path = base / "items.toml"; arr_key = "item";  field = "on_use"
-        else:  # npc_kill
-            file_path = base / "npcs.toml";  arr_key = "npc";   field = "kill_script"
-
-        data = toml_load(file_path) if file_path.exists() else {}
-        entity = next((e for e in data.get(arr_key, []) if e.get("id") == entity_id), None)
-        if entity is None:
-            raise ValueError(f"Entity '{entity_id}' not found in {file_path.name}")
-        entity[field] = list(entity.get(field, [])) + ops_block
-        ok, err = _write_file(str(file_path.relative_to(ROOT)), data)
-        if not ok:
-            raise RuntimeError(err)
-
-    # ── npc_give ────────────────────────────────────────────────────
-    elif ttype == "npc_give":
-        item_id = t.get("item_id", "")
-        message = t.get("accept_message", "")
-        if not item_id:
-            raise ValueError("item_id required for npc_give trigger")
-        file_path = base / "npcs.toml"
-        data = toml_load(file_path) if file_path.exists() else {}
-        npc = next((n for n in data.get("npc", []) if n.get("id") == entity_id), None)
-        if npc is None:
-            raise ValueError(f"NPC '{entity_id}' not found in npcs.toml")
-        give_entry: dict = {"item_id": item_id, "message": message, "script": ops_block}
-        npc.setdefault("give_accepts", []).append(give_entry)
-        ok, err = _write_file(str(file_path.relative_to(ROOT)), data)
-        if not ok:
-            raise RuntimeError(err)
-
-    # ── npc_dialogue ────────────────────────────────────────────────
     elif ttype == "npc_dialogue":
-        node_id    = t.get("node_id", "").strip()
-        node_line  = t.get("node_line", "")
-        parent_id  = t.get("parent_node_id", "root") or "root"
-        resp_text  = t.get("response_text", "")
-        resp_cond_flag = t.get("response_condition") or None
-
+        node_id = str(t.get("node_id") or "").strip()
         if not node_id:
-            raise ValueError("node_id is required for npc_dialogue trigger")
-
-        dlg_dir  = base / "dialogues"
-        dlg_file = dlg_dir / f"{entity_id}.toml"
-        dlg_dir.mkdir(parents=True, exist_ok=True)
-        if dlg_file.exists():
-            dlg: dict = toml_load(dlg_file)
-        else:
-            dlg = {"node": [{"id": "root", "line": "Hello, traveller."}], "response": []}
-
-        # Add the new node
-        new_node: dict = {"id": node_id, "line": node_line, "script": ops_block}
-        dlg.setdefault("node", []).append(new_node)
-
-        # Add response from parent node
-        new_response: dict = {"node": parent_id, "text": resp_text, "next": node_id}
-        if resp_cond_flag:
-            new_response["condition"] = {"flag": resp_cond_flag}
-        dlg.setdefault("response", []).append(new_response)
-
-        ok, err = _write_file(str(dlg_file.relative_to(ROOT)), dlg)
-        if not ok:
-            raise RuntimeError(err)
-
+            raise WctError("a node ID is required")
+        dlg = edit.load(_target_file(zone_dir, "dialogue", _name(entity_id, "NPC ID")))
+        if not dlg:
+            dlg["node"] = [{"id": "root", "line": "Hello, traveller."}]
+        if any(n.get("id") == node_id for n in dlg.get("node", [])):
+            raise WctError(f"the conversation already has a node called '{node_id}'")
+        dlg.setdefault("node", []).append({"id": node_id, "line": t.get("node_line", ""), "script": ops})
+        response = {"node": t.get("parent_node_id") or "root", "text": t.get("response_text", ""), "next": node_id}
+        if t.get("response_condition"):
+            response["condition"] = {"flag": t["response_condition"]}
+        dlg.setdefault("response", []).append(response)
     else:
-        raise ValueError(f"Unknown trigger type: {ttype}")
+        raise WctError(f"Unknown trigger type: {ttype}")
+
+
+def _save_staged_triggers(b: dict) -> dict:
+    edit = Edit()
+    for trig in b.get("triggers", []):
+        try:
+            _apply_quest_trigger(edit, trig, b.get("world_id"))
+        except WctError as e:
+            raise WctError(f"{trig.get('entity_id', '?')}: {e}") from None
+    return {"ok": True, "note": edit.commit()}
+
+
+POST_ROUTES = {
+    "/api/save_records":         _save_records,
+    "/api/write_file":           _write_file,
+    "/api/write_config":         _write_config,
+    "/api/create_room":          _create_record("room"),
+    "/api/create_npc":           _create_record("npc"),
+    "/api/create_item":          _create_record("item"),
+    "/api/create_process":       _create_record("process"),
+    "/api/create_quest":         _create_record("quest"),
+    "/api/create_dialogue":      _create_dialogue,
+    "/api/create_crafting":      _create_crafting,
+    "/api/create_zone":          _create_zone,
+    "/api/create_world":         _create_world,
+    "/api/clone_object":         _clone_object,
+    "/api/copy_to_world":        _copy_to_world,
+    "/api/delete_object":        _delete_object,
+    "/api/delete_zone":          _delete_zone,
+    "/api/rename_id":            _rename_id,
+    "/api/save_staged_triggers": _save_staged_triggers,
+    "/api/zone_comment":         _zone_comment,
+    "/api/world_md":             _write_world_md,
+}
 
 
 # ── HTTP Handler ──────────────────────────────────────────────────────────────
@@ -873,7 +1290,6 @@ class WCTHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", len(body))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -890,9 +1306,26 @@ class WCTHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
         return json.loads(raw) if raw else {}
 
+    def _refuse_outsiders(self) -> bool:
+        """Refuse requests that did not come from the WCT's own page.
+
+        Any website open in the same browser can send requests to localhost. The Host
+        check stops a site that points its own name at this computer; the Origin check
+        stops the rest.
+        """
+        host = self.headers.get("Host", "")
+        name = urlparse(f"//{host}").hostname
+        origin = self.headers.get("Origin")
+        if name in ("localhost", "127.0.0.1", "::1") and origin in (None, f"http://{host}"):
+            return False
+        self._send_json({"ok": False, "error": "Refused: open the WCT at its own address"}, 403)
+        return True
+
     # ── GET ───────────────────────────────────────────────────────────────────
 
     def do_GET(self):
+        if self._refuse_outsiders():
+            return
         parsed = urlparse(self.path)
         path   = parsed.path.rstrip("/") or "/"
 
@@ -904,7 +1337,7 @@ class WCTHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "wct.html not found"}, 404)
 
         elif path.startswith("/css/"):
-            fname    = path[5:]
+            fname    = Path(path[5:]).name
             css_path = TOOLS_DIR / fname
             if css_path.suffix == ".css" and css_path.exists():
                 body = css_path.read_bytes()
@@ -938,7 +1371,11 @@ class WCTHandler(BaseHTTPRequestHandler):
             if not world_id:
                 self._send_json({"error": "world_id required"}, 400)
                 return
-            md_path = DATA_DIR / world_id / "world.md"
+            try:
+                md_path = _world_dir(world_id) / "world.md"
+            except WctError as e:
+                self._send_json({"error": str(e)}, 404)
+                return
             content = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
             self._send_json({"content": content})
 
@@ -948,8 +1385,12 @@ class WCTHandler(BaseHTTPRequestHandler):
             if not world_id:
                 self._send_json({"error": "world_id query param required"}, 400)
                 return
-            world_path = DATA_DIR / world_id
-            if not world_path.is_dir() or not ((world_path / "config.toml").exists() or (world_path / "config.py").exists()):
+            try:
+                world_path = _world_dir(world_id)
+            except WctError as e:
+                self._send_json({"error": str(e)}, 404)
+                return
+            if not ((world_path / "config.toml").exists() or (world_path / "config.py").exists()):
                 self._send_json({"error": f"World '{world_id}' not found"}, 404)
                 return
             wc.init(world_path)
@@ -967,6 +1408,7 @@ class WCTHandler(BaseHTTPRequestHandler):
                 "new_char_hp":     wc.NEW_CHAR_HP,
                 "vision_threshold": wc.VISION_THRESHOLD,
                 "currency_name":   wc.CURRENCY_NAME,
+                "currency_abbrev": wc.CURRENCY_ABBREV,
                 "use_currency":    wc.USE_CURRENCY,
                 "defeat":          wc.DEFEAT,
                 "default_style":   wc.DEFAULT_STYLE,
@@ -996,11 +1438,14 @@ class WCTHandler(BaseHTTPRequestHandler):
             if not world_id:
                 self._send_json({"error": "world_id required"}, 400)
                 return
-            world_path = DATA_DIR / world_id
-            if not world_path.is_dir():
-                self._send_json({"error": f"World '{world_id}' not found"}, 404)
+            try:
+                world_path = _world_dir(world_id)
+            except WctError as e:
+                self._send_json({"error": str(e)}, 404)
                 return
             skip = {"zone_state", "players", "__pycache__"}
+            if (qs.get("type") or [""])[0] != "dialogue":
+                skip.add("shared")
             zones = []
             for z in sorted(world_path.iterdir()):
                 if not z.is_dir() or z.name in skip:
@@ -1015,6 +1460,14 @@ class WCTHandler(BaseHTTPRequestHandler):
                         pass
                 zones.append({"id": z.name, "name": name})
             self._send_json({"zones": zones})
+
+        elif path == "/api/zone_contents":
+            qs = parse_qs(parsed.query)
+            try:
+                contents = _zone_contents((qs.get("world_id") or [""])[0], (qs.get("zone_id") or [""])[0])
+                self._send_json({"ok": True, "contents": contents})
+            except WctError as e:
+                self._send_json({"ok": False, "error": str(e)})
 
         elif path == "/api/validate":
             # Run the validator and return its output
@@ -1039,11 +1492,8 @@ class WCTHandler(BaseHTTPRequestHandler):
             if not world_id:
                 self._send_json({"ok": False, "error": "world_id required", "issues": []})
                 return
-            world_path_v = DATA_DIR / world_id
-            if not world_path_v.is_dir():
-                self._send_json({"ok": False, "error": f"World '{world_id}' not found", "issues": []})
-                return
             try:
+                world_path_v = _world_dir(world_id)
                 issues = _vw(world_path_v)
                 self._send_json({"ok": True, "issues": issues})
             except Exception as exc:
@@ -1052,503 +1502,34 @@ class WCTHandler(BaseHTTPRequestHandler):
         else:
             self._send_json({"error": f"Not found: {path}"}, 404)
 
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
-
     # ── POST ──────────────────────────────────────────────────────────────────
 
     def do_POST(self):
-        parsed = urlparse(self.path)
-        path   = parsed.path.rstrip("/")
-        body   = self._read_json_body()
+        if self._refuse_outsiders():
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._send_json({"ok": False, "error": "Expected application/json"}, 415)
+            return
+        path = urlparse(self.path).path.rstrip("/")
+        body = self._read_json_body()
 
-        if path == "/api/write_field":
-            ok, err = _write_field(
-                body.get("file", ""),
-                body.get("record_type", ""),
-                body.get("record_id", ""),
-                body.get("field", ""),
-                body.get("value"),
-            )
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/write_file":
-            ok, err = _write_file(body.get("file", ""), body.get("data", {}))
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/write_config":
-            world_id = body.get("world_id", "").strip()
-            cfg      = body.get("config", {})
-            if not world_id:
-                self._send_json({"ok": False, "error": "world_id required"})
-                return
-            world_path = DATA_DIR / world_id
-            if not world_path.is_dir():
-                self._send_json({"ok": False, "error": f"World '{world_id}' not found"})
-                return
-            cfg_path = world_path / "config.toml"
-            ok, err = _write_file(str(cfg_path.relative_to(ROOT)), cfg)
-            if ok:
-                # Re-init so the running server reflects the new config
-                wc.init(world_path)
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/create_room":
-            world_id  = body.get("world_id", "")
-            zone_id   = body.get("zone_id", "")
-            room_data = body.get("room", {})
-            if not world_id or not zone_id or not room_data.get("id"):
-                self._send_json({"ok": False, "error": "world_id, zone_id and room.id required"})
-                return
-            file_path = DATA_DIR / world_id / zone_id / "rooms.toml"
-            try:
-                existing = toml_load(file_path) if file_path.exists() else {}
-            except Exception:
-                existing = {}
-            existing.setdefault("room", []).append(room_data)
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), existing)
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/create_npc":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "")
-            npc_data = body.get("npc", {})
-            if not world_id or not zone_id or not npc_data.get("id"):
-                self._send_json({"ok": False, "error": "world_id, zone_id and npc.id required"})
-                return
-            file_path = DATA_DIR / world_id / zone_id / "npcs.toml"
-            try:
-                existing = toml_load(file_path) if file_path.exists() else {}
-            except Exception:
-                existing = {}
-            existing.setdefault("npc", []).append(npc_data)
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), existing)
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/create_item":
-            world_id  = body.get("world_id", "")
-            zone_id   = body.get("zone_id", "")
-            item_data = body.get("item", {})
-            if not world_id or not zone_id or not item_data.get("id"):
-                self._send_json({"ok": False, "error": "world_id, zone_id and item.id required"})
-                return
-            file_path = DATA_DIR / world_id / zone_id / "items.toml"
-            try:
-                existing = toml_load(file_path) if file_path.exists() else {}
-            except Exception:
-                existing = {}
-            existing.setdefault("item", []).append(item_data)
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), existing)
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/create_process":
-            world_id  = body.get("world_id", "")
-            zone_id   = body.get("zone_id", "")
-            proc_data = body.get("process", {})
-            if not world_id or not zone_id or not proc_data.get("id"):
-                self._send_json({"ok": False, "error": "world_id, zone_id and process.id required"})
-                return
-            file_path = DATA_DIR / world_id / zone_id / "processes.toml"
-            try:
-                existing = toml_load(file_path) if file_path.exists() else {}
-            except Exception:
-                existing = {}
-            existing.setdefault("process", []).append(proc_data)
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), existing)
-            self._send_json({"ok": ok, "error": err,
-                             "file": str(file_path.relative_to(ROOT))})
-
-        elif path == "/api/create_quest":
-            world_id   = body.get("world_id", "")
-            zone_id    = body.get("zone_id", "")
-            quest_data = body.get("quest", {})
-            qid        = quest_data.get("id", "").strip()
-            if not world_id or not zone_id or not qid:
-                self._send_json({"ok": False, "error": "world_id, zone_id and quest.id required"})
-                return
-            quest_dir = DATA_DIR / world_id / zone_id / "quests"
-            quest_dir.mkdir(parents=True, exist_ok=True)
-            file_path = quest_dir / f"{qid}.toml"
-            if file_path.exists():
-                self._send_json({"ok": False, "error": f"Quest '{qid}' already exists"})
-                return
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), quest_data)
-            self._send_json({"ok": ok, "error": err, "file": str(file_path.relative_to(ROOT))})
-
-        elif path == "/api/create_dialogue":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "")
-            npc_id   = body.get("npc_id", "").strip()
-            if not world_id or not zone_id or not npc_id:
-                self._send_json({"ok": False, "error": "world_id, zone_id and npc_id required"})
-                return
-            dlg_dir   = (DATA_DIR / world_id / "shared") if zone_id == "shared" \
-                        else (DATA_DIR / world_id / zone_id / "dialogues")
-            dlg_dir.mkdir(parents=True, exist_ok=True)
-            file_path = dlg_dir / f"{npc_id}.toml"
-            if file_path.exists():
-                self._send_json({"ok": False, "error": f"Dialogue '{npc_id}.toml' already exists"})
-                return
-            starter = {"node": [{"id": "root", "line": "Hello, traveller."}], "response": []}
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), starter)
-            self._send_json({"ok": ok, "error": err, "file": str(file_path.relative_to(ROOT))})
-
-        elif path == "/api/create_crafting":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "")
-            npc_id   = body.get("npc_id", "").strip()
-            if not world_id or not zone_id or not npc_id:
-                self._send_json({"ok": False, "error": "world_id, zone_id and npc_id required"})
-                return
-            craft_dir  = DATA_DIR / world_id / zone_id / "crafting"
-            craft_dir.mkdir(parents=True, exist_ok=True)
-            file_path  = craft_dir / f"{npc_id}.toml"
-            if file_path.exists():
-                self._send_json({"ok": False, "error": f"Crafting '{npc_id}.toml' already exists"})
-                return
-            starter = {"commission": []}
-            ok, err = _write_file(str(file_path.relative_to(ROOT)), starter)
-            self._send_json({"ok": ok, "error": err, "file": str(file_path.relative_to(ROOT))})
-
-        elif path == "/api/save_staged_triggers":
-            world_id = body.get("world_id", "")
-            triggers = body.get("triggers", [])
-            if not world_id:
-                self._send_json({"ok": False, "error": "world_id required"})
-                return
-            errors = []
-            for trig in triggers:
-                try:
-                    _apply_quest_trigger(trig, world_id)
-                except Exception as e:
-                    errors.append(f"{trig.get('entity_id','?')}: {e}")
-            self._send_json({"ok": len(errors) == 0, "errors": errors})
-
-        elif path == "/api/zone_comment":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "")
-            comment  = body.get("admin_comment", "")
-            if not world_id or not zone_id:
-                self._send_json({"ok": False, "error": "world_id and zone_id required"})
-                return
-            zone_toml = DATA_DIR / world_id / zone_id / "zone.toml"
-            if zone_toml.exists():
-                try:
-                    data = toml_load(zone_toml)
-                except Exception as e:
-                    self._send_json({"ok": False, "error": f"Parse error: {e}"})
-                    return
-            else:
-                data = {"id": zone_id, "name": zone_id}
-            data["admin_comment"] = comment
-            prefix = body.get("prefix", None)
-            if prefix is not None:
-                if prefix:
-                    data["prefix"] = prefix
-                else:
-                    data.pop("prefix", None)
-            name = body.get("name", None)
-            if name is not None:
-                data["name"] = name or zone_id
-            description = body.get("description", None)
-            if description is not None:
-                if description:
-                    data["description"] = description
-                else:
-                    data.pop("description", None)
-            ok, err = _write_file(str(zone_toml.relative_to(ROOT)), data)
-            self._send_json({"ok": ok, "error": err})
-
-        elif path == "/api/create_zone":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "").strip().lower().replace(" ", "_")
-            if not world_id or not zone_id:
-                self._send_json({"ok": False, "error": "world_id and zone_id required"})
-                return
-            zone_dir = DATA_DIR / world_id / zone_id
-            if zone_dir.exists():
-                self._send_json({"ok": False, "error": f"Zone '{zone_id}' already exists"})
-                return
-            zone_dir.mkdir(parents=True)
-            (zone_dir / "rooms.toml").write_text(f"# {zone_id} rooms\n")
-            (zone_dir / "items.toml").write_text(f"# {zone_id} items\n")
-            (zone_dir / "npcs.toml").write_text(f"# {zone_id} NPCs\n")
-            self._send_json({"ok": True, "zone_id": zone_id})
-
-        elif path == "/api/rename_id":
-            world_id = body.get("world_id", "")
-            old_id   = body.get("old_id", "").strip()
-            new_id   = body.get("new_id", "").strip()
-            if not world_id or not old_id or not new_id:
-                self._send_json({"ok": False, "error": "world_id, old_id, new_id required"})
-                return
-            if old_id == new_id:
-                self._send_json({"ok": True, "changed": [], "error": ""})
-                return
-            world_path = DATA_DIR / world_id
-            if not world_path.is_dir():
-                self._send_json({"ok": False, "error": f"World '{world_id}' not found"})
-                return
-            try:
-                changed = _rename_id_in_world(world_path, old_id, new_id)
-                self._send_json({"ok": True, "changed": changed, "error": ""})
-            except Exception as e:
-                self._send_json({"ok": False, "error": str(e)})
-
-        elif path == "/api/delete_object":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "")
-            type_    = body.get("type", "")
-            eid      = body.get("id", "")
-            file_rel = body.get("file", "")
-            if not world_id or not zone_id or not type_ or not eid:
-                self._send_json({"ok": False, "error": "world_id, zone_id, type and id required"})
-                return
-
-            if type_ in ("room", "npc", "item", "style", "process"):
-                if not file_rel:
-                    self._send_json({"ok": False, "error": "file required for room/npc/item/style/process"})
-                    return
-                file_path = ROOT / file_rel
-                try:
-                    data = toml_load(file_path) if file_path.exists() else {}
-                except Exception as e:
-                    self._send_json({"ok": False, "error": f"Parse error: {e}"})
-                    return
-                key      = type_   # "room", "npc", "item", "style"
-                original = data.get(key, [])
-                filtered = [r for r in original if r.get("id") != eid]
-                if len(filtered) == len(original):
-                    self._send_json({"ok": False, "error": f"{type_} '{eid}' not found in file"})
-                    return
-                data[key] = filtered
-                ok, err = _write_file(file_rel, data)
-                self._send_json({"ok": ok, "error": err})
-
-            elif type_ == "quest":
-                quest_path = DATA_DIR / world_id / zone_id / "quests" / f"{eid}.toml"
-                if not quest_path.exists():
-                    self._send_json({"ok": False, "error": f"Quest file '{eid}.toml' not found"})
-                    return
-                try:
-                    quest_path.unlink()
-                    self._send_json({"ok": True, "error": ""})
-                except Exception as e:
-                    self._send_json({"ok": False, "error": str(e)})
-
-            elif type_ == "dialogue":
-                dlg_path = (DATA_DIR / world_id / "shared" / f"{eid}.toml") if zone_id == "shared" \
-                           else (DATA_DIR / world_id / zone_id / "dialogues" / f"{eid}.toml")
-                if not dlg_path.exists():
-                    self._send_json({"ok": False, "error": f"Dialogue '{eid}.toml' not found"})
-                    return
-                try:
-                    dlg_path.unlink()
-                    self._send_json({"ok": True, "error": ""})
-                except Exception as e:
-                    self._send_json({"ok": False, "error": str(e)})
-
-            elif type_ == "crafting":
-                craft_path = DATA_DIR / world_id / zone_id / "crafting" / f"{eid}.toml"
-                if not craft_path.exists():
-                    self._send_json({"ok": False, "error": f"Crafting '{eid}.toml' not found"})
-                    return
-                try:
-                    craft_path.unlink()
-                    self._send_json({"ok": True, "error": ""})
-                except Exception as e:
-                    self._send_json({"ok": False, "error": str(e)})
-
-            else:
-                self._send_json({"ok": False, "error": f"Unsupported type '{type_}'"})
-
-        elif path == "/api/create_world":
-            world_id      = body.get("world_id", "").strip().lower().replace(" ", "_")
-            world_name    = body.get("world_name", "").strip()
-            currency_name = body.get("currency_name", "gold").strip() or "gold"
-            if not world_id or not world_name:
-                self._send_json({"ok": False, "error": "world_id and world_name required"})
-                return
-            if not re.match(r'^[a-z0-9_]+$', world_id):
-                self._send_json({"ok": False, "error": "world_id must be alphanumeric/underscores only"})
-                return
-            world_dir = DATA_DIR / world_id
-            if world_dir.exists():
-                self._send_json({"ok": False, "error": f"World '{world_id}' already exists"})
-                return
-            world_dir.mkdir(parents=True)
-            config_content = (
-                f'world_name      = "{world_name}"\n'
-                f'currency_name   = "{currency_name}"\n'
-                f'default_style   = "brawling"\n'
-                f'new_char_hp     = 100\n'
-                f'vision_threshold = 3\n'
-            )
-            (world_dir / "config.toml").write_text(config_content, encoding="utf-8")
-            start_zone = world_id + "_start"
-            start_dir  = world_dir / start_zone
-            start_dir.mkdir()
-            (start_dir / "rooms.toml").write_text(f"# {start_zone} rooms\n", encoding="utf-8")
-            (start_dir / "items.toml").write_text(f"# {start_zone} items\n", encoding="utf-8")
-            (start_dir / "npcs.toml").write_text(f"# {start_zone} NPCs\n",   encoding="utf-8")
-            self._send_json({"ok": True, "world_id": world_id})
-
-        elif path == "/api/delete_zone":
-            world_id = body.get("world_id", "")
-            zone_id  = body.get("zone_id", "")
-            actions  = body.get("actions", [])  # [{type, id, action, dest_zone, file}]
-            if not world_id or not zone_id:
-                self._send_json({"ok": False, "error": "world_id and zone_id required"})
-                return
-            zone_dir = DATA_DIR / world_id / zone_id
-            if not zone_dir.exists():
-                self._send_json({"ok": False, "error": f"Zone '{zone_id}' not found"})
-                return
-            errors = []
-            for act in actions:
-                atype     = act.get("type", "")
-                eid       = act.get("id", "")
-                action    = act.get("action", "delete")
-                dest_zone = act.get("dest_zone", "")
-                file_rel  = act.get("file", "")
-
-                if action == "delete":
-                    if atype in ("room", "npc", "item", "style"):
-                        if not file_rel:
-                            errors.append(f"No file for {atype} {eid}")
-                            continue
-                        fp = ROOT / file_rel
-                        try:
-                            data = toml_load(fp) if fp.exists() else {}
-                            data[atype] = [r for r in data.get(atype, []) if r.get("id") != eid]
-                            _write_file(file_rel, data)
-                        except Exception as e:
-                            errors.append(str(e))
-                    elif atype == "quest":
-                        p = zone_dir / "quests" / f"{eid}.toml"
-                        if p.exists():
-                            try:
-                                p.unlink()
-                            except Exception as e:
-                                errors.append(str(e))
-                    elif atype == "dialogue":
-                        p = zone_dir / "dialogues" / f"{eid}.toml"
-                        if p.exists():
-                            try:
-                                p.unlink()
-                            except Exception as e:
-                                errors.append(str(e))
-
-                elif action == "move" and dest_zone:
-                    dest_dir = DATA_DIR / world_id / dest_zone
-                    if not dest_dir.exists():
-                        errors.append(f"Destination zone '{dest_zone}' not found")
-                        continue
-                    if atype in ("room", "npc", "item", "style"):
-                        if not file_rel:
-                            errors.append(f"No file for {atype} {eid}")
-                            continue
-                        src_fp = ROOT / file_rel
-                        dest_file = dest_dir / Path(file_rel).name
-                        try:
-                            src_data  = toml_load(src_fp) if src_fp.exists() else {}
-                            dest_data = toml_load(dest_file) if dest_file.exists() else {}
-                            objs = src_data.get(atype, [])
-                            obj  = next((o for o in objs if o.get("id") == eid), None)
-                            if obj:
-                                src_data[atype]  = [o for o in objs if o.get("id") != eid]
-                                dest_data[atype] = dest_data.get(atype, []) + [obj]
-                                _write_file(file_rel, src_data)
-                                dest_rel = str(dest_file.relative_to(ROOT))
-                                _write_file(dest_rel, dest_data)
-                        except Exception as e:
-                            errors.append(str(e))
-                    elif atype == "quest":
-                        src_p  = zone_dir / "quests" / f"{eid}.toml"
-                        dest_q = dest_dir / "quests"
-                        dest_q.mkdir(exist_ok=True)
-                        dest_p = dest_q / f"{eid}.toml"
-                        try:
-                            shutil.move(str(src_p), str(dest_p))
-                        except Exception as e:
-                            errors.append(str(e))
-                    elif atype == "dialogue":
-                        src_p  = zone_dir / "dialogues" / f"{eid}.toml"
-                        dest_d = dest_dir / "dialogues"
-                        dest_d.mkdir(exist_ok=True)
-                        dest_p = dest_d / f"{eid}.toml"
-                        try:
-                            shutil.move(str(src_p), str(dest_p))
-                        except Exception as e:
-                            errors.append(str(e))
-
-            if errors:
-                self._send_json({"ok": False, "error": "; ".join(errors)})
-                return
-            # Remove zone directory (now should be empty or only have skeleton files)
-            try:
-                shutil.rmtree(zone_dir)
-                self._send_json({"ok": True})
-            except Exception as e:
-                self._send_json({"ok": False, "error": str(e)})
-
-        elif path == "/api/clone_object":
-            world_id  = body.get("world_id", "")
-            zone_id   = body.get("zone_id", "")
-            type_     = body.get("type", "")
-            source_id = body.get("source_id", "").strip()
-            new_id    = body.get("new_id", "").strip()
-            file_rel  = body.get("file", "")
-            if not world_id or not zone_id or not type_ or not source_id or not new_id:
-                self._send_json({"ok": False, "error": "world_id, zone_id, type, source_id, new_id required"})
-                return
-            zone_path = DATA_DIR / world_id / zone_id
-            result = _clone_entity(zone_path, type_, source_id, new_id, file_rel, zone_path)
-            self._send_json(result)
-
-        elif path == "/api/copy_to_world":
-            src_world = body.get("source_world_id", "")
-            src_zone  = body.get("source_zone_id", "")
-            type_     = body.get("type", "")
-            source_id = body.get("source_id", "").strip()
-            new_id    = body.get("new_id", "").strip()
-            tgt_world = body.get("target_world_id", "")
-            tgt_zone  = body.get("target_zone_id", "")
-            file_rel  = body.get("file", "")
-            if not src_world or not src_zone or not type_ or not source_id or not new_id or not tgt_world or not tgt_zone:
-                self._send_json({"ok": False, "error": "source_world_id, source_zone_id, type, source_id, new_id, target_world_id, target_zone_id required"})
-                return
-            src_zone_path = DATA_DIR / src_world / src_zone
-            tgt_zone_path = DATA_DIR / tgt_world / tgt_zone
-            if not tgt_zone_path.exists():
-                self._send_json({"ok": False, "error": f"Target zone '{tgt_world}/{tgt_zone}' not found"})
-                return
-            result = _clone_entity(src_zone_path, type_, source_id, new_id, file_rel, tgt_zone_path)
-            self._send_json(result)
-
-        elif path == "/api/world_md":
-            world_id = body.get("world_id", "")
-            content  = body.get("content", "")
-            if not world_id:
-                self._send_json({"ok": False, "error": "world_id required"})
-                return
-            md_path = DATA_DIR / world_id / "world.md"
-            try:
-                md_path.write_text(content, encoding="utf-8")
-                self._send_json({"ok": True})
-            except Exception as e:
-                self._send_json({"ok": False, "error": str(e)})
-
-        elif path == "/shutdown":
+        if path == "/shutdown":
             self._send_json({"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
-
-        else:
-            self._send_json({"error": f"Unknown endpoint: {path}"}, 404)
+            return
+        action = POST_ROUTES.get(path)
+        if action is None:
+            self._send_json({"ok": False, "error": f"Unknown endpoint: {path}"}, 404)
+            return
+        try:
+            with _WRITE_LOCK:
+                reply = action(body)
+        except WctError as e:
+            reply = {"ok": False, "error": str(e)}
+        except Exception as e:
+            print(f"[wct] {path}: {type(e).__name__}: {e}", file=sys.stderr)
+            reply = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        self._send_json(reply)
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────

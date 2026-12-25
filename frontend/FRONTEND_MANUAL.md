@@ -576,6 +576,8 @@ async function send(cmd) {
 `wct_server.py` is a local development tool — it binds to `localhost` only
 and has no authentication. Do not expose it on a public network.
 
-The WCT endpoints (`/api/*`) can read and write TOML files on disk. The game
+The WCT endpoints (`/api/*`) can read and write TOML files on disk, inside
+`data/<world>/` only. They answer only the WCT's own page: requests from another
+origin or host are refused, and a POST must be `application/json`. The game
 endpoints (`/game/*`) run engine code in a background thread. Both are
 intended for single-developer local use only.

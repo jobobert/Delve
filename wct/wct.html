@@ -20,7 +20,7 @@
     </select>
     <button class="hbtn" id="btn-config" onclick="openConfig()" disabled title="Edit world configuration (config.toml)">Config</button>
     <button class="hbtn" id="btn-world-notes" onclick="openWorldNotes()" disabled title="Edit world.md — world-level notes and lore">World Notes</button>
-    <button class="hbtn" id="btn-reload" onclick="reloadWorld()" title="Reload world data">Reload</button>
+    <button class="hbtn" id="btn-reload" onclick="reloadClicked()" title="Reload world data from disk">Reload</button>
     <button class="hbtn" id="btn-validate" onclick="openValidate()">Validate</button>
     <button class="hbtn" id="btn-todos" onclick="toggleTodoPanel()" title="Show todo list" disabled>Todos</button>
     <button class="hbtn" id="btn-manual" onclick="window.open('/manual','_blank')" title="Open World Manual in new tab (printable)">Manual</button>
@@ -497,7 +497,7 @@
       </div>
       <div class="modal-body">
         <p style="font-size:12px;margin-bottom:10px;color:var(--text-dim)">
-          For each object, choose <b>Delete</b> or <b>Move</b> to another zone. Objects not listed (zone.toml, styles, crafting, companions) will be removed with the zone folder.
+          For each object, choose <b>Delete</b> or <b>Move</b> to another zone. The zone's own name and notes (zone.toml) go with it.
         </p>
         <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center;font-size:12px">
           <b>Set all to:</b>
@@ -653,7 +653,7 @@
 
     let SELECTED = null;  // {type, zone_id, data}  — mutable working copy
     let DIRTY = false;
-    let XREF = {};    // id → [{type, zone_id, id, name, context}]
+    let XREF = {};    // "type:id" → [{type, zone_id, id, name, context}]; see _refsTo()
     let SESSION_SEARCHES = []; // [{term, entities:[{type,zone_id,id,name}]}]
     let _newIdAuto = true;
     let _newType = 'room';
@@ -661,13 +661,110 @@
 
     // Script editor state
     let scriptOpsTarget = null;   // array reference being edited
-    let scriptOpsCallback = null;  // fn(newOps) called on Save
 
     // Ref picker state
     let _pickerCallback = null;
 
     // Exit editor state
     let _exitCallback = null;
+
+    // Where each type lives in WORLD_DATA.zones[zone_id]
+    const ZONE_KEY = {
+      room: 'rooms', npc: 'npcs', item: 'items', quest: 'quests', dialogue: 'dialogues',
+      crafting: 'crafting', style: 'styles', process: 'processes', companion: 'companions'
+    };
+    const RECORD_TYPES = ['room', 'npc', 'item', 'style', 'process'];  // several to a file
+
+    function _findObject(type, zone_id, id) {
+      return (WORLD_DATA?.zones?.[zone_id]?.[ZONE_KEY[type]] || []).find(o => (o.id || o._id || o._npc_id) === id);
+    }
+
+    // Send JSON to the server. Always resolves to {ok, error, ...}.
+    async function _post(url, body) {
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        return await res.json();
+      } catch (e) {
+        return { ok: false, error: 'No answer from the WCT server. Is its window still open?' };
+      }
+    }
+
+    // ── Unsaved work ─────────────────────────────────────────────────────
+    // Edits live only in SELECTED.data, in an open panel (_panels) and in the staged
+    // exits of neighbouring rooms (_reverseExits) until they are saved. Nothing is written into
+    // WORLD_DATA before that, so dropping those three really does discard them.
+
+    // Script and exit editors that cover the main editor, innermost last.
+    // Each is {render, commit, changed, config?, onClose?}; commit returns false to stay open.
+    let _panels = [];
+
+    function _openPanel(panel) {
+      panel.wasDirty = DIRTY;
+      _panels.push(panel);
+      panel.render();
+    }
+
+    // Close the innermost panel, keeping or dropping what was done in it.
+    function _closePanel(keep) {
+      const panel = _panels[_panels.length - 1];
+      if (!panel) return true;
+      const changed = panel.changed();
+      if (keep && changed && panel.commit() === false) return false;
+      _panels.pop();
+      if (keep && changed && !panel.config) markDirty();
+      else if (!panel.wasDirty) { DIRTY = false; _setDirtyUI(false); }
+      renderEditor();
+      if (panel.onClose) panel.onClose();
+      return true;
+    }
+
+    function _hasUnsaved() {
+      return DIRTY || _panels.some(p => p.changed());
+    }
+
+    // True if there is nothing to lose, or the user agrees to lose it.
+    function _okToDiscard(andMap) {
+      if (!_hasUnsaved() && !(andMap && _mapUnsaved.size)) return true;
+      if (!confirm('You have unsaved changes. Discard them?')) return false;
+      _panels = []; _reverseExits = {};
+      DIRTY = false; _setDirtyUI(false);
+      if (andMap) _mapUnsaved.clear();
+      if (SELECTED) {
+        const { type, zone_id, _orig_id } = SELECTED;
+        const saved = type === 'zone' ? WORLD_DATA?.zones?.[zone_id]?.meta : _findObject(type, zone_id, _orig_id);
+        if (saved) { SELECTED.data = structuredClone(saved); renderEditor(); }
+      }
+      return true;
+    }
+
+    // Reload the world after something else was written, and put unsaved work back.
+    async function _reloadKeepingEdits() {
+      while (_panels.length && _closePanel(true));
+      const kept = (SELECTED && DIRTY) ? { sel: SELECTED, rev: _reverseExits } : null;
+      await reloadWorld();
+      if (!kept) return false;
+      SELECTED = kept.sel; _reverseExits = kept.rev;
+      renderEditor();
+      DIRTY = true; _setDirtyUI(true);
+      _highlightTree(SELECTED._orig_id || '', SELECTED.zone_id);
+      return true;
+    }
+
+    function _highlightTree(id, zone_id) {
+      document.querySelectorAll('.tree-item').forEach(el => el.classList.remove('selected'));
+      const el = document.querySelector(`.tree-item[data-id="${CSS.escape(id)}"][data-zone="${CSS.escape(zone_id)}"]`);
+      if (el) el.classList.add('selected');
+    }
+
+    window.addEventListener('beforeunload', e => {
+      if (_hasUnsaved() || _mapUnsaved.size) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    document.addEventListener('keydown', e => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      if (!document.querySelector('.modal-backdrop:not(.hidden)')) saveSelected();
+    });
 
     // ═══════════════════════════════════════════════════════════════════════
     // Startup / world loading
@@ -683,7 +780,8 @@
         sel.appendChild(opt);
       });
       sel.addEventListener('change', () => {
-        if (sel.value) loadWorld(sel.value);
+        if (!sel.value || !_okToDiscard(true)) { sel.value = WORLD_ID || ''; return; }
+        loadWorld(sel.value);
       });
       setupEditorDrop();
       setupTreeResizer();
@@ -692,7 +790,9 @@
 
     async function loadWorld(worldId) {
       setStatus('Loading...', '');
+      if (worldId !== WORLD_ID) _mapUnsaved.clear();
       WORLD_ID = worldId;
+      document.getElementById('world-sel').value = worldId;
 
       const [wdRes, wcRes] = await Promise.all([
         fetch(`/api/world?world_id=${worldId}`),
@@ -700,7 +800,13 @@
       ]);
       WORLD_DATA = await wdRes.json();
       WORLD_CONFIG = await wcRes.json();
-      _stagedReverseExits = [];
+      _panels = []; _reverseExits = {};
+
+      // Rooms moved on the map but not saved yet keep their new place
+      for (const m of _mapUnsaved.values()) {
+        const room = _findObject('room', m.zone_id, m.id);
+        if (room) room.coord = m.coord;
+      }
 
       // Build lookup maps
       ALL_ROOMS = {}; ALL_NPCS = {}; ALL_ITEMS = {}; ALL_QUESTS = {};
@@ -747,12 +853,13 @@
       if (WORLD_ID) return loadWorld(WORLD_ID);
     }
 
+    function reloadClicked() {
+      if (_okToDiscard(true)) reloadWorld();
+    }
+
     function _restoreSelection({ type, zone_id, id }) {
-      const zone = WORLD_DATA?.zones?.[zone_id];
-      if (!zone) return;
-      const key = type === 'quest' ? 'quests' : type === 'dialogue' ? 'dialogues' : type === 'crafting' ? 'crafting' : type + 's';
-      const arr = zone[key] || [];
-      const obj = arr.find(o => (o.id || o._id || o._npc_id) === id);
+      if (type === 'zone') { if (WORLD_DATA?.zones?.[zone_id]) selectZone(zone_id); return; }
+      const obj = _findObject(type, zone_id, id);
       if (obj) selectObject(type, zone_id, obj);
     }
 
@@ -1040,12 +1147,7 @@
     /** Navigate to an entity from the session panel. */
     function _sessionSelectEntity(type, zone_id, id) {
       if (!WORLD_DATA) return;
-      const zone = WORLD_DATA.zones[zone_id];
-      if (!zone) return;
-      const key = type === 'quest' ? 'quests' : type === 'dialogue' ? 'dialogues'
-        : type === 'crafting' ? 'crafting' : type === 'process' ? 'processes' : type + 's';
-      const arr = zone[key] || [];
-      const obj = arr.find(o => (o.id || o._id || o._npc_id) === id);
+      const obj = _findObject(type, zone_id, id);
       if (!obj) return;
       // Switch to this type tab if not already there (clears the text search)
       if (_ACTIVE_TYPE !== type) {
@@ -1432,12 +1534,10 @@
     // ═══════════════════════════════════════════════════════════════════════
 
     function selectObject(type, zone_id, data) {
-      if (DIRTY) {
-        if (!confirm('You have unsaved changes. Discard?')) return;
-      }
+      if (!_okToDiscard()) return;
       SELECTED = { type, zone_id, data: structuredClone(data), _orig_id: data.id || data._id || data._npc_id || '' };
       DIRTY = false; _setDirtyUI(false);
-      _stagedReverseExits = [];
+      _panels = []; _reverseExits = {};
       _pendingReverseDeletes = [];
       _pendingReverseRenames = [];
 
@@ -1446,10 +1546,8 @@
       renderXRef(xrefId);
 
       // Highlight in tree
-      document.querySelectorAll('.tree-item').forEach(el => el.classList.remove('selected'));
       const id = data.id || data._id || data._npc_id || '';
-      const el = document.querySelector(`.tree-item[data-id="${CSS.escape(id)}"][data-zone="${CSS.escape(zone_id)}"]`);
-      if (el) el.classList.add('selected');
+      _highlightTree(id, zone_id);
 
       // Highlight in session panel
       _updateSessionHighlight(type, id);
@@ -1480,22 +1578,6 @@
       document.getElementById('btn-save').disabled = false;
       _setDirtyUI(true);
 
-      // Sync the edited clone back to WORLD_DATA so buildErrorList() sees current state.
-      // SELECTED.data is a structuredClone (disconnected from zone arrays), so we write
-      // it back by id each time a field changes.
-      if (SELECTED && WORLD_DATA) {
-        const { type, zone_id, data } = SELECTED;
-        const zone = WORLD_DATA.zones?.[zone_id];
-        if (zone) {
-          const typeKey = type === 'npc' ? 'npcs' : type === 'room' ? 'rooms' :
-            type === 'item' ? 'items' : type === 'quest' ? 'quests' : null;
-          if (typeKey && Array.isArray(zone[typeKey]) && data.id) {
-            const idx = zone[typeKey].findIndex(x => x.id === data.id);
-            if (idx !== -1) zone[typeKey][idx] = data;
-          }
-        }
-      }
-
       // Rebuild the error panel shortly after each edit (debounced so rapid typing
       // doesn't thrash — waits 600 ms of inactivity before re-running).
       clearTimeout(_errorRebuildTimer);
@@ -1507,6 +1589,7 @@
     // ═══════════════════════════════════════════════════════════════════════
 
     function renderEditor() {
+      if (_panels.length) { _panels[_panels.length - 1].render(); return; }
       const main = document.getElementById('editor');
       main.innerHTML = '';
       if (!SELECTED) {
@@ -1554,43 +1637,20 @@
     async function deleteSelected() {
       if (!SELECTED) return;
       const { type, zone_id, data } = SELECTED;
-      const eid = data.id || data._id || data._npc_id || '';
-      if (!confirm(`Delete ${type} '${eid}'?\n\nThis cannot be undone.`)) return;
+      if (type === 'zone') { openDeleteZone(zone_id); return; }
+      const eid = SELECTED._orig_id;
+      const users = _refsTo(type, eid).filter(r => !(r.type === type && r.id === eid));
+      const list = users.slice(0, 12).map(r => `- ${r.type} "${r.name}": ${r.context}`).join('\n');
+      const warn = !users.length ? '' :
+        `\n\n${users.length} other place${users.length !== 1 ? 's' : ''} use${users.length !== 1 ? '' : 's'} it and would break:\n${list}`
+        + (users.length > 12 ? `\n...and ${users.length - 12} more` : '');
+      if (!confirm(`Delete ${type} '${eid}'?${warn}\n\nThe file as it is now is kept in wct/backups.`)) return;
 
       setStatus('Deleting...', '');
-      const payload = { world_id: WORLD_ID, zone_id, type, id: eid };
-      if (data._file) payload.file = data._file;
-
-      let res, j;
-      try {
-        res = await fetch('/api/delete_object', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        j = await res.json();
-      } catch (e) { setStatus('Error: ' + e.message, 'err'); return; }
+      const j = await _post('/api/delete_object', { world_id: WORLD_ID, zone_id, type, id: eid, idx: data._idx, file: data._file || '' });
       if (!j.ok) { setStatus('Error: ' + j.error, 'err'); return; }
-
-      // Remove from in-memory state
-      const zone = WORLD_DATA.zones?.[zone_id];
-      if (zone) {
-        if (type === 'room') zone.rooms = (zone.rooms || []).filter(r => r.id !== eid);
-        if (type === 'npc') zone.npcs = (zone.npcs || []).filter(r => r.id !== eid);
-        if (type === 'item') zone.items = (zone.items || []).filter(r => r.id !== eid);
-        if (type === 'style') zone.styles = (zone.styles || []).filter(r => r.id !== eid);
-        if (type === 'process') zone.processes = (zone.processes || []).filter(r => r.id !== eid);
-        if (type === 'quest') zone.quests = (zone.quests || []).filter(r => (r._id || r.id) !== eid);
-        if (type === 'dialogue') zone.dialogues = (zone.dialogues || []).filter(r => r._npc_id !== eid);
-        if (type === 'crafting') zone.crafting = (zone.crafting || []).filter(r => r._npc_id !== eid);
-      }
-      if (type === 'room') delete ALL_ROOMS[eid];
-      if (type === 'npc') delete ALL_NPCS[eid];
-      if (type === 'item') delete ALL_ITEMS[eid];
-
-      SELECTED = null;
-      DIRTY = false; _setDirtyUI(false);
-      rebuildDataLists();
-      buildXRef();
-      renderTypeList(_ACTIVE_TYPE);
-      renderEditor();
-      setStatus(`Deleted ${type} '${eid}'`, 'ok');
+      await reloadWorld();
+      _savedStatus(`Deleted ${type} '${eid}'`, j);
     }
 
     // ── Clone / Copy to World ─────────────────────────────────────────────────────
@@ -1599,21 +1659,9 @@
       return data._id || data._npc_id || data.id || '';
     }
 
-    function _selectAfterReload(type, zone_id, id) {
-      const zone = WORLD_DATA && WORLD_DATA.zones && WORLD_DATA.zones[zone_id];
-      if (!zone) return;
-      const keyMap = {
-        room: 'rooms', npc: 'npcs', item: 'items', quest: 'quests',
-        dialogue: 'dialogues', crafting: 'crafting', style: 'styles', process: 'processes'
-      };
-      const arr = zone[keyMap[type]] || [];
-      const obj = arr.find(o => (o.id || o._id || o._npc_id) === id);
-      if (obj) selectObject(type, zone_id, obj);
-    }
-
     async function cloneSelected() {
       if (!SELECTED) return;
-      if (DIRTY && !confirm('You have unsaved changes. The clone will use the last saved version.\n\nContinue?')) return;
+      if (!_okToDiscard()) return;
       const { type, zone_id, data } = SELECTED;
       const sourceId = SELECTED._orig_id || _getEntityId(data);
       const idLabel = (type === 'dialogue' || type === 'crafting') ? 'NPC ID' : 'ID';
@@ -1622,26 +1670,19 @@
       const trimmedId = newId.trim();
 
       setStatus('Cloning\u2026', '');
-      let res, j;
-      try {
-        res = await fetch('/api/clone_object', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ world_id: WORLD_ID, zone_id, type, source_id: sourceId, new_id: trimmedId, file: data._file || '' })
-        });
-        j = await res.json();
-      } catch (e) { setStatus('Error: ' + e.message, 'err'); return; }
+      const j = await _post('/api/clone_object', { world_id: WORLD_ID, zone_id, type, source_id: sourceId, new_id: trimmedId, file: data._file || '', idx: data._idx });
       if (!j.ok) { setStatus('Clone failed: ' + j.error, 'err'); return; }
 
       await loadWorld(WORLD_ID);
-      _selectAfterReload(type, zone_id, trimmedId);
-      setStatus(`Cloned '${sourceId}' \u2192 '${trimmedId}'`, 'ok');
+      _restoreSelection({ type, zone_id, id: trimmedId });
+      _savedStatus(`Cloned '${sourceId}' \u2192 '${trimmedId}'`, j);
     }
 
     let _ctwSource = null;
 
     async function openCopyToWorldModal() {
       if (!SELECTED) return;
-      if (DIRTY && !confirm('You have unsaved changes. The copy will use the last saved version.\n\nContinue?')) return;
+      if (!_okToDiscard()) return;
       _ctwSource = SELECTED;
       document.getElementById('ctw-new-id').value = _ctwSource._orig_id || _getEntityId(_ctwSource.data);
       document.getElementById('ctw-error').style.display = 'none';
@@ -1671,7 +1712,7 @@
       if (!worldId) { zoneSel.innerHTML = ''; return; }
       zoneSel.innerHTML = '<option value="">Loading\u2026</option>';
       try {
-        const res = await fetch(`/api/list_zones?world_id=${encodeURIComponent(worldId)}`);
+        const res = await fetch(`/api/list_zones?world_id=${encodeURIComponent(worldId)}&type=${_ctwSource?.type || ''}`);
         const json = await res.json();
         zoneSel.innerHTML = '';
         for (const z of (json.zones || [])) {
@@ -1697,24 +1738,17 @@
         errDiv.textContent = 'Please fill in all fields.'; errDiv.style.display = ''; return;
       }
 
-      let res, j;
-      try {
-        res = await fetch('/api/copy_to_world', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            source_world_id: WORLD_ID, source_zone_id: zone_id, type,
-            source_id: sourceId, new_id: newId,
-            target_world_id: tgtWorld, target_zone_id: tgtZone, file: data._file || ''
-          })
-        });
-        j = await res.json();
-      } catch (e) { errDiv.textContent = 'Error: ' + e.message; errDiv.style.display = ''; return; }
+      const j = await _post('/api/copy_to_world', {
+        source_world_id: WORLD_ID, source_zone_id: zone_id, type,
+        source_id: sourceId, new_id: newId,
+        target_world_id: tgtWorld, target_zone_id: tgtZone, file: data._file || '', idx: data._idx
+      });
       if (!j.ok) { errDiv.textContent = 'Copy failed: ' + j.error; errDiv.style.display = ''; return; }
 
       closeModal('copy-world-modal');
       if (tgtWorld === WORLD_ID) {
         await loadWorld(WORLD_ID);
-        _selectAfterReload(type, tgtZone, newId);
+        _restoreSelection({ type, zone_id: tgtZone, id: newId });
       }
       setStatus(`Copied '${sourceId}' \u2192 ${tgtWorld}/${tgtZone}/${newId}`, 'ok');
     }
@@ -1759,6 +1793,11 @@
       return ta;
     }
 
+    // What a number box holds: a cleared box means "not set", never 0.
+    function _numOrUnset(inp) {
+      return inp.value.trim() === '' || isNaN(inp.value) ? undefined : Number(inp.value);
+    }
+
     function numInput(val, onChange, min, max, step) {
       const inp = document.createElement('input');
       inp.type = 'number'; inp.className = 'field-input';
@@ -1767,7 +1806,7 @@
       if (min !== undefined) inp.min = min;
       if (max !== undefined) inp.max = max;
       if (step !== undefined) inp.step = step;
-      inp.addEventListener('input', () => { onChange(Number(inp.value)); markDirty(); });
+      inp.addEventListener('input', () => { onChange(_numOrUnset(inp)); markDirty(); });
       return inp;
     }
 
@@ -1780,7 +1819,10 @@
       const wrap = document.createElement('div');
       wrap.style.cssText = 'display:flex;flex-direction:column;gap:3px;';
 
-      function emit() { onChange(arr.length === 1 ? arr[0] : [...arr]); }
+      function emit() {
+        const set = arr.filter(v => v !== undefined);
+        onChange(set.length <= 1 ? set[0] : set);
+      }
 
       function rebuild() {
         wrap.innerHTML = '';
@@ -2370,6 +2412,7 @@
             selectObject('dialogue', 'shared', _existingSharedDlg);
           } else {
             if (!_sharedStem) { setStatus('dialogue_file has no valid filename', 'err'); return; }
+            if (!_okToDiscard()) return;
             const r = await fetch('/api/create_dialogue', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ world_id: WORLD_ID, zone_id: 'shared', npc_id: _sharedStem })
@@ -2390,6 +2433,7 @@
           selectObject('dialogue', _existingDlg.zone_id, _existingDlg.data);
         } else {
           if (!_dlgNpcId) { setStatus('Save the NPC first to get an ID', 'err'); return; }
+          if (!_okToDiscard()) return;
           const r = await fetch('/api/create_dialogue', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ world_id: WORLD_ID, zone_id: SELECTED.zone_id, npc_id: _dlgNpcId })
@@ -2440,6 +2484,7 @@
           selectObject('crafting', _existingCraft.zone_id, _existingCraft.data);
         } else {
           if (!_craftNpcId) { setStatus('Save the NPC first to get an ID', 'err'); return; }
+          if (!_okToDiscard()) return;
           const r = await fetch('/api/create_crafting', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ world_id: WORLD_ID, zone_id: SELECTED.zone_id, npc_id: _craftNpcId })
@@ -2610,7 +2655,7 @@
           const priceInp = document.createElement('input');
           priceInp.type = 'number'; priceInp.className = 'field-input shop-price';
           priceInp.value = entry.price ?? 0; priceInp.min = 0;
-          priceInp.addEventListener('input', () => { entry.price = Math.max(0, Number(priceInp.value)); markDirty(); });
+          priceInp.addEventListener('input', () => { const n = _numOrUnset(priceInp); entry.price = n === undefined ? n : Math.max(0, n); markDirty(); });
           priceWrap.appendChild(priceLbl); priceWrap.appendChild(priceInp);
 
           const rmBtn = document.createElement('button');
@@ -2703,7 +2748,7 @@
             fld('stat', statSel);
             const amtInp = document.createElement('input'); amtInp.type = 'number'; amtInp.className = 'op-input'; amtInp.style.width = '65px';
             amtInp.value = fx.amount ?? ''; amtInp.placeholder = 'amount';
-            amtInp.addEventListener('input', () => { fx.amount = Number(amtInp.value); markDirty(); });
+            amtInp.addEventListener('input', () => { fx.amount = _numOrUnset(amtInp); markDirty(); });
             fld('amount', amtInp);
           } else if (fx.type === 'on_equip') {
             const msgInp = document.createElement('input'); msgInp.type = 'text'; msgInp.className = 'op-input'; msgInp.style.flex = '1'; msgInp.style.minWidth = '180px';
@@ -2713,7 +2758,7 @@
           } else if (fx.type === 'on_use') {
             const healInp = document.createElement('input'); healInp.type = 'number'; healInp.className = 'op-input'; healInp.style.width = '65px';
             healInp.value = fx.heal ?? ''; healInp.placeholder = '0';
-            healInp.addEventListener('input', () => { fx.heal = Number(healInp.value); markDirty(); });
+            healInp.addEventListener('input', () => { fx.heal = _numOrUnset(healInp); markDirty(); });
             fld('heal', healInp);
             const msgInp = document.createElement('input'); msgInp.type = 'text'; msgInp.className = 'op-input'; msgInp.style.flex = '1'; msgInp.style.minWidth = '160px';
             msgInp.value = fx.message || ''; msgInp.placeholder = 'Message (optional)';
@@ -2733,7 +2778,7 @@
             const chanceInp = document.createElement('input'); chanceInp.type = 'number'; chanceInp.className = 'op-input'; chanceInp.style.width = '70px';
             chanceInp.min = 0; chanceInp.max = 1; chanceInp.step = 0.05;
             chanceInp.value = fx.chance ?? ''; chanceInp.placeholder = '0.0–1.0';
-            chanceInp.addEventListener('input', () => { fx.chance = Number(chanceInp.value); markDirty(); });
+            chanceInp.addEventListener('input', () => { fx.chance = _numOrUnset(chanceInp); markDirty(); });
             fld('chance', chanceInp);
           }
           row.appendChild(fields);
@@ -2808,6 +2853,15 @@
 
     // ── Quest editor ─────────────────────────────────────────────────────
 
+    // Add the fields of `src` that a serialiser does not know, so saving never drops them.
+    // `known` lists the ones it handles itself, including any it left out on purpose.
+    function _keepUnknown(out, src, known) {
+      for (const [k, v] of Object.entries(src)) {
+        if (!k.startsWith('_') && !known.includes(k) && !(k in out) && v !== undefined && v !== null) out[k] = v;
+      }
+      return out;
+    }
+
     function serialiseQuest(data) {
       const out = {};
       if (data.id) out.id = data.id;
@@ -2825,7 +2879,7 @@
           if (s.hint) r.hint = s.hint;
           if (s.completion_flag) r.completion_flag = s.completion_flag;
           if (s.on_advance && s.on_advance.length) r.on_advance = s.on_advance;
-          return r;
+          return _keepUnknown(r, s, ['index', 'objective', 'hint', 'completion_flag', 'on_advance']);
         });
       }
       // Rewards — write as [[reward]] array
@@ -2834,10 +2888,11 @@
           const entry = { type: r.type };
           if (r.amount != null && r.amount !== '') entry.amount = Number(r.amount);
           if (r.item_id) entry.item_id = r.item_id;
-          return entry;
+          return _keepUnknown(entry, r, ['type', 'amount', 'item_id']);
         });
       }
-      return out;
+      return _keepUnknown(out, data, ['id', 'title', 'giver', 'summary', 'start_message', 'complete_message',
+        'admin_comment', 'step', 'reward']);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -3311,158 +3366,6 @@
       }
     }
 
-    function renderQuestEditor_v1(main) {
-      const d = SELECTED.data;
-      main.appendChild(editorHeader('quest', 'badge-quest', d.title || d._id || d.id));
-      const questDotBtn = document.createElement('button');
-      questDotBtn.className = 'hbtn'; questDotBtn.textContent = 'Export DOT';
-      questDotBtn.title = 'Download quest flow as Graphviz .dot file';
-      questDotBtn.addEventListener('click', exportQuestDot);
-      main.querySelector('.editor-actions')?.appendChild(questDotBtn);
-      const questGrfBtn = document.createElement('button');
-      questGrfBtn.className = 'hbtn'; questGrfBtn.textContent = 'Graph';
-      questGrfBtn.setAttribute('data-role', 'quest-graph-btn');
-      questGrfBtn.title = 'Toggle interactive quest step flow graph';
-      questGrfBtn.addEventListener('click', () => {
-        const showing = !!main.querySelector('.dlg-graph-wrap');
-        questGrfBtn.classList.toggle('primary', !showing);
-        _showQuestGraph(main, d);
-      });
-      main.querySelector('.editor-actions')?.appendChild(questGrfBtn);
-      appendIdRow(main, d, 'quest', SELECTED.zone_id, { idField: '_id', nameField: 'title' });
-      main.appendChild(fieldRow('Title', textInput(d.title, v => { d.title = v; markDirty(); }),
-        null, 'Quest name shown in the player\'s journal.'));
-      main.appendChild(fieldRow('Giver NPC', refInput(d.giver, 'dl-npcs', v => { d.giver = v; markDirty(); }, 'npc'),
-        null, 'NPC who gives this quest. Informational only — not enforced by the engine.\nLeave blank for system-started quests (triggered by on_enter, on_get, etc.).\nUsed in the quest graph to label the START node.'));
-      main.appendChild(fieldRow('Summary', textareaInput(d.summary, v => { d.summary = v; markDirty(); }),
-        null, 'Full description shown in the player\'s journal when the quest is active.'));
-      main.appendChild(fieldRow('Start Message', textInput(d.start_message, v => { d.start_message = v || undefined; markDirty(); }),
-        null, 'Optional. Extra line shown in the quest banner when the quest is first started.\nIf blank, no extra line is shown (just the summary).'));
-      main.appendChild(fieldRow('Complete Message', textInput(d.complete_message, v => { d.complete_message = v || undefined; markDirty(); }),
-        null, 'Optional. Line shown in the quest banner when the quest is completed.\nDefault: "Well done, adventurer."'));
-
-      main.appendChild(sectionTitle('Steps', 'Each step is a numbered objective. Steps advance via script ops:\n  { op = "advance_quest", quest_id = "id", step = N }\nThe completion_flag is SET by you in the script that drives advancement.\nIt is checked by dialogue condition: { quest = "id", step = N }'));
-      renderQuestSteps_v1(main, d);
-
-      main.appendChild(sectionTitle('Rewards', 'Awarded automatically when the quest is completed via:\n  { op = "complete_quest", quest_id = "id" }\nTypes: gold (direct payment), xp (experience), item (give to player).'));
-      renderQuestRewards_v1(main, d);
-
-      // ── Completion trigger viewer ──────────────────────────────────
-      const compTrigSec = document.createElement('div');
-      compTrigSec.className = 'trigger-section';
-      compTrigSec.dataset.trigStep = 'complete';
-      main.appendChild(sectionTitle('Completion Triggers', 'Entities whose scripts call: { op = "complete_quest", quest_id = "id" }'));
-      main.appendChild(compTrigSec);
-      _renderStepTriggers(compTrigSec, d, 'complete');
-
-      main.appendChild(sectionTitle('Notes'));
-      main.appendChild(fieldRow('Admin Comment', textareaInput(d.admin_comment, v => { d.admin_comment = v; markDirty(); }),
-        null, 'Developer note. Ignored by the engine at runtime.'));
-    }
-
-    function renderQuestSteps_v1(main, d) {
-      d.step = d.step || [];
-      const container = document.createElement('div');
-
-      const rebuild = () => {
-        container.innerHTML = '';
-        d.step.forEach((step, i) => {
-          const card = document.createElement('div'); card.className = 'step-card';
-
-          const hdr = document.createElement('div'); hdr.className = 'step-card-header';
-
-          // Left side: label + move buttons grouped together
-          const hdrLeft = document.createElement('div');
-          hdrLeft.style.cssText = 'display:flex;align-items:center;gap:4px;';
-          const stepLabel = document.createElement('span'); stepLabel.textContent = `Step ${i + 1}`;
-          const upBtn = document.createElement('button'); upBtn.className = 'hbtn'; upBtn.textContent = '▲';
-          upBtn.style.cssText = 'padding:2px 6px;font-size:11px;';
-          upBtn.title = 'Move step up'; upBtn.disabled = i === 0;
-          upBtn.addEventListener('click', () => {
-            d.step.splice(i - 1, 0, d.step.splice(i, 1)[0]);
-            rebuild(); markDirty();
-          });
-          const dnBtn = document.createElement('button'); dnBtn.className = 'hbtn'; dnBtn.textContent = '▼';
-          dnBtn.style.cssText = 'padding:2px 6px;font-size:11px;';
-          dnBtn.title = 'Move step down'; dnBtn.disabled = i === d.step.length - 1;
-          dnBtn.addEventListener('click', () => {
-            d.step.splice(i + 1, 0, d.step.splice(i, 1)[0]);
-            rebuild(); markDirty();
-          });
-          hdrLeft.appendChild(stepLabel); hdrLeft.appendChild(upBtn); hdrLeft.appendChild(dnBtn);
-
-          const rmBtn = document.createElement('button'); rmBtn.className = 'hbtn danger'; rmBtn.textContent = 'Remove';
-          hdr.appendChild(hdrLeft); hdr.appendChild(rmBtn);
-          card.appendChild(hdr);
-          card.appendChild(fieldRow('Objective', textareaInput(step.objective, v => { d.step[i].objective = v; markDirty(); }),
-            null, 'What the player needs to do. Shown in the journal.'));
-          card.appendChild(fieldRow('Completion Flag', textInput(step.completion_flag, v => { d.step[i].completion_flag = v; markDirty(); }),
-            null, 'Player flag automatically set when this step is reached.\nShorthand for a set_flag op in on_advance — useful for dialogue show_if conditions.'));
-          card.appendChild(fieldRow('Hint', textInput(step.hint, v => { d.step[i].hint = v; markDirty(); }),
-            null, 'Optional hint shown in the journal to help guide the player.'));
-          card.appendChild(fieldRow('on_advance', scriptButton('on_advance', step.on_advance, ops => { d.step[i].on_advance = ops; markDirty(); }),
-            null, 'Script ops to run automatically when this step is reached via advance_quest.'));
-
-          // ── Trigger viewer ──────────────────────────────────────────
-          const stepIndex = step.index ?? (i + 1);
-          const trigSec = document.createElement('div');
-          trigSec.className = 'trigger-section';
-          trigSec.dataset.trigStep = String(stepIndex);
-          card.appendChild(trigSec);
-          _renderStepTriggers(trigSec, d, stepIndex);
-          container.appendChild(card);
-        });
-        const addBtn = document.createElement('button'); addBtn.className = 'hbtn'; addBtn.textContent = '+ Add step';
-        addBtn.addEventListener('click', () => { d.step.push({ objective: '', completion_flag: '', hint: '', on_advance: [] }); rebuild(); markDirty(); });
-        container.appendChild(addBtn);
-      };
-      rebuild();
-      main.appendChild(container);
-    }
-
-    function renderQuestRewards_v1(main, d) {
-      d.reward = d.reward || [];
-      const container = document.createElement('div');
-      const rebuild = () => {
-        container.innerHTML = '';
-        d.reward.forEach((rew, i) => {
-          const row = document.createElement('div');
-          row.style.cssText = 'display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap;';
-
-          // type selector
-          const sel = document.createElement('select'); sel.className = 'field-select'; sel.style.width = '90px';
-          ['gold', 'xp', 'item'].forEach(t => {
-            const opt = document.createElement('option'); opt.value = t; opt.textContent = t;
-            if (rew.type === t) opt.selected = true;
-            sel.appendChild(opt);
-          });
-          sel.addEventListener('change', () => { d.reward[i].type = sel.value; rebuild(); markDirty(); });
-
-          const amtInp = document.createElement('input'); amtInp.type = 'number'; amtInp.className = 'field-input'; amtInp.style.width = '80px';
-          amtInp.value = rew.amount ?? ''; amtInp.placeholder = 'amount';
-          amtInp.addEventListener('input', () => { d.reward[i].amount = amtInp.value; markDirty(); });
-
-          const rmBtn = document.createElement('button'); rmBtn.className = 'hbtn danger'; rmBtn.textContent = '×';
-          rmBtn.addEventListener('click', () => { d.reward.splice(i, 1); rebuild(); markDirty(); });
-
-          row.appendChild(sel); row.appendChild(amtInp);
-
-          if (rew.type === 'item') {
-            const itemInp = refInput(rew.item_id, 'dl-items', v => { d.reward[i].item_id = v; markDirty(); }, 'item');
-            itemInp.style.flex = '1';
-            row.appendChild(itemInp);
-          }
-          row.appendChild(rmBtn);
-          container.appendChild(row);
-        });
-        const addBtn = document.createElement('button'); addBtn.className = 'hbtn'; addBtn.textContent = '+ Add reward';
-        addBtn.addEventListener('click', () => { d.reward.push({ type: 'gold', amount: 0 }); rebuild(); markDirty(); });
-        container.appendChild(addBtn);
-      };
-      rebuild();
-      main.appendChild(container);
-    }
-
     // ── Quest editor (narrative layout) ──────────────────────────────────
 
     function renderQuestEditor(main) {
@@ -3768,9 +3671,8 @@
     // ── Zone editor ──────────────────────────────────────────────────────
 
     function selectZone(zid) {
-      if (DIRTY) {
-        if (!confirm('You have unsaved changes. Discard?')) return;
-      }
+      if (!_okToDiscard()) return;
+      _panels = [];
       const zone = WORLD_DATA?.zones?.[zid];
       const meta = zone?.meta || { id: zid, name: zid, description: '', admin_comment: '' };
       SELECTED = { type: 'zone', zone_id: zid, data: structuredClone(meta) };
@@ -3801,7 +3703,7 @@
       const ta = document.createElement('textarea'); ta.id = 'zone-comment-ta';
       ta.style.cssText = 'width:100%;height:300px;resize:vertical;font-family:Consolas,monospace;font-size:13px;background:#1a1d24;color:#cdd6e4;border:1px solid #303540;padding:8px;box-sizing:border-box;border-radius:4px';
       ta.value = d.admin_comment || '';
-      ta.addEventListener('input', () => { d.admin_comment = ta.value; DIRTY = true; document.getElementById('btn-save').disabled = false; });
+      ta.addEventListener('input', () => { d.admin_comment = ta.value; markDirty(); });
       taRow.appendChild(ta); main.appendChild(taRow);
 
       const btnRow = document.createElement('div'); btnRow.className = 'field-row'; btnRow.style.marginTop = '8px';
@@ -3891,7 +3793,6 @@ async function save() {
         const ta = document.getElementById('zone-comment-ta');
         if (ta) ta.value = comment;
       }
-      DIRTY = false; _setDirtyUI(false);
       setStatus('Zone notes saved from tab', 'ok');
     }
 
@@ -3925,7 +3826,7 @@ async function save() {
       scriptBtn.textContent = (d.script && d.script.length ? `Edit Script (${d.script.length} op${d.script.length !== 1 ? 's' : ''})` : 'Add Script');
       scriptBtn.addEventListener('click', () => {
         d.script = d.script || [];
-        openScriptModal('Process: ' + (d.name || d.id || 'script'), d.script, ops => { d.script = ops; markDirty(); renderProcessEditor(main); });
+        openScriptModal('Process: ' + (d.name || d.id || 'script'), d.script, ops => { d.script = ops; });
       });
       scriptDiv.appendChild(scriptBtn);
       main.appendChild(scriptDiv);
@@ -4116,6 +4017,7 @@ async function save() {
     }
 
     async function createNewWorld() {
+      if (!_okToDiscard(true)) return;
       const worldId = document.getElementById('nw-id').value.trim();
       const worldName = document.getElementById('nw-name').value.trim();
       const currency = document.getElementById('nw-currency').value.trim() || 'gold';
@@ -4160,86 +4062,66 @@ async function save() {
     let _deleteZoneId = null;
     let _deleteZoneRows = [];  // [{type, id, name, file, selEl}]
 
-    function openDeleteZone(zid) {
-      if (!WORLD_ID || !WORLD_DATA) return;
+    async function openDeleteZone(zid) {
+      if (!WORLD_ID || !WORLD_DATA || !_okToDiscard(true)) return;
       _deleteZoneId = zid;
       _deleteZoneRows = [];
-      const zoneData = WORLD_DATA.zones[zid] || {};
+      const res = await fetch(`/api/zone_contents?world_id=${encodeURIComponent(WORLD_ID)}&zone_id=${encodeURIComponent(zid)}`);
+      const j = await res.json();
+      if (!j.ok) { setStatus('Error: ' + j.error, 'err'); return; }
 
-      // Populate bulk-dest dropdown
+      const otherZones = Object.keys(WORLD_DATA.zones).filter(z => z !== zid && z !== 'shared');
+      const addZones = sel => otherZones.forEach(z => {
+        const o = document.createElement('option'); o.value = z; o.textContent = z; sel.appendChild(o);
+      });
       const bulkDest = document.getElementById('dz-bulk-dest');
       bulkDest.innerHTML = '';
-      Object.keys(WORLD_DATA.zones).filter(z => z !== zid).forEach(z => {
-        const opt = document.createElement('option'); opt.value = z; opt.textContent = z;
-        bulkDest.appendChild(opt);
-      });
+      addZones(bulkDest);
 
       const list = document.getElementById('delete-zone-list');
       list.innerHTML = '';
       document.getElementById('dz-error').style.display = 'none';
       document.getElementById('delete-zone-title').textContent = `Delete Zone: ${zid}`;
 
-      const otherZones = Object.keys(WORLD_DATA.zones).filter(z => z !== zid);
-
-      function addRow(type, id, name, file) {
+      for (const c of j.contents) {
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--border)';
 
         const badge = document.createElement('span');
-        badge.textContent = type; badge.style.cssText = 'min-width:60px;color:var(--text-dim);font-size:10px;text-transform:uppercase';
+        badge.textContent = c.type; badge.style.cssText = 'min-width:70px;color:var(--text-dim);font-size:10px;text-transform:uppercase';
 
         const label = document.createElement('span');
-        label.textContent = id + (name && name !== id ? ` — ${name}` : '');
+        label.textContent = c.id + (c.name && c.name !== c.id ? ` \u2014 ${c.name}` : '');
         label.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
 
-        const actSel = document.createElement('select'); actSel.className = 'field-select'; actSel.style.width = '80px';
+        const actSel = document.createElement('select'); actSel.className = 'field-select'; actSel.style.width = '105px';
         const optDel = document.createElement('option'); optDel.value = 'delete'; optDel.textContent = 'Delete';
-        const optMove = document.createElement('option'); optMove.value = 'move'; optMove.textContent = 'Move';
-        actSel.appendChild(optDel); actSel.appendChild(optMove);
+        actSel.appendChild(optDel);
+        if (c.type !== 'other' && otherZones.length) {
+          const optMove = document.createElement('option'); optMove.value = 'move'; optMove.textContent = 'Move';
+          actSel.appendChild(optMove);
+        }
 
         const destSel = document.createElement('select'); destSel.className = 'field-select'; destSel.style.width = '130px';
-        otherZones.forEach(z => { const o = document.createElement('option'); o.value = z; o.textContent = z; destSel.appendChild(o); });
+        addZones(destSel);
         destSel.style.display = 'none';
         actSel.addEventListener('change', () => { destSel.style.display = actSel.value === 'move' ? '' : 'none'; });
 
         row.appendChild(badge); row.appendChild(label); row.appendChild(actSel); row.appendChild(destSel);
         list.appendChild(row);
-        _deleteZoneRows.push({ type, id, name, file, actSel, destSel });
+        _deleteZoneRows.push({ ...c, actSel, destSel });
       }
-
-      // Rooms
-      const rooms = Object.values(ALL_ROOMS).filter(r => r.zone_id === zid);
-      const roomFile = rooms.length ? (rooms[0]._file || `data/${WORLD_ID}/${zid}/rooms.toml`) : null;
-      rooms.forEach(r => addRow('room', r.id || r._id || '', r.name || '', roomFile));
-
-      // NPCs
-      const npcs = Object.values(ALL_NPCS).filter(n => n.zone_id === zid);
-      const npcFile = npcs.length ? (npcs[0]._file || `data/${WORLD_ID}/${zid}/npcs.toml`) : null;
-      npcs.forEach(n => addRow('npc', n.id || n._id || '', n.name || '', npcFile));
-
-      // Items
-      const items = Object.values(ALL_ITEMS).filter(i => i.zone_id === zid);
-      const itemFile = items.length ? (items[0]._file || `data/${WORLD_ID}/${zid}/items.toml`) : null;
-      items.forEach(i => addRow('item', i.id || i._id || '', i.name || '', itemFile));
-
-      // Quests
-      const quests = Object.values(ALL_QUESTS).filter(q => q.zone_id === zid);
-      quests.forEach(q => addRow('quest', q.id || q._id || '', q.title || '', null));
-
-      // Dialogues
-      const dlgs = Object.keys(zoneData.dialogues || {});
-      dlgs.forEach(npcId => addRow('dialogue', npcId, '', null));
 
       if (!_deleteZoneRows.length) {
-        list.innerHTML = '<p style="color:var(--text-dim);font-size:12px">No objects in this zone — it will be deleted immediately.</p>';
+        list.innerHTML = '<p style="color:var(--text-dim);font-size:12px">Nothing in this zone except its name and notes.</p>';
       }
-
       document.getElementById('delete-zone-modal').classList.remove('hidden');
     }
 
     function _dzSetAll(action) {
       const destZone = document.getElementById('dz-bulk-dest').value;
       _deleteZoneRows.forEach(row => {
+        if (![...row.actSel.options].some(o => o.value === action)) return;
         row.actSel.value = action;
         row.destSel.style.display = action === 'move' ? '' : 'none';
         if (action === 'move' && destZone) row.destSel.value = destZone;
@@ -4250,27 +4132,26 @@ async function save() {
       if (!_deleteZoneId) return;
       const errEl = document.getElementById('dz-error');
       errEl.style.display = 'none';
-      const actions = _deleteZoneRows.map(row => ({
-        type: row.type,
-        id: row.id,
-        action: row.actSel.value,
-        dest_zone: row.destSel.value,
-        file: row.file || '',
-      }));
-      try {
-        const res = await fetch('/api/delete_zone', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ world_id: WORLD_ID, zone_id: _deleteZoneId, actions }),
-        });
-        const j = await res.json();
-        if (!j.ok) { errEl.textContent = j.error; errEl.style.display = 'block'; return; }
-        closeModal('delete-zone-modal');
-        setStatus(`Zone "${_deleteZoneId}" deleted`, 'ok');
-        await loadWorld(WORLD_ID);
-      } catch (e) {
-        errEl.textContent = 'Error: ' + e.message; errEl.style.display = 'block';
-      }
+      const zid = _deleteZoneId;
+      const moving = _deleteZoneRows.filter(row => row.actSel.value === 'move');
+      const going = _deleteZoneRows.filter(row => row.actSel.value !== 'move');
+
+      // References from things that will still exist to things that will not
+      const gone = new Set(going.map(row => `${row.type}:${row.id}`));
+      const broken = going.flatMap(row => _refsTo(row.type, row.id).filter(ref => ref.type !== 'zone' || ref.zone_id !== zid))
+        .filter(ref => !gone.has(`${ref.type}:${ref.id}`));
+      const names = [...new Set(broken.map(ref => `- ${ref.type} "${ref.name}": ${ref.context}`))];
+      const warn = !names.length ? '' : `\n\nThese still use something you are deleting:\n${names.slice(0, 12).join('\n')}`
+        + (names.length > 12 ? `\n...and ${names.length - 12} more` : '');
+      if (!confirm(`Delete zone '${zid}'?\n\n${moving.length} moved, ${going.length} deleted.${warn}\n\nA copy of the whole zone is kept in wct/backups.`)) return;
+
+      const choices = {};
+      _deleteZoneRows.forEach(row => { choices[row.key] = row.actSel.value === 'move' ? row.destSel.value : ''; });
+      const j = await _post('/api/delete_zone', { world_id: WORLD_ID, zone_id: zid, choices });
+      if (!j.ok) { errEl.textContent = j.error; errEl.style.display = 'block'; return; }
+      closeModal('delete-zone-modal');
+      await loadWorld(WORLD_ID);
+      _savedStatus(`Zone "${zid}" deleted. Copy kept in ${j.backup}`, j);
     }
 
     function renderStylePassives(main, d) {
@@ -4438,6 +4319,7 @@ async function save() {
       // Normalize: ensure node/response arrays, normalise line→lines
       d.node = (d.node || []).map(n => ({
         ...n,
+        _asList: n._asList ?? Array.isArray(n.lines),  // written with `lines`, even for a single line
         lines: Array.isArray(n.lines) ? n.lines : (n.line !== undefined ? [n.line] : (n.lines || [''])),
         script: n.script || [],
       }));
@@ -4873,7 +4755,7 @@ async function save() {
         val2Label.style.display = ct.fields.length >= 2 ? '' : 'none';
         if (ct.fields[0]) {
           const pt = getPickerType(ct.fields[0]);
-          const isNum = ['gold', 'level_gte', 'prestige_min', 'prestige_max'].includes(ct.fields[0]);
+          const isNum = ['gold', 'gold_max', 'level_gte', 'prestige_min', 'prestige_max'].includes(ct.fields[0]);
           val1PickBtn.style.display = pt ? '' : 'none';
           val1PickBtn.onclick = pt ? () => openPicker(pt, id => { val1Inp.value = id; applyChange(); }) : null;
           val1Inp.type = isNum ? 'number' : 'text';
@@ -4890,12 +4772,12 @@ async function save() {
 
       const applyChange = () => {
         const t = typeSel.value;
-        if (!t) { resp.condition = undefined; condBtn.textContent = '+ cond'; condBtn.style.opacity = '.5'; return; }
+        if (!t) { resp.condition = undefined; condBtn.textContent = '+ cond'; condBtn.style.opacity = '.5'; markDirty(); return; }
         const ct = COND_TYPES.find(c => c.key === t);
         const newCond = {};
         if (t === 'no_companion') { newCond.no_companion = true; }
         else if (ct.fields[0]) {
-          const isNum = ['gold', 'level_gte', 'prestige_min', 'prestige_max'].includes(ct.fields[0]);
+          const isNum = ['gold', 'gold_max', 'level_gte', 'prestige_min', 'prestige_max'].includes(ct.fields[0]);
           newCond[ct.fields[0]] = isNum ? (Number(val1Inp.value) || 0) : val1Inp.value;
         }
         if (ct.fields[1]) newCond[ct.fields[1]] = Number(val2Inp.value) || 0;
@@ -4936,12 +4818,9 @@ async function save() {
       // duplicate check
       const checkDup = () => {
         const id = inp.value;
-        let dup = false;
-        if (type === 'room') dup = ALL_ROOMS[id] && ALL_ROOMS[id]._file !== d._file;
-        if (type === 'npc') dup = ALL_NPCS[id] && ALL_NPCS[id]._file !== d._file;
-        if (type === 'item') dup = ALL_ITEMS[id] && ALL_ITEMS[id]._file !== d._file;
-        if (type === 'quest') dup = ALL_QUESTS[id] && ALL_QUESTS[id]._file !== d._file;
+        const dup = id !== SELECTED?._orig_id && Object.keys(WORLD_DATA?.zones || {}).some(z => _findObject(type, z, id));
         inp.classList.toggle('dup', dup);
+        inp.title = dup ? 'This ID is already used. Saving will be refused.' : '';
       };
       inp.addEventListener('input', () => { autoId = false; lockBtn.textContent = '\uD83D\uDD12'; d[idField] = inp.value; checkDup(); markDirty(); });
       const lockBtn = document.createElement('button');
@@ -4967,7 +4846,7 @@ async function save() {
     // Save
     // ═══════════════════════════════════════════════════════════════════════
 
-    function _confirmRename(oldId, newId, refs) {
+    function _confirmRename(oldId, newId, refs, canSaveOnly) {
       return new Promise(resolve => {
         const backdrop = document.createElement('div');
         backdrop.className = 'modal-backdrop';
@@ -5024,7 +4903,7 @@ async function save() {
         btnRename.onclick = () => done('rename');
 
         footer.appendChild(btnCancel);
-        footer.appendChild(btnSave);
+        if (canSaveOnly) footer.appendChild(btnSave);
         footer.appendChild(btnRename);
         box.appendChild(footer);
 
@@ -5034,194 +4913,101 @@ async function save() {
       });
     }
 
-    async function saveSelected() {
-      if (!SELECTED) return;
-      const { type, zone_id, data } = SELECTED;
-      setStatus('Saving...', '');
-
-      // ID rename detection
-      const _origId = SELECTED._orig_id || '';
-      const _newId = data.id || data._id || data._npc_id || '';
-      if (_origId && _newId && _origId !== _newId) {
-        const refs = XREF[_origId] || [];
-        const choice = await _confirmRename(_origId, _newId, refs);
-        if (choice === 'cancel') { setStatus('', ''); return; }
-        // For quests: ID is derived from the filename — "save only" reverts the id change
-        if (choice === 'save_only' && type === 'quest') { data._id = _origId; }
-        if (choice === 'rename') {
-          const res = await fetch('/api/rename_id', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ world_id: WORLD_ID, old_id: _origId, new_id: _newId }),
-          });
-          const j = await res.json();
-          if (j.ok) {
-            DIRTY = false; _setDirtyUI(false);
-            SELECTED._orig_id = _newId;
-            const n = (j.changed || []).length;
-            setStatus(`Renamed ${_origId} → ${_newId}${n ? ` (${n} file${n !== 1 ? 's' : ''} updated)` : ''}`, 'ok');
-            await reloadWorld();
-            _saveUiState();
-          } else {
-            setStatus('Rename error: ' + j.error, 'err');
-          }
-          return;
-        }
-        // 'save_only': fall through to normal save
-      }
-
-      // Zone comment is saved via its own endpoint
-      if (type === 'zone') {
-        const res = await fetch('/api/zone_comment', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ world_id: WORLD_ID, zone_id, name: data.name || '', description: data.description || '', admin_comment: data.admin_comment || '', prefix: data.prefix || '' }),
-        });
-        const j = await res.json();
-        if (j.ok) { DIRTY = false; _setDirtyUI(false); setStatus('Saved', 'ok'); _saveUiState(); }
-        else setStatus('Error: ' + j.error, 'err');
-        return;
-      }
-
-      // Determine the file to write
-      let file = data._file;
-      if (!file) {
-        // New record — shouldn't normally reach here; create_* endpoints handle it
-        setStatus('No file associated; use create endpoint', 'err');
-        return;
-      }
-
-      // For quests: write quest TOML, then flush any staged triggers
-      let payload;
-      if (type === 'quest') {
-        const clean = serialiseQuest(data);
-        const res = await fetch('/api/write_file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file, data: clean }) });
-        const j = await res.json();
-        if (!j.ok) { setStatus('Error: ' + j.error, 'err'); return; }
-
-        // Flush staged triggers
-        const staged = data._staged_triggers || [];
-        if (staged.length > 0) {
-          setStatus('Saving triggers...', '');
-          const tres = await fetch('/api/save_staged_triggers', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ world_id: WORLD_ID, triggers: staged }),
-          });
-          const tj = await tres.json();
-          if (!tj.ok) {
-            const errList = (tj.errors || []).join('; ');
-            setStatus('Trigger save error(s): ' + errList, 'err');
-            return;
-          }
-          data._staged_triggers = [];
-        }
-
-        DIRTY = false; _setDirtyUI(false);
-        setStatus(staged.length ? `Saved (${staged.length} trigger${staged.length !== 1 ? 's' : ''} applied)` : 'Saved', 'ok');
-        const _savedKey = { type, zone_id, id: data._id || data.id || '' };
-        await reloadWorld();
-        _restoreSelection(_savedKey);
-        _saveUiState();
-        return;
-      }
-
-      if (type === 'dialogue') {
-        const clean = serialiseDlg(data);
-        const res = await fetch('/api/write_file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file, data: clean }) });
-        const j = await res.json();
-        if (j.ok) {
-          DIRTY = false; _setDirtyUI(false); setStatus('Saved', 'ok');
-          const _savedKey = { type, zone_id, id: data._npc_id || '' };
-          await reloadWorld();
-          _restoreSelection(_savedKey);
-          _saveUiState();
-        } else setStatus('Error: ' + j.error, 'err');
-        return;
-      }
-
-      if (type === 'crafting') {
-        const clean = serialiseCrafting(data);
-        const res = await fetch('/api/write_file', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file, data: clean }) });
-        const j = await res.json();
-        if (j.ok) {
-          DIRTY = false; _setDirtyUI(false); setStatus('Saved', 'ok');
-          const _savedKey = { type, zone_id, id: data._npc_id || '' };
-          await reloadWorld();
-          _restoreSelection(_savedKey);
-          _saveUiState();
-        } else setStatus('Error: ' + j.error, 'err');
-        return;
-      }
-
-      // For rooms/npcs/items: write_field per changed record isn't reliable for complex data;
-      // load full file, update the record, write it back
-      const res = await fetch('/api/write_file', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file, data: buildFileData(type, file, data) }),
-      });
-      const j = await res.json();
-      if (j.ok) {
-        DIRTY = false; _setDirtyUI(false);
-        setStatus('Saved', 'ok');
-        const _savedKey = SELECTED
-          ? {
-            type: SELECTED.type, zone_id: SELECTED.zone_id,
-            id: SELECTED.data.id || SELECTED.data._id || SELECTED.data._npc_id || ''
-          }
-          : null;
-        if (data.id) {
-          if (type === 'room') ALL_ROOMS[data.id] = { ...data, zone_id };
-          if (type === 'npc') ALL_NPCS[data.id] = { ...data, zone_id };
-          if (type === 'item') ALL_ITEMS[data.id] = { ...data, zone_id };
-        }
-        rebuildDataLists();
-        // Flush staged reverse exit writes — only after a room save, skip same-file entries
-        if (type === 'room' && _stagedReverseExits.length) {
-          let reverseErr = false;
-          const flushedFiles = new Set([file]); // seed with primary file — skip same-file entries
-          for (const { file: rfile, room, targetId } of _stagedReverseExits) {
-            if (flushedFiles.has(rfile)) continue; // already written (same file or earlier duplicate)
-            flushedFiles.add(rfile);
-            const rr = await fetch('/api/write_file', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ file: rfile, data: buildFileData('room', rfile, room) }),
-            });
-            const rj = await rr.json();
-            if (!rj.ok) { setStatus(`Error saving reverse exit on ${targetId}: ${rj.error}`, 'err'); reverseErr = true; break; }
-          }
-          if (reverseErr) return; // leave queue intact so user can retry
-          _stagedReverseExits = [];
-        }
-        await reloadWorld();
-        if (_savedKey) _restoreSelection(_savedKey);
-        _saveUiState();
-      } else {
-        _stagedReverseExits = [];
-        setStatus('Error: ' + j.error, 'err');
-      }
+    // Report a finished save, with the server's note if it had to do something unusual.
+    function _savedStatus(text, reply) {
+      setStatus(reply.note ? `${text}. ${reply.note}` : text, reply.note ? 'warn' : 'ok');
     }
 
-    function buildFileData(type, file, changedRecord) {
-      // Find the zone that owns this file and rebuild the array
-      const recordType = { room: 'room', npc: 'npc', item: 'item', style: 'style', process: 'process' }[type] || type;
-      for (const [, zone] of Object.entries(WORLD_DATA.zones || {})) {
-        const arr = zone[type + 's'] || [];
-        if (!arr.some(r => r._file === file)) continue;
-        // Build file data: group all records in this file
-        const fileRecords = arr.filter(r => r._file === file);
-        const updated = fileRecords.map(r => {
-          const rec = stripPrivate(r.id === changedRecord.id ? changedRecord : r);
-          if (type === 'room' && rec.spawns) rec.spawns = cleanSpawns(rec.spawns);
-          return rec;
-        });
-        return { [recordType]: updated };
+    // The TOML fields of a room, NPC, item, style or process
+    function serialiseRecord(type, data) {
+      const rec = stripPrivate(data);
+      if (type === 'room' && rec.spawns) rec.spawns = cleanSpawns(rec.spawns);
+      return rec;
+    }
+
+    let _saving = false;
+    async function saveSelected() {
+      if (!SELECTED || _saving) return;
+      if (_panels.some(p => p.config)) {
+        while (_panels.length) if (!_closePanel(true)) return;
+        setStatus('Press Save in the Config window to keep this', '');
+        return;
       }
-      // Fallback
-      const fallback = stripPrivate(changedRecord);
-      if (type === 'room' && fallback.spawns) fallback.spawns = cleanSpawns(fallback.spawns);
-      return { [type]: [fallback] };
+      // Take in whatever is in an open script or exit panel first
+      while (_panels.length) if (!_closePanel(true)) return;
+      _saving = true;
+      try { await _saveSelected(); } finally { _saving = false; }
+    }
+
+    async function _saveSelected() {
+      const { type, zone_id, data } = SELECTED;
+      const file = data._file;
+      const oldId = SELECTED._orig_id || '';
+      const newId = type === 'quest' ? data._id : (data.id || data._id || data._npc_id || '');
+
+      if (type === 'zone') {
+        setStatus('Saving...', '');
+        const j = await _post('/api/zone_comment', { world_id: WORLD_ID, zone_id, name: data.name || '', description: data.description || '', admin_comment: data.admin_comment || '', prefix: data.prefix || '' });
+        if (!j.ok) { setStatus('Error: ' + j.error, 'err'); return; }
+        await reloadWorld();
+        selectZone(zone_id);
+        _savedStatus('Saved', j);
+        return;
+      }
+      if (!file) { setStatus('No file associated; use create endpoint', 'err'); return; }
+      if (!newId) { setStatus('Error: the ID cannot be empty', 'err'); return; }
+
+      // A changed ID: save this record under its old ID, then rename it everywhere
+      let renaming = false;
+      if (oldId !== newId) {
+        const twin = Object.keys(WORLD_DATA.zones).find(z => _findObject(type, z, newId));
+        if (twin) { setStatus(`Not saved: the ID '${newId}' is already used in ${twin}`, 'err'); return; }
+        const choice = await _confirmRename(oldId, newId, _refsTo(type, oldId), type !== 'quest');
+        if (choice === 'cancel') { setStatus('', ''); return; }
+        renaming = choice === 'rename';
+      }
+      setStatus('Saving...', '');
+
+      let j;
+      if (RECORD_TYPES.includes(type)) {
+        const rec = serialiseRecord(type, data);
+        if (renaming) rec.id = oldId;
+        const saves = [{ file, type, records: [{ id: oldId, idx: data._idx, data: rec }] }];
+        // Exits changed on neighbouring rooms go into the same save
+        for (const [id, exits] of Object.entries(type === 'room' ? _reverseExits : {})) {
+          const room = ALL_ROOMS[id];
+          saves.push({ file: room._file, type, records: [{ id, idx: room._idx, set: { exits } }] });
+        }
+        j = await _post('/api/save_records', { saves });
+      } else {
+        const clean = { quest: serialiseQuest, dialogue: serialiseDlg, crafting: serialiseCrafting }[type](data);
+        j = await _post('/api/write_file', { file, data: clean });
+      }
+      if (!j.ok) { setStatus('Error: ' + j.error, 'err'); return; }
+      let message = 'Saved';
+      if (type === 'room' && data.coord && _mapUnsaved.get(oldId)?.coord.join() === data.coord.join()) _mapUnsaved.delete(oldId);
+
+      const staged = data._staged_triggers || [];
+      if (staged.length) {
+        const tj = await _post('/api/save_staged_triggers', { world_id: WORLD_ID, triggers: staged });
+        if (!tj.ok) { setStatus('Quest saved, but its new triggers were not: ' + tj.error, 'err'); return; }
+        data._staged_triggers = [];
+        message = `Saved (${staged.length} trigger${staged.length !== 1 ? 's' : ''} applied)`;
+      }
+
+      if (renaming) {
+        const rj = await _post('/api/rename_id', { world_id: WORLD_ID, type, old_id: oldId, new_id: newId });
+        if (!rj.ok) { setStatus('Saved, but not renamed: ' + rj.error, 'err'); return; }
+        if (rj.note) j.note = [j.note, rj.note].filter(Boolean).join(' ');
+        const n = rj.changed.length;
+        message = `Renamed ${oldId} \u2192 ${newId} (${n} file${n !== 1 ? 's' : ''} updated)`;
+      }
+
+      DIRTY = false; _setDirtyUI(false);
+      await reloadWorld();
+      _restoreSelection({ type, zone_id, id: newId });
+      _saveUiState();
+      _savedStatus(message, j);
     }
 
     function serialiseDlg(data) {
@@ -5244,21 +5030,21 @@ async function save() {
         const nn = { id: n.id };
         const lines = (n.lines || []).map(_normLine).filter(l => l !== undefined);
         const hasConditional = lines.some(l => typeof l === 'object');
-        if (!hasConditional && lines.length === 1) nn.line = lines[0];
-        else if (lines.length > 1 || hasConditional) nn.lines = lines;
+        if (!hasConditional && lines.length === 1 && !n._asList) nn.line = lines[0];
+        else if (lines.length) nn.lines = lines;
         else nn.line = '';
         if (n.condition && Object.keys(n.condition).length) nn.condition = n.condition;
         if (n.cycle) nn.cycle = n.cycle;
         if (n.script && n.script.length) nn.script = n.script;
-        return nn;
+        return _keepUnknown(nn, n, ['id', 'line', 'lines', 'condition', 'cycle', 'script']);
       });
       out.response = (data.response || []).map(r => {
         const rr = { node: r.node, text: r.text || '', next: r.next || '' };
         if (r.condition && Object.keys(r.condition).length) rr.condition = r.condition;
         if (r.script && r.script.length) rr.script = r.script;
-        return rr;
+        return _keepUnknown(rr, r, ['node', 'text', 'next', 'condition', 'script']);
       });
-      return out;
+      return _keepUnknown(out, data, ['node', 'response']);
     }
 
     // ── Crafting / Commission editor ──────────────────────────────────────
@@ -5379,10 +5165,8 @@ async function save() {
 
       // ── Tags ─────────────────────────────────────────────────────────────
       body.appendChild(sectionTitle('Tags', 'weapon_tags and armor_tags added to the final item.\nOnly one set is typically used depending on slot type.'));
-      if (!Array.isArray(comm.weapon_tags)) comm.weapon_tags = [];
-      if (!Array.isArray(comm.armor_tags)) comm.armor_tags = [];
-      body.appendChild(fieldRow('Weapon Tags', chipsWidget(comm.weapon_tags, v => { comm.weapon_tags = v; markDirty(); }, null, 'tag')));
-      body.appendChild(fieldRow('Armor Tags', chipsWidget(comm.armor_tags, v => { comm.armor_tags = v; markDirty(); }, null, 'tag')));
+      body.appendChild(fieldRow('Weapon Tags', chipsWidget(comm.weapon_tags || [], v => { comm.weapon_tags = v; markDirty(); }, null, 'tag')));
+      body.appendChild(fieldRow('Armor Tags', chipsWidget(comm.armor_tags || [], v => { comm.armor_tags = v; markDirty(); }, null, 'tag')));
 
       // ── Materials ─────────────────────────────────────────────────────────
       body.appendChild(sectionTitle('Materials', 'Item IDs the player must give to the crafter. Duplicates allowed (e.g. three iron_ingots).'));
@@ -5489,8 +5273,8 @@ async function save() {
         out.label = c.label || '';
         out.desc = c.desc || '';
         out.slot = c.slot || '';
-        out.weapon_tags = Array.isArray(c.weapon_tags) ? [...c.weapon_tags] : [];
-        out.armor_tags = Array.isArray(c.armor_tags) ? [...c.armor_tags] : [];
+        if (Array.isArray(c.weapon_tags)) out.weapon_tags = [...c.weapon_tags];
+        if (Array.isArray(c.armor_tags)) out.armor_tags = [...c.armor_tags];
         out.materials = Array.isArray(c.materials) ? [...c.materials] : [];
         out.turns_required = c.turns_required ?? 30;
         out.gold_cost = c.gold_cost ?? 0;
@@ -5510,12 +5294,14 @@ async function save() {
           if (q.name_prefix) qt.name_prefix = q.name_prefix;
           if (q.equip_msg) qt.equip_msg = q.equip_msg;
           if (q.craft_message) qt.craft_message = q.craft_message;
-          return qt;
+          return _keepUnknown(qt, q, ['tier', 'weight', 'attack_bonus', 'defense_bonus', 'carry_bonus', 'max_hp_bonus',
+            'special', 'name_prefix', 'equip_msg', 'craft_message']);
         });
         if (qualities.length) out.qualities = qualities;
-        return out;
+        return _keepUnknown(out, c, ['id', 'npc_id', 'label', 'desc', 'slot', 'weapon_tags', 'armor_tags', 'materials',
+          'turns_required', 'gold_cost', 'xp_reward', 'weight', 'on_complete', 'qualities']);
       });
-      return { commission: commissions };
+      return _keepUnknown({ commission: commissions }, data, ['commission']);
     }
 
     function stripPrivate(obj) {
@@ -5713,27 +5499,64 @@ async function save() {
       run_script_file: 'Run a standalone script file (TOML with ops=[...]) relative to the world root.',
     };
 
-    function openScriptModal(title, opsArray, callback) {
-      scriptOpsTarget = JSON.parse(JSON.stringify(opsArray));
-      scriptOpsCallback = callback;
-
+    // Back and Cancel buttons for a panel that covers the editor
+    function _panelHeader(title) {
       const main = document.getElementById('editor');
       main.innerHTML = '';
-
       const hdr = document.createElement('div'); hdr.className = 'script-panel-header';
       const backBtn = document.createElement('button'); backBtn.className = 'hbtn';
       backBtn.textContent = '\u2190 Back';
-      backBtn.addEventListener('click', saveScript);
+      backBtn.title = 'Keep these changes and go back. Nothing is written to disk until you save.';
+      backBtn.addEventListener('click', () => _closePanel(true));
+      const cancelBtn = document.createElement('button'); cancelBtn.className = 'hbtn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.title = 'Go back without keeping what you changed here.';
+      cancelBtn.addEventListener('click', () => {
+        const changed = _panels[_panels.length - 1]?.changed();
+        if (!changed || confirm('Drop the changes you made here?')) _closePanel(false);
+      });
       const titleEl = document.createElement('span'); titleEl.className = 'script-panel-title';
-      titleEl.textContent = 'Script: ' + title;
+      titleEl.textContent = title;
+      hdr.appendChild(backBtn); hdr.appendChild(cancelBtn); hdr.appendChild(titleEl);
+      main.appendChild(hdr);
+      return { main, hdr };
+    }
+
+    // Drop the empty else/on_fail lists that showing an op in the editor adds to it
+    function _cleanOps(ops) {
+      return (ops || []).map(op => {
+        if (!op || typeof op !== 'object') return op;
+        const out = {};
+        for (const [k, v] of Object.entries(op)) {
+          if (v === undefined || ((k === 'else' || k === 'on_fail') && Array.isArray(v) && !v.length)) continue;
+          out[k] = ['then', 'else', 'on_pass', 'on_fail'].includes(k) ? _cleanOps(v) : v;
+        }
+        return out;
+      });
+    }
+
+    // opts.config: this script belongs to the Config window, not to the selected object.
+    // opts.onClose: called when the panel closes either way.
+    function openScriptModal(title, opsArray, callback, opts) {
+      const ops = JSON.parse(JSON.stringify(opsArray || []));
+      const before = JSON.stringify(_cleanOps(ops));
+      _openPanel({
+        render: () => { scriptOpsTarget = ops; _renderScriptPanel(title); },
+        changed: () => JSON.stringify(_cleanOps(ops)) !== before,
+        commit: () => callback(_cleanOps(ops)),
+        ...opts,
+      });
+    }
+
+    function _renderScriptPanel(title) {
+      const { main, hdr } = _panelHeader('Script: ' + title);
       const helpBtn = document.createElement('a');
       helpBtn.href = '/manual' + MANUAL_ANCHORS.script;
       helpBtn.target = '_blank';
       helpBtn.className = 'hbtn';
       helpBtn.textContent = '?';
       helpBtn.title = 'Open script ops reference';
-      hdr.appendChild(backBtn); hdr.appendChild(titleEl); hdr.appendChild(helpBtn);
-      main.appendChild(hdr);
+      hdr.appendChild(helpBtn);
 
       const opsList = document.createElement('div'); opsList.className = 'script-ops-list'; opsList.id = 'script-ops-list';
       renderScriptOps(opsList, scriptOpsTarget);
@@ -5759,6 +5582,25 @@ async function save() {
       ops.forEach((op, i) => {
         container.appendChild(buildOpRow(op, i, ops, container));
       });
+    }
+
+    // The same step as another op: keep every field the new op also has, and the nested
+    // steps (then/else and on_pass/on_fail trade places). Asks before losing nested steps.
+    function _changeOp(op, name) {
+      const fields = OP_SCHEMA[name] || [];
+      const out = { op: name };
+      for (const f of fields.filter(f => !f.branch)) if (op[f.key] !== undefined) out[f.key] = op[f.key];
+      if (op.admin_comment) out.admin_comment = op.admin_comment;
+      const twin = { then: 'on_pass', on_pass: 'then', else: 'on_fail', on_fail: 'else' };
+      const branches = fields.filter(f => f.branch).map(f => f.branch);
+      let lost = 0;
+      for (const b of Object.keys(twin)) {
+        if (!op[b]?.length) continue;
+        const to = branches.includes(b) ? b : twin[b];
+        if (branches.includes(to)) out[to] = op[b]; else lost += op[b].length;
+      }
+      if (lost && !confirm(`"${name}" has no nested steps. Remove the ${lost} step${lost !== 1 ? 's' : ''} inside this one?`)) return null;
+      return out;
     }
 
     function buildOpRow(op, i, ops, container) {
@@ -5788,9 +5630,9 @@ async function save() {
         opSel.appendChild(o);
       });
       opSel.addEventListener('change', () => {
-        const prev = ops[i];
-        ops[i] = { op: opSel.value };
-        if (prev.admin_comment) ops[i].admin_comment = prev.admin_comment;
+        const next = _changeOp(ops[i], opSel.value);
+        if (!next) { opSel.value = ops[i].op; return; }
+        ops[i] = next;
         renderScriptOps(container, ops);
         markDirty();
       });
@@ -5899,7 +5741,7 @@ async function save() {
       if (f.type === 'num') {
         const inp = document.createElement('input'); inp.type = 'number'; inp.className = 'op-input';
         inp.style.width = '70px'; inp.value = val !== undefined ? val : '';
-        inp.addEventListener('input', () => { op[f.key] = Number(inp.value); onChange(); });
+        inp.addEventListener('input', () => { op[f.key] = _numOrUnset(inp); onChange(); });
         return inp;
       }
       // ref / flag / effect / tag types → editable text + [...]  picker button
@@ -5947,18 +5789,13 @@ async function save() {
       markDirty();
     }
 
-    function saveScript() {
-      if (scriptOpsCallback) scriptOpsCallback(scriptOpsTarget);
-      renderEditor();
-    }
-
     // ═══════════════════════════════════════════════════════════════════════
     // Exit editor modal
     // ═══════════════════════════════════════════════════════════════════════
 
     let _exitData = {};             // direction → {to, locked, lock_tag, desc, show_if, on_exit, on_enter, on_look}
     let _currentRoomId = '';        // room being edited in exit modal
-    let _stagedReverseExits = [];    // [{file, room, targetId, writeKey, srcId}] — flushed by saveSelected() on success
+    let _reverseExits = {};          // room id → its new exits; written along with this room by saveSelected()
     let _pendingReverseDeletes = []; // [{targetId, revDir}] — processed in saveExits() → _applyReverseDeletes()
     let _pendingReverseRenames = []; // [{targetId, oldRevDir, newRevDir}] — processed in saveExits() → _applyReverseRenames()
 
@@ -5967,7 +5804,10 @@ async function save() {
       if (!sif) return { op: '', val1: '', val2: '' };
       if (typeof sif === 'string') {
         const colon = sif.indexOf(':');
-        if (colon !== -1) return { op: sif.slice(0, colon).trim(), val1: sif.slice(colon + 1).trim(), val2: '' };
+        if (colon !== -1) {
+          const [val1, val2] = sif.slice(colon + 1).split(/\u2265|>=/);   // min_skill: stealth >= 3
+          return { op: sif.slice(0, colon).trim(), val1: val1.trim(), val2: (val2 || '').trim() };
+        }
         return { op: 'has_flag', val1: sif.trim(), val2: '' };
       }
       const op = sif.op || '';
@@ -6022,51 +5862,55 @@ async function save() {
       if (!revDir) return true; // custom/unknown direction — no expected reverse
       const targetMeta = ALL_ROOMS[targetId];
       if (!targetMeta) return true; // unknown target — don't flag
-      const zone = WORLD_DATA?.zones?.[targetMeta.zone_id];
-      if (!zone) return true;
-      const room = (zone.rooms || []).find(r => r.id === targetId);
-      if (!room) return true;
-      const { val: revExitVal } = _findRevExitEntry(room.exits || {}, revDir);
+      const { val: revExitVal } = _findRevExitEntry(_exitsOf(targetId), revDir);
       const revDest = typeof revExitVal === 'string' ? revExitVal : revExitVal?.to;
       return revDest === currentRoomId;
+    }
+
+    // Another room's exits, with any change staged in this editing session
+    function _exitsOf(id) {
+      return _reverseExits[id] || ALL_ROOMS[id]?.exits || {};
+    }
+
+    const EXIT_SCRIPTS = ['on_exit', 'on_enter', 'on_look', 'on_unlock', 'on_lock'];
+
+    // One exit as the editor holds it. _other keeps fields the editor does not show.
+    function _exitToEdit(v) {
+      const src = typeof v === 'string' ? { to: v } : structuredClone(v || {});
+      const { to, locked, lock_tag, desc, show_if, ...rest } = src;
+      const out = { to: to || '', locked: !!locked, lock_tag: lock_tag || '', desc: desc || '', show_if: show_if || '', _other: {} };
+      EXIT_SCRIPTS.forEach(k => { out[k] = Array.isArray(rest[k]) ? rest[k] : []; delete rest[k]; });
+      out._other = rest;
+      return out;
+    }
+
+    // ...and back to TOML: a plain room ID if there is nothing else to say
+    function _exitFromEdit(v) {
+      const e = { to: v.to };
+      for (const k of ['locked', 'lock_tag', 'desc', 'show_if']) if (v[k]) e[k] = v[k];
+      for (const k of EXIT_SCRIPTS) if (v[k]?.length) e[k] = v[k];
+      Object.assign(e, v._other);
+      return Object.keys(e).length > 1 ? e : v.to;
     }
 
     function openExitModal(roomData, callback) {
       _exitCallback = callback;
       _currentRoomId = roomData.id || '';
-      _stagedReverseExits = [];
       _pendingReverseDeletes = [];
       _pendingReverseRenames = [];
-      // Convert exits to working copy
       _exitData = {};
-      for (const [dir, v] of Object.entries(roomData.exits || {})) {
-        if (typeof v === 'string') {
-          _exitData[dir] = { to: v, locked: false, lock_tag: '', desc: '', show_if: '', on_exit: [], on_enter: [], on_look: [] };
-        } else {
-          _exitData[dir] = {
-            to: v.to || '',
-            locked: !!v.locked,
-            lock_tag: v.lock_tag || '',
-            desc: v.desc || '',
-            show_if: v.show_if || '',
-            on_exit: Array.isArray(v.on_exit) ? v.on_exit : [],
-            on_enter: Array.isArray(v.on_enter) ? v.on_enter : [],
-            on_look: Array.isArray(v.on_look) ? v.on_look : [],
-          };
-        }
-      }
+      for (const [dir, v] of Object.entries(roomData.exits || {})) _exitData[dir] = _exitToEdit(v);
+      const state = () => JSON.stringify([_exitData, _pendingReverseDeletes, _pendingReverseRenames]);
+      const before = state();
+      _openPanel({
+        render: () => _renderExitPanel(roomData),
+        changed: () => state() !== before,
+        commit: saveExits,
+      });
+    }
 
-      const main = document.getElementById('editor');
-      main.innerHTML = '';
-
-      const hdr = document.createElement('div'); hdr.className = 'script-panel-header';
-      const backBtn = document.createElement('button'); backBtn.className = 'hbtn';
-      backBtn.textContent = '\u2190 Back';
-      backBtn.addEventListener('click', saveExits);
-      const titleEl = document.createElement('span'); titleEl.className = 'script-panel-title';
-      titleEl.textContent = 'Exits: ' + (roomData.name || roomData.id || '');
-      hdr.appendChild(backBtn); hdr.appendChild(titleEl);
-      main.appendChild(hdr);
+    function _renderExitPanel(roomData) {
+      const { main } = _panelHeader('Exits: ' + (roomData.name || roomData.id || ''));
 
       const list = document.createElement('div'); list.id = 'exit-rows-list';
       main.appendChild(list);
@@ -6317,6 +6161,8 @@ async function save() {
       scriptRow.appendChild(mkScriptBtn('on_exit', v.on_exit, 'Script run when player leaves through this exit.'));
       scriptRow.appendChild(mkScriptBtn('on_enter', v.on_enter, 'Script run when player arrives via this exit.'));
       scriptRow.appendChild(mkScriptBtn('on_look', v.on_look, 'Script run when player examines this exit.'));
+      scriptRow.appendChild(mkScriptBtn('on_unlock', v.on_unlock, 'Script run when the player unlocks this door.'));
+      scriptRow.appendChild(mkScriptBtn('on_lock', v.on_lock, 'Script run when the player locks this door.'));
       card.appendChild(scriptRow);
 
       // ── Reverse exit definition ─────────────────────────────────────────
@@ -6410,6 +6256,8 @@ async function save() {
         revScriptRow.appendChild(mkScriptBtn('on_exit', rev.on_exit, 'Script run when player leaves through this reverse exit.'));
         revScriptRow.appendChild(mkScriptBtn('on_enter', rev.on_enter, 'Script run when player arrives via this reverse exit.'));
         revScriptRow.appendChild(mkScriptBtn('on_look', rev.on_look, 'Script run when player examines this reverse exit.'));
+        revScriptRow.appendChild(mkScriptBtn('on_unlock', rev.on_unlock, 'Script run when the player unlocks this door from the other side.'));
+        revScriptRow.appendChild(mkScriptBtn('on_lock', rev.on_lock, 'Script run when the player locks this door from the other side.'));
       };
 
       const _updateRevTitle = () => {
@@ -6435,7 +6283,7 @@ async function save() {
 
       defRevBtn.addEventListener('click', () => {
         if (!v._reverse) {
-          v._reverse = { desc: '', locked: false, lock_tag: '', show_if: '', on_exit: [], on_enter: [], on_look: [] };
+          v._reverse = _exitToEdit(_currentRoomId);
           _populateRevSection();
           _updateRevTitle();
         }
@@ -6455,7 +6303,7 @@ async function save() {
 
     function addExitRow() {
       const dir = '';  // empty so datalist shows all directions on focus
-      _exitData[dir] = { to: '', locked: false, lock_tag: '', desc: '', show_if: '', on_exit: [], on_enter: [], on_look: [] };
+      _exitData[dir] = _exitToEdit('');
       renderExitRows();
     }
 
@@ -6465,7 +6313,7 @@ async function save() {
       for (const [oldDir, v] of Object.entries(_exitData)) {
         const fd = v._pendingDir !== undefined ? v._pendingDir : oldDir;
         if (!fd || fd === 'new') continue;
-        if (_seenDirs.has(fd)) { setStatus(`Duplicate direction "${fd}" — fix before saving exits`, 'err'); return; }
+        if (_seenDirs.has(fd)) { setStatus(`Duplicate direction "${fd}" — fix before saving exits`, 'err'); return false; }
         _seenDirs.add(fd);
       }
       // Convert back to engine format (apply any pending direction renames)
@@ -6474,122 +6322,55 @@ async function save() {
         const dir = v._pendingDir !== undefined ? v._pendingDir : oldDir;
         if (!dir || dir === 'new') continue;
         if (!v.to) continue;
-        const hasExtras = v.locked || v.lock_tag || v.desc || v.show_if
-          || (v.on_exit && v.on_exit.length)
-          || (v.on_enter && v.on_enter.length)
-          || (v.on_look && v.on_look.length);
-        if (!hasExtras) {
-          exits[dir] = v.to;  // simple string form
-        } else {
-          const e = { to: v.to };
-          if (v.locked) e.locked = true;
-          if (v.lock_tag) e.lock_tag = v.lock_tag;
-          if (v.desc) e.desc = v.desc;
-          if (v.show_if) e.show_if = v.show_if;
-          if (v.on_exit && v.on_exit.length) e.on_exit = v.on_exit;
-          if (v.on_enter && v.on_enter.length) e.on_enter = v.on_enter;
-          if (v.on_look && v.on_look.length) e.on_look = v.on_look;
-          exits[dir] = e;
-        }
+        exits[dir] = _exitFromEdit(v);
       }
       if (_exitCallback) _exitCallback(exits);
       _applyDefinedReverses();
       _applyReverseDeletes();
       _applyReverseRenames();
-      renderEditor();
+      return true;
     }
 
-    // Apply reverse exits that were explicitly defined in the exit editor.
-    // Mutates WORLD_DATA in memory; disk writes deferred to saveSelected().
+    // A copy of a neighbouring room's exits to change, or null if that room is unknown.
+    // Kept in _reverseExits, so it is saved with this room and forgotten if this room is discarded.
+    function _stageExits(targetId) {
+      if (!targetId || targetId === _currentRoomId || !ALL_ROOMS[targetId]) return null;
+      return _reverseExits[targetId] = { ..._exitsOf(targetId) };
+    }
+
+    // Reverse exits explicitly defined in the exit editor
     function _applyDefinedReverses() {
       if (!_currentRoomId) return;
       for (const [dir, v] of Object.entries(_exitData)) {
-        if (!v._reverse || !v.to) continue;
-        const targetId = v.to;
-        if (targetId === _currentRoomId) continue;
-        const revDir = MAP_REVERSE_DIR[_canonDir(dir)];
-        if (!revDir) continue;
-        const targetMeta = ALL_ROOMS[targetId];
-        if (!targetMeta) continue;
-        const zone = WORLD_DATA?.zones?.[targetMeta.zone_id];
-        if (!zone) continue;
-        const room = (zone.rooms || []).find(r => r.id === targetId);
-        if (!room) continue;
-
-        const { key: revKey } = _findRevExitEntry(room.exits || {}, revDir);
-        const writeKey = revKey || revDir;
-        const rev = v._reverse;
-        const hasExtras = rev.locked || rev.lock_tag || rev.desc || rev.show_if
-          || rev.on_exit?.length || rev.on_enter?.length || rev.on_look?.length;
-
-        if (!room.exits) room.exits = {};
-        if (hasExtras) {
-          const e = { to: _currentRoomId };
-          if (rev.locked) e.locked = true;
-          if (rev.lock_tag) e.lock_tag = rev.lock_tag;
-          if (rev.desc) e.desc = rev.desc;
-          if (rev.show_if) e.show_if = rev.show_if;
-          if (rev.on_exit?.length) e.on_exit = rev.on_exit;
-          if (rev.on_enter?.length) e.on_enter = rev.on_enter;
-          if (rev.on_look?.length) e.on_look = rev.on_look;
-          room.exits[writeKey] = e;
-        } else {
-          room.exits[writeKey] = _currentRoomId;
-        }
-        ALL_ROOMS[targetId] = { ...room, zone_id: targetMeta.zone_id };
-
-        const file = room._file;
-        if (file) _stagedReverseExits.push({ file, room, targetId, writeKey, srcId: _currentRoomId });
-        else setStatus(`No _file on ${targetId} — reverse exit staged in memory only`, 'err');
+        const revDir = MAP_REVERSE_DIR[_canonDir(v._pendingDir ?? dir)];
+        if (!v._reverse || !revDir) continue;
+        const exits = _stageExits(v.to);
+        if (exits) exits[_findRevExitEntry(exits, revDir).key || revDir] = _exitFromEdit({ ...v._reverse, to: _currentRoomId });
       }
     }
 
-    // Delete reverse exits staged via the delete-reverse prompt in the exit editor.
-    // Reuses _stagedReverseExits so saveSelected() flushes them to disk automatically.
+    // Reverse exits the user agreed to delete
     function _applyReverseDeletes() {
       for (const { targetId, revDir } of _pendingReverseDeletes) {
-        if (!targetId || targetId === _currentRoomId) continue;
-        const targetMeta = ALL_ROOMS[targetId];
-        if (!targetMeta) continue;
-        const zone = WORLD_DATA?.zones?.[targetMeta.zone_id];
-        if (!zone) continue;
-        const room = (zone.rooms || []).find(r => r.id === targetId);
-        if (!room || !room.exits) continue;
-        const { key: revKey } = _findRevExitEntry(room.exits, revDir);
-        if (!revKey) continue;
-        delete room.exits[revKey];
-        ALL_ROOMS[targetId] = { ...room, zone_id: targetMeta.zone_id };
-        const file = room._file;
-        if (file) _stagedReverseExits.push({ file, room, targetId, writeKey: revKey, srcId: _currentRoomId });
-        else setStatus(`No _file on ${targetId} — reverse delete staged in memory only`, 'err');
+        const exits = _stageExits(targetId);
+        if (exits) delete exits[_findRevExitEntry(exits, revDir).key];
       }
       _pendingReverseDeletes = [];
     }
 
-    // Rename reverse exits staged via the "Update reverse" prompt shown after direction renames.
-    // Preserves all exit properties (locks, scripts, show_if, etc.) on the reverse exit.
+    // Reverse exits to move to a new direction, with their locks and scripts intact
     function _applyReverseRenames() {
       for (const { targetId, oldRevDir, newRevDir } of _pendingReverseRenames) {
-        if (!targetId || targetId === _currentRoomId) continue;
-        const targetMeta = ALL_ROOMS[targetId];
-        if (!targetMeta) continue;
-        const zone = WORLD_DATA?.zones?.[targetMeta.zone_id];
-        if (!zone) continue;
-        const room = (zone.rooms || []).find(r => r.id === targetId);
-        if (!room || !room.exits) continue;
-        const { key: oldKey, val: oldVal } = _findRevExitEntry(room.exits, oldRevDir);
-        if (!oldKey) continue;
-        const { key: conflictKey } = _findRevExitEntry(room.exits, newRevDir);
-        if (conflictKey && conflictKey !== oldKey) {
-          setStatus(`Cannot rename reverse: ${newRevDir} already exists on ${targetId} — rename skipped`, 'err');
+        const exits = _stageExits(targetId);
+        const { key, val } = _findRevExitEntry(exits || {}, oldRevDir);
+        if (!key) continue;
+        const { key: taken } = _findRevExitEntry(exits, newRevDir);
+        if (taken && taken !== key) {
+          setStatus(`Cannot rename reverse: ${newRevDir} already exists on ${targetId} \u2014 rename skipped`, 'err');
           continue;
         }
-        room.exits[newRevDir] = oldVal;   // move to new direction key, all properties intact
-        delete room.exits[oldKey];
-        ALL_ROOMS[targetId] = { ...room, zone_id: targetMeta.zone_id };
-        const file = room._file;
-        if (file) _stagedReverseExits.push({ file, room, targetId, writeKey: newRevDir, srcId: _currentRoomId });
-        else setStatus(`No _file on ${targetId} — reverse rename staged in memory only`, 'err');
+        delete exits[key];
+        exits[newRevDir] = val;
       }
       _pendingReverseRenames = [];
     }
@@ -6784,7 +6565,7 @@ async function save() {
       const zoneRow = document.getElementById('new-zone-row');
       if (_newType === 'zone') { zoneRow.style.display = 'none'; return; }
       zoneRow.style.display = '';
-      Object.keys(WORLD_DATA?.zones || {}).forEach(zid => {
+      Object.keys(WORLD_DATA?.zones || {}).filter(zid => zid !== 'shared').forEach(zid => {
         const opt = document.createElement('option'); opt.value = zid; opt.textContent = zid;
         sel.appendChild(opt);
       });
@@ -6828,7 +6609,7 @@ async function save() {
       let endpoint, payload;
       if (_newType === 'zone') {
         endpoint = '/api/create_zone';
-        payload = { world_id: WORLD_ID, zone_id: id };
+        payload = { world_id: WORLD_ID, zone_id: id, name };
       } else if (_newType === 'room') {
         endpoint = '/api/create_room';
         payload = { world_id: WORLD_ID, zone_id: zone_id, room: { id, name, description: '', exits: {} } };
@@ -6849,38 +6630,15 @@ async function save() {
         };
       }
 
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const data = await res.json();
-      if (data.ok) {
-        closeModal('new-modal');
-        setStatus('Created ' + id, 'ok');
-        // Snapshot dirty selection before reload clears it
-        const _prevSel = (SELECTED && DIRTY) ? structuredClone(SELECTED) : null;
-        await reloadWorld();
-        if (_prevSel) {
-          // Restore unsaved work — don't overwrite with fresh world data
-          SELECTED = _prevSel;
-          DIRTY = true; _setDirtyUI(true);
-          renderEditor();
-          const selId = _prevSel.data?.id || _prevSel.data?._id || _prevSel.data?._npc_id || '';
-          if (selId) {
-            document.querySelectorAll('.tree-item').forEach(el => el.classList.remove('selected'));
-            const el = document.querySelector(`.tree-item[data-id="${CSS.escape(selId)}"][data-zone="${CSS.escape(_prevSel.zone_id)}"]`);
-            if (el) el.classList.add('selected');
-          }
-        } else if (_newType !== 'zone') {
-          // Auto-select the new object
-          const zone = WORLD_DATA.zones[zone_id];
-          if (zone) {
-            const arr = zone[_newType + 's'] || [];
-            const obj = arr.find(o => o.id === id);
-            if (obj) selectObject(_newType, zone_id, obj);
-          }
-        }
-      } else {
-        errEl.textContent = data.error || 'Create failed';
-        errEl.style.display = '';
+      const j = await _post(endpoint, payload);
+      if (!j.ok) { errEl.textContent = j.error || 'Create failed'; errEl.style.display = ''; return; }
+      closeModal('new-modal');
+      const type = _newType;
+      if (!await _reloadKeepingEdits()) {
+        if (type === 'zone') selectZone(j.zone_id);
+        else _restoreSelection({ type, zone_id, id });
       }
+      _savedStatus('Created ' + id, j);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -6954,7 +6712,7 @@ async function save() {
         const dir = prompt(`Direction of exit to "${name || id}"?`);
         if (!dir?.trim()) return;
         if (document.getElementById('exit-rows-list')) {
-          _exitData[dir.trim()] = { to: id, locked: false, lock_tag: '', desc: '', show_if: '', on_exit: [], on_enter: [], on_look: [] };
+          _exitData[dir.trim()] = _exitToEdit(id);
           renderExitRows();
         } else {
           SELECTED.data.exits = SELECTED.data.exits || {};
@@ -7017,111 +6775,23 @@ async function save() {
 
     let FLAG_MAP = {};  // flag_name → [{type, zone_id, id, name, ctx}] — all usages world-wide
 
+    // The server finds every reference (wct/refs.py), so this panel, renaming and the
+    // warning before a delete always agree.
     function buildXRef() {
       XREF = {};
       FLAG_MAP = {};
+      (WORLD_DATA.refs || []).forEach(r => {
+        const key = r.target_type + ':' + r.target;
+        (XREF[key] = XREF[key] || []).push(r);
+      });
+      (WORLD_DATA.flags || []).forEach(r => (FLAG_MAP[r.target] = FLAG_MAP[r.target] || []).push(r));
+    }
 
-      const addRef = (targetId, sourceType, sourceZone, sourceId, sourceName, context) => {
-        if (!targetId || typeof targetId !== 'string') return;
-        (XREF[targetId] = XREF[targetId] || []).push(
-          { type: sourceType, zone_id: sourceZone, id: sourceId, name: sourceName, context }
-        );
-      };
-
-      const addFlag = (flagName, sourceType, sourceZone, sourceId, sourceName, context) => {
-        if (!flagName || typeof flagName !== 'string') return;
-        (FLAG_MAP[flagName] = FLAG_MAP[flagName] || []).push(
-          { type: sourceType, zone_id: sourceZone, id: sourceId, name: sourceName, context }
-        );
-      };
-
-      // Recursively scan any object for known ref keys (scripts, conditions, dialogue nodes)
-      const scanObj = (obj, srcType, srcZone, srcId, srcName, ctx) => {
-        if (!obj || typeof obj !== 'object') return;
-        if (Array.isArray(obj)) { obj.forEach(v => scanObj(v, srcType, srcZone, srcId, srcName, ctx)); return; }
-        const op = obj.op || '';
-        const opCtx = (op ? ctx + ' \u2192 ' + op : ctx);
-        if (obj.item_id) addRef(obj.item_id, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.npc_id) addRef(obj.npc_id, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.room_id) addRef(obj.room_id, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.to_room) addRef(obj.to_room, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.from_room) addRef(obj.from_room, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.quest_id) addRef(obj.quest_id, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.style_id) addRef(obj.style_id, srcType, srcZone, srcId, srcName, opCtx);
-        if (obj.companion_id) addRef(obj.companion_id, srcType, srcZone, srcId, srcName, opCtx);
-        // Flag references (set_flag, clear_flag, if_flag, if_not_flag ops; flag/not_flag conditions)
-        if (obj.flag) addFlag(obj.flag, srcType, srcZone, srcId, srcName, opCtx || ctx);
-        if (obj.not_flag) addFlag(obj.not_flag, srcType, srcZone, srcId, srcName, opCtx || ctx);
-        if (obj.has_flag) addFlag(obj.has_flag, srcType, srcZone, srcId, srcName, opCtx || ctx);
-        // Recurse into child arrays (then/else/on_pass/on_fail/choices/actions/script/node)
-        for (const v of Object.values(obj)) {
-          if (Array.isArray(v)) v.forEach(c => scanObj(c, srcType, srcZone, srcId, srcName, ctx));
-        }
-      };
-
-      for (const [zid, zone] of Object.entries(WORLD_DATA.zones || {})) {
-        // Rooms
-        (zone.rooms || []).forEach(room => {
-          const rn = room.name || room.id;
-          (Array.isArray(room.spawns) ? room.spawns : []).forEach(spawn => {
-            const nid = typeof spawn === 'string' ? spawn : (spawn?.id || '');
-            addRef(nid, 'room', zid, room.id, rn, 'spawns');
-          });
-          (Array.isArray(room.items) ? room.items : []).forEach(item => {
-            const iid = typeof item === 'string' ? item : (item?.id || '');
-            addRef(iid, 'room', zid, room.id, rn, 'items');
-          });
-          for (const [dir, v] of Object.entries(room.exits || {})) {
-            const target = typeof v === 'string' ? v : (v?.to || '');
-            addRef(target, 'room', zid, room.id, rn, `exit (${dir})`);
-            if (typeof v === 'object' && v?.lock_tag)
-              addRef(v.lock_tag, 'room', zid, room.id, rn, `exit (${dir}) lock_tag`);
-          }
-          scanObj(room.on_enter, 'room', zid, room.id, rn, 'on_enter');
-          scanObj(room.on_exit, 'room', zid, room.id, rn, 'on_exit');
-          scanObj(room.on_sleep, 'room', zid, room.id, rn, 'on_sleep');
-          scanObj(room.on_wake, 'room', zid, room.id, rn, 'on_wake');
-        });
-
-        // NPCs
-        (zone.npcs || []).forEach(npc => {
-          const nn = npc.name || npc.id;
-          scanObj(npc.kill_script, 'npc', zid, npc.id, nn, 'kill_script');
-          scanObj(npc.round_script, 'npc', zid, npc.id, nn, 'round_script');
-          (npc.give_accepts || []).forEach((ga, i) => {
-            addRef(ga.item_id, 'npc', zid, npc.id, nn, `give_accepts[${i}]`);
-            scanObj(ga.script, 'npc', zid, npc.id, nn, `give_accepts[${i}] script`);
-          });
-          (npc.shop || []).forEach((entry, i) => {
-            addRef(entry.item_id, 'npc', zid, npc.id, nn, `shop[${i}]`);
-          });
-        });
-
-        // Items
-        (zone.items || []).forEach(item => {
-          const iname = item.name || item.id;
-          scanObj(item.on_get, 'item', zid, item.id, iname, 'on_get');
-          scanObj(item.on_drop, 'item', zid, item.id, iname, 'on_drop');
-          scanObj(item.on_use, 'item', zid, item.id, iname, 'on_use');
-        });
-
-        // Quests — giver and reward items
-        (zone.quests || []).forEach(quest => {
-          const qid = quest._id || quest.id || '';
-          const qtitle = quest.title || qid;
-          addRef(quest.giver, 'quest', zid, qid, qtitle, 'giver');
-          (quest.reward_items || []).forEach(iid =>
-            addRef(iid, 'quest', zid, qid, qtitle, 'reward'));
-        });
-
-        // Dialogues — scan all nodes recursively
-        (zone.dialogues || []).forEach(dlg => {
-          const did = dlg._npc_id || dlg.npc_id || '';
-          const npc = (zone.npcs || []).find(n => n.id === did);
-          const npcName = npc?.name || did;
-          scanObj(dlg, 'dialogue', zid, did, npcName, 'dialogue');
-        });
-      }
+    // Everything that uses an object. For an item this includes the doors its tags open.
+    function _refsTo(type, id) {
+      const refs = [...(XREF[type + ':' + id] || [])];
+      if (type === 'item') (ALL_ITEMS[id]?.tags || []).forEach(tag => refs.push(...(XREF['tag:' + tag] || [])));
+      return refs;
     }
 
     // ── XRef panel render ─────────────────────────────────────────────────
@@ -7133,9 +6803,9 @@ async function save() {
 
       // Helper: build one clickable row
       const xrefRow = (badgeType, name, ctx, onClick) => {
-        const letter = { room: 'R', npc: 'N', item: 'I', quest: 'Q', dialogue: 'D' }[badgeType] || '?';
+        const letter = BADGE_LTR[badgeType] || 'F';
         const el = document.createElement('div'); el.className = 'xref-item';
-        el.innerHTML = `<span class="badge badge-${badgeType}" style="flex-shrink:0">${letter}</span>
+        el.innerHTML = `<span class="badge ${BADGE_CLS[badgeType] || 'badge-zone'}" style="flex-shrink:0">${letter}</span>
       <div class="xref-info">
         <span class="xref-name">${escHtml(name)}</span>
         ${ctx ? `<span class="xref-ctx">${escHtml(ctx)}</span>` : ''}
@@ -7288,7 +6958,7 @@ async function save() {
       }
 
       // ── Back-references ────────────────────────────────────────────────
-      const refs = XREF[id] || [];
+      const refs = _refsTo(SELECTED?.type, id);
       if (!refs.length) {
         if (!body.children.length) {
           body.innerHTML = `<div class="xref-empty">No references to <em>${escHtml(id)}</em> found.</div>`;
@@ -7311,13 +6981,16 @@ async function save() {
       const groups = {};
       uniq.forEach(r => (groups[r.type] = groups[r.type] || []).push(r));
 
-      const labels = { room: 'Rooms', npc: 'NPCs', item: 'Items', quest: 'Quests', dialogue: 'Dialogue' };
+      const labels = {
+        room: 'Rooms', npc: 'NPCs', item: 'Items', quest: 'Quests', dialogue: 'Dialogue', style: 'Styles',
+        process: 'Processes', crafting: 'Commissions', companion: 'Companions', zone: 'Zones', config: 'Config', file: 'Files'
+      };
       ORDER.concat(Object.keys(groups).filter(k => !ORDER.includes(k))).forEach(type => {
         if (!groups[type]) return;
         body.appendChild(groupTitle(labels[type] || type));
         groups[type].forEach(r => {
           body.appendChild(xrefRow(r.type, r.name || r.id, r.context,
-            () => navigateTo(r.type, r.zone_id, r.id)));
+            _canOpen(r.type) ? () => navigateTo(r.type, r.zone_id, r.id) : null));
         });
       });
     }
@@ -7699,9 +7372,19 @@ async function save() {
       return errs;
     }
 
+    // Run fn while WORLD_DATA shows the selected object as it is being edited
+    function _withEdits(fn) {
+      const list = SELECTED && WORLD_DATA?.zones?.[SELECTED.zone_id]?.[ZONE_KEY[SELECTED.type]];
+      const saved = list && _findObject(SELECTED.type, SELECTED.zone_id, SELECTED._orig_id);
+      if (!saved) return fn();
+      const i = list.indexOf(saved);
+      list[i] = SELECTED.data;
+      try { return fn(); } finally { list[i] = saved; }
+    }
+
     async function buildErrorList() {
       // Phase 1: instant in-memory checks — catches unsaved edits immediately.
-      const localIssues = _localValidateIssues();
+      const localIssues = _withEdits(_localValidateIssues);
       _renderErrorIssues(localIssues);
 
       // Phase 2: server-side checks — adds checks not possible in JS (quest triggers,
@@ -7744,14 +7427,13 @@ async function save() {
         empty.textContent = 'No usages found.'; body.appendChild(empty); return;
       }
 
-      const labels = { room: 'R', npc: 'N', item: 'I', quest: 'Q', dialogue: 'D' };
       const seen = new Set();
       usages.forEach(u => {
         const key = u.type + '|' + u.id + '|' + u.context;
         if (seen.has(key)) return; seen.add(key);
         const el = document.createElement('div'); el.className = 'xref-item'; el.style.cursor = 'pointer';
-        const letter = labels[u.type] || '?';
-        el.innerHTML = `<span class="badge badge-${u.type}" style="flex-shrink:0">${letter}</span>
+        const letter = BADGE_LTR[u.type] || 'F';
+        el.innerHTML = `<span class="badge ${BADGE_CLS[u.type] || 'badge-zone'}" style="flex-shrink:0">${letter}</span>
       <div class="xref-info">
         <span class="xref-name">${escHtml(u.name || u.id)}</span>
         ${u.context ? `<span class="xref-ctx">${escHtml(u.context)}</span>` : ''}
@@ -7805,17 +7487,15 @@ async function save() {
       }
       if (state.selectedKey) {
         // Defer until the stack unwinds so the tree is fully rendered
-        setTimeout(() => _restoreSelection(state.selectedKey), 0);
+        setTimeout(() => { if (!SELECTED) _restoreSelection(state.selectedKey); }, 0);
       }
     }
 
+    // Types that have an editor to jump to
+    function _canOpen(type) { return type === 'zone' || (type in ZONE_KEY && type !== 'companion'); }
+
     function navigateTo(type, zone_id, id) {
-      const zone = WORLD_DATA?.zones?.[zone_id];
-      if (!zone) return;
-      const key = type === 'quest' ? 'quests' : type === 'dialogue' ? 'dialogues' : type === 'crafting' ? 'crafting' : type + 's';
-      const arr = zone[key] || [];
-      const obj = arr.find(o => (o.id || o._id || o._npc_id) === id);
-      if (obj) selectObject(type, zone_id, obj);
+      if (_canOpen(type)) _restoreSelection({ type, zone_id, id });
     }
 
     function toggleXref() {
@@ -7876,7 +7556,7 @@ async function save() {
     let _mapLayoutParams = null;   // {minX, maxY, CW, CH, GX, GY, M} from last renderMap
     let _mapLastLayout = null;   // full room→_pos map from last _buildMapLayout call
     let _mapSessionLayout = null;   // positions frozen on first open; prevents BFS re-shuffle on drag
-    let _mapDirtyFiles = new Set(); // rooms.toml paths with unsaved coord changes
+    const _mapUnsaved = new Map(); // room id → {id, zone_id, coord} for rooms moved but not saved
     let _mapQuestFilter = null;      // quest ID currently overlaid on map
     let _mapQuestRoomCache = {};       // questId → {byRoom, stepToRooms}
     let _mapQuestStepSel = null;      // step key currently selected in quest panel
@@ -8187,27 +7867,14 @@ async function save() {
         return;
       }
 
-      const isSimple = !locked && !lockTag && !desc && !showIfRaw;
-      let exitVal;
-      if (isSimple) {
-        exitVal = destId;
-      } else {
-        exitVal = { to: destId };
-        if (locked) exitVal.locked = true;
-        if (lockTag) exitVal.lock_tag = lockTag;
-        if (desc) exitVal.desc = desc;
-        if (showIfRaw) {
-          const { op, val1, val2 } = _parseShowIf(showIfRaw);
-          _writeShowIf(exitVal, op, val1, val2);
-        }
-        // Preserve script fields from original exit
-        const orig = (originalDir && typeof room.exits?.[originalDir] === 'object') ? room.exits[originalDir] : null;
-        if (orig?.on_exit?.length) exitVal.on_exit = orig.on_exit;
-        if (orig?.on_enter?.length) exitVal.on_enter = orig.on_enter;
-        if (orig?.on_look?.length) exitVal.on_look = orig.on_look;
-        if (orig?.on_unlock?.length) exitVal.on_unlock = orig.on_unlock;
-        if (orig?.on_lock?.length) exitVal.on_lock = orig.on_lock;
+      // Start from the exit as it was, so its scripts and any other fields are kept
+      const orig = _exitToEdit(originalDir ? room.exits?.[originalDir] : '');
+      const edited = { ...orig, to: destId, locked, lock_tag: lockTag, desc };
+      if (showIfRaw !== _fmtShowIf(orig.show_if).trim()) {
+        const { op, val1, val2 } = _parseShowIf(showIfRaw);
+        _writeShowIf(edited, op, val1, val2);
       }
+      const exitVal = _exitFromEdit(edited);
 
       const exits = { ...(room.exits || {}) };
       if (originalDir && originalDir !== newDir) delete exits[originalDir];
@@ -8228,38 +7895,19 @@ async function save() {
       const room = ALL_ROOMS[rid];
       if (!room) return;
 
-      // Guard: markDirty() syncs SELECTED.data into WORLD_DATA immediately, so
-      // writing from WORLD_DATA here would silently commit unsaved workspace edits
-      // to disk.  Block when the workspace has a dirty room in the same file.
-      if (DIRTY && SELECTED?.type === 'room' && ALL_ROOMS[SELECTED.data?.id]?._file === room._file) {
-        setStatus('Save or discard your workspace changes before editing map exits', 'err');
+      if (SELECTED?.type === 'room' && SELECTED._orig_id === rid && _hasUnsaved()) {
+        setStatus('Save or discard your changes to this room before editing its exits here', 'err');
         return;
       }
 
-      // Update in-memory caches before writing so the file reflects the new exits.
-      room.exits = newExits;
-      const zoneRoom = WORLD_DATA.zones?.[room.zone_id]?.rooms?.find(r => r.id === rid);
-      if (zoneRoom) zoneRoom.exits = newExits;
-
-      const file = room._file;
-      const fileRooms = [];
-      for (const zone of Object.values(WORLD_DATA.zones || {}))
-        fileRooms.push(...(zone.rooms || []).filter(r => r._file === file));
-
-      const data = {
-        room: fileRooms.map(r => {
-          const rec = stripPrivate(r);
-          if (rec.spawns) rec.spawns = cleanSpawns(rec.spawns);
-          return rec;
-        })
-      };
-
-      const res = await fetch('/api/write_file', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file, data }),
+      const j = await _post('/api/save_records', {
+        saves: [{ file: room._file, type: 'room', records: [{ id: rid, idx: room._idx, set: { exits: newExits } }] }]
       });
-      const j = await res.json();
-      if (!j.ok) { setStatus('Error saving exits: ' + (j.error || file), 'err'); return; }
+      if (!j.ok) { setStatus('Error saving exits: ' + j.error, 'err'); return; }
+      room.exits = newExits;
+      const zoneRoom = _findObject('room', room.zone_id, rid);
+      if (zoneRoom) zoneRoom.exits = newExits;
+      _refreshRefs();
 
       // Sync SELECTED.data.exits so a subsequent explicit room-save doesn't
       // overwrite the exits we just wrote with the stale clone.
@@ -8267,10 +7915,18 @@ async function save() {
         SELECTED.data.exits = newExits;
       }
 
-      setStatus('Exit saved', 'ok');
+      _savedStatus('Exit saved', j);
       _mapQuestRoomCache = {};
       renderMap();
       _showExitTable(rid, null);
+    }
+
+    // Fetch the reference lists again after a change that does not reload the world
+    async function _refreshRefs() {
+      const res = await fetch(`/api/world?world_id=${encodeURIComponent(WORLD_ID)}`);
+      const { refs, flags } = await res.json();
+      Object.assign(WORLD_DATA, { refs, flags });
+      buildXRef();
     }
 
     function toggleMap() {
@@ -8968,7 +8624,7 @@ async function save() {
         // Keep SELECTED.data in sync so saveSelected() doesn't overwrite the new coord
         if (SELECTED?.type === 'room' && SELECTED.data?.id === nd.rid) SELECTED.data.coord = [newGx, newGy];
         if (room._file) {
-          _mapDirtyFiles.add(room._file);
+          _mapUnsaved.set(nd.rid, { id: nd.rid, zone_id: nd.zoneId, coord: [newGx, newGy] });
           if (btn) { btn.textContent = 'Save Map \u25cf'; btn.classList.add('active'); }
         }
       }
@@ -8978,39 +8634,20 @@ async function save() {
 
     async function saveMapCoords() {
       const btn = document.getElementById('map-save-btn');
-      if (!_mapDirtyFiles.size) { setStatus('Nothing to save', 'ok'); return; }
+      if (!_mapUnsaved.size) { setStatus('Nothing to save', 'ok'); return; }
       if (btn) btn.disabled = true;
 
-      let allOk = true;
-      for (const file of _mapDirtyFiles) {
-        // Collect all rooms that belong to this file across all zones
-        const fileRooms = [];
-        for (const zone of Object.values(WORLD_DATA.zones || {}))
-          fileRooms.push(...(zone.rooms || []).filter(r => r._file === file));
-
-        const data = {
-          room: fileRooms.map(r => {
-            const rec = stripPrivate(r);
-            if (rec.spawns) rec.spawns = cleanSpawns(rec.spawns);
-            return rec;
-          })
-        };
-
-        const res = await fetch('/api/write_file', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ file, data }),
-        });
-        const j = await res.json();
-        if (!j.ok) { setStatus('Error saving: ' + (j.error || file), 'err'); allOk = false; break; }
+      const saves = {};
+      for (const { id, coord } of _mapUnsaved.values()) {
+        const { _file: file, _idx: idx } = ALL_ROOMS[id];
+        (saves[file] = saves[file] || { file, type: 'room', records: [] }).records.push({ id, idx, set: { coord } });
       }
-
-      if (allOk) {
-        _mapDirtyFiles.clear();
-        if (btn) { btn.textContent = 'Save Map'; btn.classList.remove('active'); btn.disabled = false; }
-        setStatus('Map coords saved', 'ok');
-      } else {
-        if (btn) btn.disabled = false;
-      }
+      const j = await _post('/api/save_records', { saves: Object.values(saves) });
+      if (btn) btn.disabled = false;
+      if (!j.ok) { setStatus('Error saving: ' + j.error, 'err'); return; }
+      _mapUnsaved.clear();
+      if (btn) { btn.textContent = 'Save Map'; btn.classList.remove('active'); }
+      _savedStatus('Map coords saved', j);
     }
 
     let _mapSelectedRoom = null;
@@ -10398,6 +10035,10 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
         textInput(d.currency_name, v => d.currency_name = v), null,
         'Display name for currency (e.g. "gold", "coin", "credits").'));
 
+      body.appendChild(fieldRow('Currency Abbreviation',
+        textInput(d.currency_abbrev, v => d.currency_abbrev = v, 'first letter of the name'), null,
+        'Short suffix used in prices (e.g. "g" in "50g").'));
+
       body.appendChild(fieldRow('Currency',
         checkboxInput(d.use_currency !== false, v => d.use_currency = v, 'This world uses currency'), null,
         'Off hides the currency from the stats screen and help. Resting is free.'));
@@ -10477,9 +10118,8 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
         scriptBtn.textContent = `Edit script (${f.script.length} ops)`;
         scriptBtn.addEventListener('click', () => {
           modal.classList.add('hidden');
-          openScriptModal('defeat', f.script, ops => {
-            f.script = ops; rebuild(); modal.classList.remove('hidden');
-          });
+          openScriptModal('defeat', f.script, ops => { f.script = ops; rebuild(); },
+            { config: true, onClose: () => modal.classList.remove('hidden') });
         });
         container.appendChild(fieldRow('Script', scriptBtn, null, 'Runs after the player wakes up.'));
       };
@@ -10678,13 +10318,14 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
         world_name: _configDraft.world_name || 'The World',
         new_char_hp: _configDraft.new_char_hp || 100,
         currency_name: _configDraft.currency_name || 'gold',
+        currency_abbrev: _configDraft.currency_abbrev || '',
         default_style: _configDraft.default_style || 'brawling',
         vision_threshold: _configDraft.vision_threshold ?? 3,
         equipment_slots: _configDraft.equipment_slots || [],
         skills: _configDraft.skills || {},
       };
-      // Written only when they differ from the defaults, so other configs stay unchanged
-      if (_configDraft.use_currency === false) cfg.use_currency = false;
+      // The server writes only what differs from the settings in use
+      cfg.use_currency = _configDraft.use_currency !== false;
       if (_configDraft.defeat) cfg.defeat = _configDraft.defeat;
       if (_configDraft.player_attrs && _configDraft.player_attrs.length > 0) {
         cfg.player_attrs = _configDraft.player_attrs.map(a => {
@@ -10695,20 +10336,11 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
       if (_configDraft.status_effects && _configDraft.status_effects.length > 0) {
         cfg.status_effect = _configDraft.status_effects;
       }
-      const res = await fetch('/api/write_config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ world_id: WORLD_ID, config: cfg }),
-      });
-      const j = await res.json();
-      if (j.ok) {
-        closeModal('config-modal');
-        // Reload world so WORLD_CONFIG reflects new settings
-        await loadWorld(WORLD_ID);
-        setStatus('World config saved', 'ok');
-      } else {
-        setStatus('Save failed: ' + (j.error || '?'), 'err');
-      }
+      const j = await _post('/api/write_config', { world_id: WORLD_ID, config: cfg });
+      if (!j.ok) { setStatus('Save failed: ' + j.error, 'err'); return; }
+      closeModal('config-modal');
+      await _reloadKeepingEdits();
+      _savedStatus('World config saved', j);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -10718,7 +10350,7 @@ svg{display:block;transform-origin:0 0;user-select:none;overflow:visible}
     init();
 
     async function stopServer() {
-      if (!confirm('Stop the WCT server? This will close the tool.')) return;
+      if (!_okToDiscard(true) || !confirm('Stop the WCT server? This will close the tool.')) return;
       try { await fetch('/shutdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (_) { }
       document.body.innerHTML = '<div style="font-family:monospace;color:#c8c8c8;background:#141414;height:100vh;display:flex;align-items:center;justify-content:center;font-size:1.1em">WCT server stopped. You may close this tab.</div>';
     }

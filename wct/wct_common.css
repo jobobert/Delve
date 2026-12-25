@@ -55,6 +55,7 @@ select.world-sel:focus { outline: none; border-color: var(--accent); }
 #status-bar { margin-left: auto; font-size: 13px; color: var(--text-dim); }
 #status-bar.ok  { color: var(--green); }
 #status-bar.err { color: var(--red); }
+#status-bar.warn { color: var(--yellow); }
 
 /* ── Workspace ───────────────────────────────────────────────────── */
 .workspace { display: flex; flex: 1; overflow: hidden; }

@@ -42,6 +42,9 @@ mud/
 │   └── game.css         Web frontend styles
 ├── wct/                 World Creation Tool (browser-based world editor)
 │   ├── wct_server.py    WCT HTTP server (port 7373)
+│   ├── toml_edit.py     Edits TOML files in place, keeping comments and layout
+│   ├── refs.py          The one list of where IDs appear (references, rename, delete)
+│   ├── backups/         Old versions of files the WCT changed (not in git)
 │   └── wct.html         Single-page WCT editor UI
 ├── data/                All TOML world data — see data/README.md for full details
 │   ├── players/         Cross-world player saves

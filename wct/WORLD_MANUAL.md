@@ -4782,6 +4782,16 @@ python wct/wct_server.py --port 8080
 
 Open `http://localhost:7373` in your browser. Use the world selector in the top bar to choose a world.
 
+The WCT only accepts requests from its own page on your computer; other web pages cannot reach it.
+
+**How saving works**
+
+- Edits stay in the browser until you press **Save** (or Ctrl+S). Leaving an object, switching worlds, reloading or closing the tab with unsaved edits asks first, and discarding really discards.
+- A save changes only the object you edited. Everything else in the file, including comments and spacing, stays as it is.
+- Before a file is changed, the old version is copied to `wct/backups/<world_id>/` (the newest 20 of each file are kept). To undo a save, copy the backup over the file and click **Reload**.
+- After writing, the WCT reads the text back the way the game does. If the game would misread it (for example a backslash followed by `n` or `t`), nothing is saved and the status bar says why.
+- An ID can be used only once per type in a world. Creating, cloning or renaming to a used ID is refused.
+
 ---
 
 ### I.2 Top Bar
@@ -4839,14 +4849,14 @@ Click **+ New** in the top bar, then click the **Zone** tab. Enter a zone name/I
 
 **Deleting a Zone**
 
-Click **Delete…** on a zone header. A modal lists all objects in the zone (rooms, NPCs, items, quests, dialogues). For each object choose:
+Click **Delete…** on a zone header. A modal lists everything in the zone: rooms, NPCs, items, quests, dialogues, crafting files, styles, processes, companions and any other files. For each one choose:
 
-- **Delete** — removes the object permanently
+- **Delete** — removes it
 - **Move** — moves it to another zone (use the per-row zone dropdown)
 
-Use **Set all to: Delete / Move** at the top for bulk action. Click **Execute** to apply. The zone folder is removed after all objects are processed.
+Use **Set all to: Delete / Move** at the top for bulk action, then click **Execute**. Before anything happens you see what elsewhere still uses the things you are deleting. Either every change is made or none is.
 
-> Note: `zone.toml`, styles, crafting files, and companions are removed with the zone folder and are not listed individually.
+> The whole zone folder is copied to `wct/backups/<world_id>/<zone_id>.deleted-<time>` first. Only the zone's name and notes (`zone.toml`) cannot be moved.
 
 ---
 
@@ -4873,13 +4883,14 @@ You can also type directly in the text field or drag-and-drop an entity from the
 
 Clicking any **Script** button (e.g. `on_enter (3 ops)`, `kill_script`, `on_exit`) opens the **script editor inline** in the main editor panel — it does not open a modal.
 
-- A `← Back` button in the header saves the script and returns to the parent editor
+- **← Back** keeps the script and returns to the editor it was opened from; **Cancel** drops what you changed in it. Nothing is written to disk until you save the object. The top **Save** button does both in one go
+- Changing an op's type keeps the fields and nested steps the new op also has. You are asked before nested steps are removed
 - Op fields that reference entities (item, NPC, room, quest, skill, flag, etc.) use the same `[...]` picker buttons as regular editor fields
 - Bool-type op fields are toggle buttons
 - Use **+ Comment** to add a `comment` pseudo-op for inline documentation (see §7.5)
 - Each op has an optional **admin_comment** field (italic dashed-border input at the bottom of the op row) for per-op notes visible only in the WCT
 
-The script editor replaces the full main panel while open; all other editing is suspended until you click `← Back`.
+The script editor replaces the full main panel while open; all other editing is suspended until you leave it.
 
 ---
 
@@ -4897,7 +4908,7 @@ Click **Clone** to duplicate the selected object within the same world and zone.
 - All fields are deep-copied — scripts, tags, passives, steps, etc.
 - After cloning, the new object is automatically selected and ready to edit.
 
-> The clone always reads the last **saved** version. Unsaved changes are not included. You will be warned if the editor is dirty.
+> The clone is made from the last **saved** version. If there are unsaved changes you are asked whether to discard them first.
 
 **Copy to World…**
 
@@ -4932,7 +4943,7 @@ Fields: ID (read-only), Name, Description, Flags, Light level, Start room (toggl
   - **Locked** — toggle button; reveals the `lock_tag` field when active
   - **desc** — flavor text shown when the player examines the exit
   - **show_if** — inline condition builder; see §4.5 for op details
-  - **on_exit / on_enter / on_look** — script buttons; click to open the inline script editor panel
+  - **on_exit / on_enter / on_look / on_unlock / on_lock** — script buttons; click to open the inline script editor panel
   - **`[!]` mismatch indicator** — shown when the target room has no matching reverse exit; offers a **Define reverse** button to create it inline without leaving the editor
   - **`[if: ...]` indicator** — shown in the exit preview when a `show_if` condition is set
   - **Renaming a direction** — if the target room has a matching reverse exit, a prompt appears inline: *"Update reverse in [room]: [old] → [new]?"*. Click **Update reverse** to rename the reverse exit (preserving all its locks, scripts, and conditions) on save, or **Skip** to leave it unchanged.
@@ -5019,7 +5030,7 @@ Click **World Notes** in the top bar to open a fullscreen Markdown editor for `d
 Click **Config** in the top bar to open `config.toml` in a structured editor.
 
 Sections:
-- **World** — world_name, currency_name, default_style, new_char_hp, vision_threshold
+- **World** — world_name, currency_name, currency_abbrev, default_style, new_char_hp, vision_threshold
 - **Skills** — list of skill IDs
 - **Equipment Slots** — list of slot names
 - **Player Attributes** — world-specific attributes (id, label, default value)
@@ -5051,9 +5062,9 @@ Click **Map** to open the full-screen world map (all zones stitched together by 
 
 **Moving rooms**
 
-- **Drag a room** — snaps it to the nearest free grid cell and saves the new `coord` to `WORLD_DATA` in memory
+- **Drag a room** — snaps it to the nearest free grid cell. The move is kept, but not written, until you click **Save Map**
 - **Drag a multi-selected set** — all selected rooms move together, preserving their relative positions
-- **Save Map** — writes the updated `coord` fields back to the relevant `rooms.toml` files on disk. The button shows a dot (●) when there are unsaved moves. Always click **Save Map** before using the main **Save** button; otherwise a room save can overwrite dragged positions that haven't been persisted yet.
+- **Save Map** — writes the updated `coord` fields back to the relevant `rooms.toml` files on disk. The button shows a dot (●) when there are unsaved moves. Saving other objects does not affect unsaved moves.
 
 **Exit line colours**
 
@@ -5099,7 +5110,7 @@ When a room or exit is selected, an exit editor drawer opens at the bottom of th
 - **Save** in the inline form — writes the change directly to the `rooms.toml` file (same file-write as Save Map). The map refreshes and the table updates immediately.
 - **×** on the drawer header — closes the exit editor.
 
-> **Note:** The inline exit editor writes the room file immediately. If you have unsaved edits in the main room editor for a room in the same file, the editor will block the exit save with an error — save or discard your workspace changes first.
+> **Note:** The inline exit editor writes the room file immediately. If the same room is open in the main editor with unsaved changes, save or discard those first.
 
 ---
 
@@ -5124,7 +5135,7 @@ Each editor has an inline **Todos** panel at the very top for per-object design 
 ### I.13 References Panel
 
 Shows where the selected object is referenced in the world:
-- **Used by** — rooms/NPCs/items/scripts that reference this ID
+- **Used by** — everything that refers to this object: scripts, exits, spawns, conditions, dialogue, crafting files, companions, config. For an item this includes doors its tags unlock. Renaming an ID updates exactly this list, and **Delete** shows it before asking you to confirm
 - **Flags** — flags set, cleared, or checked by this object; click a flag to see all world usages
 
 ---

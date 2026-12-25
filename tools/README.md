@@ -423,7 +423,7 @@ A `@media print` stylesheet expands all collapsible sections for clean printing.
 | `ai_sessions/` | AI playtester logs — not committed |
 
 > **WCT (World Creation Tool)** has moved to `wct/`. Start it with `python launch_wct.py`.
-> See `wct/WCT_MANUAL.md` for the full feature reference.
+> See `wct/WORLD_MANUAL.md`, Appendix I, for the full feature reference.
 
 ---
 

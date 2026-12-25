@@ -230,9 +230,12 @@ def _open_brackets(s: str) -> int:
     depth = 0
     in_str = False
     sc = ""
-    for i, c in enumerate(s):
+    i = 0
+    while i < len(s):
+        c = s[i]
         if in_str:
-            if c == "\\" :
+            if c == "\\":
+                i += 2          # skip the escaped character too: \" does not end a string
                 continue
             if c == sc:
                 in_str = False
@@ -242,6 +245,7 @@ def _open_brackets(s: str) -> int:
             depth += 1
         elif c in ("]", "}"):
             depth -= 1
+        i += 1
     return depth
 
 
